@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use apcore::Context;
-use apcore_toolkit::ScannedModule;
+use apcore_surfaces::toolkit::ScannedModule;
 use serde_json::{json, Value};
 
 use super::UnmanagedPolicy;

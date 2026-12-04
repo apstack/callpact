@@ -70,11 +70,10 @@ apexe does not replace a sandbox. The opt-in sandbox delegation introduced in
 modules still run with the host process's privileges. See
 [`sandbox.md`](sandbox.md).
 
-apexe is built on the [apcore](https://github.com/aiperceivable/apcore-rust)
-ecosystem: apcore supplies the shared executor, apcore-toolkit supplies binding
-and OpenAPI helpers, apcore-mcp and apcore-a2a supply protocol adapters, and
-apcore-cli supplies `--man` pages and module detail formatting. The audit trail
-is apexe's own — see §9.2.
+apexe uses apcore for the shared executor and APCore Surfaces for binding and
+OpenAPI helpers, the MCP and A2A adapters, and `--man` pages and module detail
+formatting. See §9.2 for the apexe audit trail.
+[APCore](https://crates.io/crates/apcore) · [APCore Surfaces](https://crates.io/crates/apcore-surfaces)
 
 ---
 
@@ -1525,15 +1524,13 @@ apexe logs at `info` when apcore's declaration is the one that decided.
 selecting binding files inside that directory is read from the same
 `apcore.yaml`, on the same declared-only terms. There is no apexe config key and
 no default value here: when nothing declares the key, apexe passes nothing and
-apcore-toolkit's loader applies the identical canonical default
+the Surfaces Toolkit loader applies the identical canonical default
 (`*.binding.yaml`) itself — so there is no second string that could drift. The
 pattern matches the **file name** only; `*` and `?` are the metacharacters, and
 recursion is not expressible through it (apexe loads one directory,
-non-recursively). Honouring this key at all needs apcore-toolkit 0.12 or later:
-before it the loader took no pattern, so the key could be resolved and not
-applied.
+non-recursively).
 
-**Binding validation (apcore-toolkit 0.14.0).** `serve`, `a2a`, and `list`
+**Binding validation.** `serve`, `a2a`, and `list`
 load bindings in strict mode. Unknown document or entry keys, a missing half
 of the `input_schema` / `output_schema` pair, and non-list `tags` fail loading
 with a diagnostic naming the file. Move custom entry fields into `metadata`,
@@ -2346,8 +2343,9 @@ delivered and names what to use instead. Check your client before turning the
 flag on: against one without elicitation, this is still an unconditional deny
 gate over every `requires_approval` module.
 
-This needs apcore-mcp **0.18 or later**. Earlier versions could not reach the
-prompt at all: the `ElicitCallback` lives inside apcore-mcp's router, and an
+The Surfaces MCP adapter includes the elicitation support that required
+apcore-mcp **0.18 or later** in the standalone crate. Earlier versions could not
+reach the prompt at all: the `ElicitCallback` lives inside the MCP router, and an
 `ApprovalHandler` built outside it — which is all a CLI entry point can build —
 received only the JSON `Context`, whose `data` map holds the string
 `"available"` rather than the callback, because no closure is a
@@ -2355,7 +2353,7 @@ received only the JSON `Context`, whose `data` map holds the string
 *id* in the context instead, which is a `Value`, so the handler can exchange it
 for the live callback.
 
-apexe wraps apcore-mcp's `ElicitationApprovalHandler` in its own `ApprovalGate`
+apexe wraps the Surfaces MCP `ElicitationApprovalHandler` in its own `ApprovalGate`
 for two things upstream cannot do from where it sits: every refusal is written
 to the audit trail (§9.2) — the approval gate runs ahead of the middleware
 phase, so nothing else in the stack observes it — and a refusal for want of a
@@ -2635,9 +2633,8 @@ Two consequences worth knowing before choosing:
 > every connection, so responses went round-robin to whichever stream was next
 > and, with two clients connected, **one client received the other's tool
 > output**. apcore-mcp 0.18 scopes a session per connection and emits the
-> `event: endpoint` a spec-compliant MCP SSE client waits for, so the defect is
-> gone and the refusal went with it. apexe requires `apcore-mcp = "0.18"`, so a
-> build cannot quietly resolve back to the affected 0.17.
+> `event: endpoint` a spec-compliant MCP SSE client waits for. The Surfaces MCP
+> adapter retains that per-connection routing.
 >
 > SSE is still **deprecated upstream** and apexe warns at startup. Prefer
 > `--transport http` (streamable HTTP) for anything new.
@@ -3184,7 +3181,7 @@ the payload in `structuredContent`, with serialized JSON also retained in
 }
 ```
 
-The published `apcore-mcp` dependency negotiates **`2025-06-18`**,
+The Surfaces MCP adapter negotiates **`2025-06-18`**,
 retaining `2025-03-26` and `2024-11-05` for legacy clients. On stdio and SSE this
 decision belongs to the live connection.
 Streamable HTTP remains stateless: after initialization, send
@@ -3207,9 +3204,8 @@ Output validation supports a single declared Draft 7, 2019-09 or 2020-12 dialect
 unresolved references, mixed dialects and precision-losing JSON numbers are
 rejected without exposing the payload. External schema resources are never fetched.
 
-The implementation belongs to the
-[apcore-mcp SDK](https://github.com/aiperceivable/apcore-mcp-rust). apexe uses a
-normal Cargo SDK dependency and does not vendor the SDK source.
+apexe gets this implementation through its Cargo dependency.
+[Surfaces MCP adapter](https://surfaces.apstack.org/mcp/)
 
 A client supports both result formats with:
 

@@ -1,5 +1,5 @@
 use super::{result, Change, ChangeKind, ModuleVerification, VerificationStatus};
-use apcore_toolkit::ScannedModule;
+use apcore_surfaces::toolkit::ScannedModule;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 

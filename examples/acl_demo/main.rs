@@ -19,7 +19,7 @@ use std::sync::Arc;
 
 use apcore::module::ModuleAnnotations;
 use apcore::{Context, Executor, Identity};
-use apcore_toolkit::ScannedModule;
+use apcore_surfaces::toolkit::ScannedModule;
 use apexe::module::{build_executor, ExecutorOptions};
 use apexe::output::YamlOutput;
 use serde_json::json;

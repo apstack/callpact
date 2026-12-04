@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use apcore_toolkit::ScannedModule;
+use apcore_surfaces::toolkit::ScannedModule;
 use serde::{Deserialize, Serialize};
 
 use crate::config::ApexeConfig;

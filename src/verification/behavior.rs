@@ -1,5 +1,5 @@
 use super::{result, IsolationMode, ModuleVerification};
-use apcore_toolkit::ScannedModule;
+use apcore_surfaces::toolkit::ScannedModule;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};

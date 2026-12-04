@@ -1,6 +1,6 @@
 use crate::config::ApexeConfig;
 use crate::verification::{ModuleVerification, VerificationReport, VerificationStatus};
-use apcore_toolkit::ScannedModule;
+use apcore_surfaces::toolkit::ScannedModule;
 use clap::Args;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;

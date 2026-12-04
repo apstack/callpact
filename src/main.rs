@@ -15,16 +15,16 @@ fn print_man_page_if_requested(raw_args: &[String]) -> bool {
         .take_while(|arg| arg.as_str() != "--")
         .cloned()
         .collect();
-    if !apcore_cli::has_man_flag(&options) {
+    if !apcore_surfaces::cli::has_man_flag(&options) {
         return false;
     }
     let cmd = Cli::command();
-    let man = apcore_cli::build_program_man_page(
+    let man = apcore_surfaces::cli::build_program_man_page(
         &cmd,
         "apexe",
         apexe::VERSION,
         Some(env!("CARGO_PKG_DESCRIPTION")),
-        apcore_cli::get_docs_url().as_deref(),
+        apcore_surfaces::cli::get_docs_url().as_deref(),
     );
     println!("{man}");
     true
@@ -144,7 +144,7 @@ fn restore_sigpipe() {
 fn restore_sigpipe() {}
 
 fn run(format: ErrorFormat) -> anyhow::Result<i32> {
-    apcore_cli::set_docs_url(Some("https://github.com/aiperceivable/apexe".to_string()));
+    apcore_surfaces::cli::set_docs_url(Some("https://github.com/aiperceivable/apexe".to_string()));
 
     let raw_os_args: Vec<std::ffi::OsString> = std::env::args_os().collect();
     if apexe::cli::is_entry_invocation(&raw_os_args) {

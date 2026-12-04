@@ -11,8 +11,8 @@ use apcore::middleware::logging::LoggingMiddleware;
 use apcore::middleware::retry::{RetryConfig, RetryMiddleware};
 use apcore::registry::registry::ModuleDescriptor;
 use apcore::{Config, ErrorCode, Executor, ModuleError, Registry};
-use apcore_mcp::{ApprovalStore, StorageBackedApprovalHandler};
-use apcore_toolkit::ScannedModule;
+use apcore_surfaces::mcp::{ApprovalStore, StorageBackedApprovalHandler};
+use apcore_surfaces::toolkit::ScannedModule;
 
 use crate::module::{ApprovalGate, CliModule, FailureLogMiddleware, HealthOnlyCircuitBreaker};
 use crate::output::load_modules_from_dir;
@@ -1590,7 +1590,7 @@ mod tests {
     #[tokio::test]
     async fn test_build_executor_approval_store_makes_calls_non_blocking() {
         use apcore::module::ModuleAnnotations;
-        use apcore_mcp::InMemoryApprovalStore;
+        use apcore_surfaces::mcp::InMemoryApprovalStore;
 
         let dir = TempDir::new().unwrap();
         let mut module = ScannedModule::new(

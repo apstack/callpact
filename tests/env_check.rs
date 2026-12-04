@@ -1,6 +1,6 @@
 #![cfg(unix)]
 
-use apcore_toolkit::ScannedModule;
+use apcore_surfaces::toolkit::ScannedModule;
 use assert_cmd::Command;
 use predicates::str::contains;
 use serde_json::{json, Value};

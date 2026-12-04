@@ -291,7 +291,7 @@ async fn test_user_manual_states_that_filters_gate_execution() {
     use apexe::module::{build_executor, ExecutorOptions, ModuleFilter};
 
     let dir = tempfile::TempDir::new().unwrap();
-    let modules = vec![apcore_toolkit::ScannedModule::new(
+    let modules = vec![apcore_surfaces::toolkit::ScannedModule::new(
         "cli.cp".to_string(),
         "Copy".to_string(),
         serde_json::json!({"type": "object"}),
@@ -506,29 +506,15 @@ fn test_every_dependency_table_states_the_required_version() {
         version.to_string()
     };
 
-    for crate_name in [
-        "apcore",
-        "apcore-a2a",
-        "apcore-cli",
-        "apcore-mcp",
-        "apcore-toolkit",
-    ] {
+    for crate_name in ["apcore", "apcore-surfaces"] {
         let version = required(crate_name);
 
-        // README links the crate, then names the version: `](..-rust) 0.27 |`.
-        let readme_row = format!("-rust) {version} |");
-        let readme_mentions = readme
-            .lines()
-            .filter(|line| line.contains(crate_name) && line.starts_with('|'))
-            .count();
-        assert!(
-            readme_mentions > 0,
-            "README.md dependency table lost its {crate_name} row"
-        );
+        let readme_link = format!("| [{crate_name}](");
+        let readme_version = format!(") {version} |");
         assert!(
             readme
                 .lines()
-                .any(|line| line.contains(crate_name) && line.contains(&readme_row)),
+                .any(|line| line.starts_with(&readme_link) && line.contains(&readme_version)),
             "README.md must state {crate_name} {version} to match Cargo.toml"
         );
 
@@ -560,12 +546,12 @@ fn test_user_manual_matches_the_a2a_denial_a_caller_actually_receives() {
 
     // Default (no disclosure): a governance code, and the fixed per-class
     // string. This is what a deployment that does NOT set the flag gets.
-    let fixed = apcore_a2a::ErrorMapper::to_jsonrpc_error(&denial);
+    let fixed = apcore_surfaces::a2a::ErrorMapper::to_jsonrpc_error(&denial);
     assert_eq!(fixed.code, -32040, "the access-denied code moved");
     assert_eq!(fixed.message, "Access denied");
 
     // What `apexe a2a` actually serves: the same code, apcore's own reason.
-    let disclosed = apcore_a2a::ErrorMapper::to_jsonrpc_error_with(&denial, true);
+    let disclosed = apcore_surfaces::a2a::ErrorMapper::to_jsonrpc_error_with(&denial, true);
     assert_eq!(disclosed.code, -32040);
     assert_eq!(
         disclosed.message, "Access denied: caller 'None' cannot access module 'cli.cp'",

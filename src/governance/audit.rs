@@ -36,7 +36,7 @@ pub fn audit_caller_id<T>(ctx: &apcore::Context<T>) -> Option<&str> {
 ///
 /// # Why apexe writes this instead of delegating
 ///
-/// The execution half used to come from `apcore_cli::AuditLogger`, whose record
+/// The execution half used to come from `apcore_surfaces::cli::AuditLogger`, whose record
 /// is `{timestamp, user, module_id, input_hash, status, exit_code, duration_ms}`.
 /// Three of those fields did not survive scrutiny, and the shape as a whole
 /// could not be joined to the ACL decisions apexe writes into the same file:

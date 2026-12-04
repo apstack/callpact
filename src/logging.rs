@@ -38,10 +38,10 @@ fn allow_diagnostic(metadata: &tracing::Metadata<'_>, suppress_sdk_calls: bool) 
     // Filter the source, not message text, so explicit RUST_LOG directives
     // cannot re-enable call payloads while the user requests suppression.
     !suppress_sdk_calls
-        || !(metadata.target() == "apcore_mcp::server::router"
+        || !(metadata.target() == "apcore_surfaces::mcp::server::router"
             || metadata
                 .target()
-                .starts_with("apcore_mcp::server::router::"))
+                .starts_with("apcore_surfaces::mcp::server::router::"))
 }
 
 fn resolve_filter(

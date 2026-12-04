@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use apcore::{ErrorCode, ModuleError};
-use apcore_toolkit::{BindingLoadError, BindingLoader, ScannedModule};
+use apcore_surfaces::toolkit::{BindingLoadError, BindingLoader, ScannedModule};
 
 /// Load `ScannedModule`s from the binding files in a directory.
 ///

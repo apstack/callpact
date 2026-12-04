@@ -891,11 +891,8 @@ Built on the apcore ecosystem:
 
 | Crate | Role |
 |-------|------|
-| [apcore](https://github.com/aiperceivable/apcore-rust) >=0.33.0 | Module trait, Registry, ACL, ModuleError, Context |
-| [apcore-toolkit](https://github.com/aiperceivable/apcore-toolkit-rust) >=0.15.0 | ScannedModule, YAMLWriter, DisplayResolver, OpenAPI scanning and proxy validation |
-| [apcore-mcp](https://github.com/aiperceivable/apcore-mcp-rust) >=0.23.4 | MCP server with structured results, middleware, auth, Explorer UI |
-| [apcore-a2a](https://github.com/aiperceivable/apcore-a2a-rust) >=0.8.5 | A2A agent server sharing the same governed `Executor` |
-| [apcore-cli](https://github.com/aiperceivable/apcore-cli-rust) >=0.14.1 | Man pages and module detail formatting |
+| [apcore](https://crates.io/crates/apcore) 0.34.1 | Module trait, Registry, ACL, ModuleError, Context |
+| [apcore-surfaces](https://crates.io/crates/apcore-surfaces) 0.1 | Toolkit scanning and writers, HTTP proxying, MCP and A2A servers, man pages and module detail formatting |
 
 ### Adding a Custom Parser
 

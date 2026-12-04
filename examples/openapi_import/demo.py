@@ -138,15 +138,16 @@ class McpSession:
 def mcp_demo(command, environment, work, api, shared):
     with McpSession([*command, "serve", *shared, "--transport", "stdio", "--no-log-arguments"], environment, work) as session:
         tools = session.request("tools/list", {})["result"]["tools"]
-        names = {operation:next(tool["name"] for tool in tools if operation in tool["name"])
-                 for operation in ["get_pet", "create_pet", "delete_pet"]}
-        read = session.request("tools/call", {"name":names["get_pet"], "arguments":{"id":"42", "q":"from-mcp"}})
-        created = session.request("tools/call", {"name":names["create_pet"], "arguments":{"name":"example-mcp"}})
+        names = {tool["name"] for tool in tools}
+        if not {"api.get_pet", "api.create_pet"} <= names or "api.delete_pet" in names:
+            raise RuntimeError(f"MCP discovery did not match the configured ACL: {sorted(names)}")
+        read = session.request("tools/call", {"name":"api.get_pet", "arguments":{"id":"42", "q":"from-mcp"}})
+        created = session.request("tools/call", {"name":"api.create_pet", "arguments":{"name":"example-mcp"}})
         for response, expected in [(read, "from-mcp"), (created, "example-mcp")]:
             if "error" in response or response.get("result", {}).get("isError") or expected not in json.dumps(response):
                 raise RuntimeError("Imported MCP operation failed")
         count = len(api["calls"])
-        denied = session.request("tools/call", {"name":names["delete_pet"], "arguments":{"id":"42"}})
+        denied = session.request("tools/call", {"name":"api.delete_pet", "arguments":{"id":"42"}})
         if not ("error" in denied or denied.get("result", {}).get("isError")) or len(api["calls"]) != count:
             raise RuntimeError("ACL denial must stop the upstream DELETE request")
         return {"read":True, "json_body":True, "delete_denied":True}

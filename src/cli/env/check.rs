@@ -1,7 +1,7 @@
 use super::{entry_path, owned};
 use crate::cli::shim::{Manifest, Route};
 use crate::config::ApexeConfig;
-use apcore_toolkit::ScannedModule;
+use apcore_surfaces::toolkit::ScannedModule;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 

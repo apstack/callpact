@@ -18,11 +18,8 @@ categories = ["command-line-utilities", "development-tools"]
 anyhow = "1"
 axum = "0.8"
 async-trait = "0.1"
-apcore = ">=0.33.0"
-apcore-a2a = ">=0.8.5"
-apcore-cli = ">=0.14.1"
-apcore-mcp = ">=0.23.4"
-apcore-toolkit = { version = ">=0.15.0", default-features = false, features = ["http-proxy"] }
+apcore = "0.34.1"
+apcore-surfaces = { version = "0.1", default-features = false, features = ["a2a", "cli", "mcp", "http-proxy"] }
 # RFC 3339 timestamps for the governance audit records apexe writes itself
 # (see `governance::audit`). Already in the graph via apcore; declared here so
 # the format the audit trail promises has an owner in this manifest.
@@ -78,10 +75,10 @@ opt-level = 3
 # Sign valid and expired credentials for A2A request-path tests.
 jsonwebtoken = "9"
 assert_cmd = "2"
-# Drive the apcore-a2a axum Router in-process (`tests/a2a_integration.rs`), so
+# Drive the Surfaces A2A router in-process (`tests/a2a_integration.rs`), so
 # what a refused caller is actually told is asserted over the real request path
 # rather than through the error mapper alone. Already in the graph via
-# apcore-a2a; declared here because the tests call them directly.
+# Surfaces; declared here because the tests call them directly.
 http-body-util = "0.1"
 predicates = "3"
 rstest = "0.23"

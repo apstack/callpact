@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use apcore::{match_pattern, ACLRule, ErrorCode, ModuleError, ACL};
-use apcore_toolkit::ScannedModule;
+use apcore_surfaces::toolkit::ScannedModule;
 use serde::{Deserialize, Serialize};
 
 /// Serializable representation of an ACL config file (rules + default_effect).

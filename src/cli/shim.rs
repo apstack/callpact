@@ -6,7 +6,7 @@ use crate::config::ApexeConfig;
 use crate::models::ShimContract;
 use crate::module::{ExecutionIo, ModuleFilter, StdinMode};
 use crate::runtime_path::MANIFEST_NAME;
-use apcore_toolkit::ScannedModule;
+use apcore_surfaces::toolkit::ScannedModule;
 use serde::{Deserialize, Serialize};
 
 pub(super) const MANIFEST_VERSION: u32 = 1;

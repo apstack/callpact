@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use apcore::{ErrorCode, ModuleError, Registry};
-use apcore_toolkit::{
+use apcore_surfaces::toolkit::{
     validate_effective_proxy_modules, HTTPProxyRegistryWriter, OpenAPIScanner, ScanOptions,
     ScannedModule,
 };
@@ -71,7 +71,7 @@ impl OpenApiArgs {
             !prefix.is_empty()
                 && prefix
                     .split('.')
-                    .all(apcore_mcp::openapi_backend::is_legal_segment),
+                    .all(apcore_surfaces::mcp::openapi_backend::is_legal_segment),
             "--openapi-prefix must be a legal apcore namespace"
         );
         let mut headers = HashMap::new();
@@ -111,7 +111,7 @@ pub(crate) async fn register_operations(
         || !source
             .prefix
             .split('.')
-            .all(apcore_mcp::openapi_backend::is_legal_segment)
+            .all(apcore_surfaces::mcp::openapi_backend::is_legal_segment)
     {
         return Err(import_error(
             "OpenAPI prefix must be a legal apcore namespace",
@@ -151,12 +151,12 @@ async fn load_document(
     source: &OpenApiOptions,
     timeout: f64,
 ) -> Result<serde_json::Value, ModuleError> {
-    let options = apcore_toolkit::LoadSpecOptions {
+    let options = apcore_surfaces::toolkit::LoadSpecOptions {
         headers: Some(source.spec_headers.clone()),
         auth_header_factory: None,
         timeout_secs: timeout,
     };
-    apcore_toolkit::load_spec_with_options(&source.source, &options)
+    apcore_surfaces::toolkit::load_spec_with_options(&source.source, &options)
         .await
         .map_err(|error| import_error(format!("Failed to load OpenAPI: {error}")))
 }

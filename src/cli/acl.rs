@@ -19,7 +19,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
-use apcore_toolkit::ScannedModule;
+use apcore_surfaces::toolkit::ScannedModule;
 
 use crate::config::ApexeConfig;
 use crate::governance::{AclManager, PolicyProfile};

@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 use apcore::module::ModuleAnnotations;
 use apcore::Executor;
-use apcore_toolkit::ScannedModule;
+use apcore_surfaces::toolkit::ScannedModule;
 use apexe::governance::{GuardConfig, PathGuard};
 use apexe::module::{build_executor, ExecutorOptions};
 use apexe::output::YamlOutput;

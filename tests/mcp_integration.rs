@@ -8,7 +8,7 @@
 use std::path::Path;
 
 use apcore::Executor;
-use apcore_toolkit::ScannedModule;
+use apcore_surfaces::toolkit::ScannedModule;
 use apexe::adapter::CliToolConverter;
 use apexe::mcp::McpServerBuilder;
 use apexe::models::ScannedCLITool;
@@ -113,10 +113,10 @@ async fn test_validation_diagnostics_reach_both_protocol_adapters() {
         } else {
             pointer
         };
-        let mcp = apcore_mcp::ErrorMapper::to_mcp_error(&error);
+        let mcp = apcore_surfaces::mcp::ErrorMapper::to_mcp_error(&error);
         assert!(mcp.message.contains(label), "{mcp:?}");
         assert_eq!(mcp.details.as_ref().unwrap()["errors"], *diagnostics);
-        let a2a = apcore_a2a::ErrorMapper::to_jsonrpc_error_with(&error, true);
+        let a2a = apcore_surfaces::a2a::ErrorMapper::to_jsonrpc_error_with(&error, true);
         assert_eq!(a2a.code, -32602);
         assert!(a2a.message.contains(label), "{a2a:?}");
     }
@@ -911,7 +911,7 @@ async fn http_app(dir: &Path) -> axum::Router {
         .build()
         .unwrap();
     server
-        .async_serve(apcore_mcp::AsyncServeOptions::default())
+        .async_serve(apcore_surfaces::mcp::AsyncServeOptions::default())
         .await
         .unwrap()
 }

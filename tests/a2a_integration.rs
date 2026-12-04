@@ -10,7 +10,7 @@
 
 use std::path::Path;
 
-use apcore_toolkit::ScannedModule;
+use apcore_surfaces::toolkit::ScannedModule;
 use apexe::a2a::A2aServerBuilder;
 use apexe::adapter::CliToolConverter;
 use apexe::models::ScannedCLITool;

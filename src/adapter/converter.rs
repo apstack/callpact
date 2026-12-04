@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use apcore::module::{ModuleAnnotations, ModuleExample};
-use apcore_toolkit::{deduplicate_ids, DisplayResolver, ScannedModule};
+use apcore_surfaces::toolkit::{deduplicate_ids, DisplayResolver, ScannedModule};
 use serde_json::json;
 use tracing::warn;
 

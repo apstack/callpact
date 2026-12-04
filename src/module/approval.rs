@@ -35,7 +35,7 @@ use std::time::Duration;
 
 use apcore::approval::{ApprovalHandler, ApprovalRequest, ApprovalResult};
 use apcore::{ErrorCode, ModuleError};
-use apcore_mcp::ElicitationApprovalHandler;
+use apcore_surfaces::mcp::ElicitationApprovalHandler;
 use async_trait::async_trait;
 
 use crate::adapter::annotations::{
@@ -205,7 +205,7 @@ fn no_prompt_reason(module_id: &str) -> String {
 /// Prompt for approval through the connected MCP client, and record the answer.
 ///
 /// Installed by [`build_executor`](crate::module::build_executor) when
-/// `enable_approval` is set and no [`ApprovalStore`](apcore_mcp::ApprovalStore)
+/// `enable_approval` is set and no [`ApprovalStore`](apcore_surfaces::mcp::ApprovalStore)
 /// was supplied. See the module docs for what this adds over
 /// [`ElicitationApprovalHandler`] alone.
 pub struct ApprovalGate {

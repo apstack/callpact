@@ -3,7 +3,7 @@ use std::io::Write;
 use std::sync::Arc;
 
 use apcore::{ErrorCode, Executor, ModuleError};
-use apcore_mcp::{APCoreMCP, ApprovalStore, BackendSource};
+use apcore_surfaces::mcp::{APCoreMCP, ApprovalStore, BackendSource};
 use serde_json::Value;
 
 use crate::auth::{resolve_auth, AuthOptions, ResolvedAuth};
@@ -435,10 +435,10 @@ impl McpServerBuilder {
     /// another.
     fn apply_optional_wiring(
         self,
-        mut builder: apcore_mcp::APCoreMCPBuilder,
+        mut builder: apcore_surfaces::mcp::APCoreMCPBuilder,
         auth: &ResolvedAuth,
         transport: &str,
-    ) -> apcore_mcp::APCoreMCPBuilder {
+    ) -> apcore_surfaces::mcp::APCoreMCPBuilder {
         if let Some(authenticator) = auth.authenticator() {
             builder = builder.authenticator_arc(authenticator);
         }
@@ -645,19 +645,20 @@ impl McpServerBuilder {
     pub fn export_openai_tools(self) -> Result<Vec<Value>, ModuleError> {
         let executor = build_executor(&self.executor_options())?;
 
-        let openai_config = apcore_mcp::OpenAIToolsConfig {
+        let openai_config = apcore_surfaces::mcp::OpenAIToolsConfig {
             embed_annotations: true,
             strict: false,
             tags: self.tags.clone(),
             prefix: self.prefix.clone(),
         };
 
-        apcore_mcp::to_openai_tools(BackendSource::Executor(executor), openai_config).map_err(|e| {
-            ModuleError::new(
-                ErrorCode::GeneralInternalError,
-                format!("Failed to export OpenAI tools: {e}"),
-            )
-        })
+        apcore_surfaces::mcp::to_openai_tools(BackendSource::Executor(executor), openai_config)
+            .map_err(|e| {
+                ModuleError::new(
+                    ErrorCode::GeneralInternalError,
+                    format!("Failed to export OpenAI tools: {e}"),
+                )
+            })
     }
 }
 
@@ -671,7 +672,7 @@ impl Default for McpServerBuilder {
 mod tests {
     use super::*;
     use crate::output::YamlOutput;
-    use apcore_toolkit::ScannedModule;
+    use apcore_surfaces::toolkit::ScannedModule;
     use serde_json::json;
     use tempfile::TempDir;
 
@@ -845,7 +846,7 @@ mod tests {
         // meta-tool to MCP clients while the Executor never actually gates
         // any call on approval -- nothing would ever create a pending
         // approval for the meta-tool to check.
-        use apcore_mcp::InMemoryApprovalStore;
+        use apcore_surfaces::mcp::InMemoryApprovalStore;
         let store: Arc<dyn ApprovalStore> = Arc::new(InMemoryApprovalStore::new());
 
         assert!(
@@ -861,7 +862,7 @@ mod tests {
 
     #[test]
     fn test_mcp_server_builder_approval_store_without_enable_approval_still_builds() {
-        use apcore_mcp::InMemoryApprovalStore;
+        use apcore_surfaces::mcp::InMemoryApprovalStore;
         let store: Arc<dyn ApprovalStore> = Arc::new(InMemoryApprovalStore::new());
         // enable_approval left at its default (false) — the store must be
         // silently ignored rather than producing an inconsistent server.

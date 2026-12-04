@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use apcore::module::ModuleAnnotations;
 use apcore::{ErrorCode, ModuleError};
-use apcore_toolkit::{annotations_to_dict, ScannedModule};
+use apcore_surfaces::toolkit::{annotations_to_dict, ScannedModule};
 use serde_json::{Map, Value};
 
 /// Writes Claude Skill files (`SKILL.md`) for scanned modules.

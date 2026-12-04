@@ -5,7 +5,7 @@ mod evidence;
 mod isolation;
 mod runner;
 
-use apcore_toolkit::ScannedModule;
+use apcore_surfaces::toolkit::ScannedModule;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};

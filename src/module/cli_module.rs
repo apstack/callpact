@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use apcore::module::ModuleAnnotations;
 use apcore::{Change, Context, ErrorCode, Module, ModuleError, PreviewResult};
-use apcore_toolkit::ScannedModule;
+use apcore_surfaces::toolkit::ScannedModule;
 use async_trait::async_trait;
 use serde_json::{Map, Value};
 

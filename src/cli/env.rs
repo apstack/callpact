@@ -272,7 +272,7 @@ struct CollectedRoutes {
 }
 
 fn collect_routes(
-    modules: &[apcore_toolkit::ScannedModule],
+    modules: &[apcore_surfaces::toolkit::ScannedModule],
     registered: impl Fn(&str) -> bool,
     scanned: super::ScannedPolicy,
     filter: &ModuleFilter,
@@ -1108,8 +1108,12 @@ mod tests {
 
     /// A structurally valid binding with no reviewed overlay, so `eligible`
     /// fails on the contract and the scanned policy decides.
-    fn binding(module_id: &str, command: &str, target: &str) -> apcore_toolkit::ScannedModule {
-        let mut module = apcore_toolkit::ScannedModule::new(
+    fn binding(
+        module_id: &str,
+        command: &str,
+        target: &str,
+    ) -> apcore_surfaces::toolkit::ScannedModule {
+        let mut module = apcore_surfaces::toolkit::ScannedModule::new(
             module_id.into(),
             "shim fixture".into(),
             serde_json::json!({"type": "object"}),

@@ -111,7 +111,7 @@ enum ExecutionMode {
 struct PreparedCall {
     module_id: String,
     input: Value,
-    scanned: Option<apcore_toolkit::ScannedModule>,
+    scanned: Option<apcore_surfaces::toolkit::ScannedModule>,
     executor: std::sync::Arc<apcore::Executor>,
     mode: ExecutionMode,
     unmanaged_binary: Option<String>,
@@ -173,7 +173,7 @@ impl ExecArgs {
         &self,
         config: &ApexeConfig,
         dir: &std::path::Path,
-    ) -> anyhow::Result<Vec<apcore_toolkit::ScannedModule>> {
+    ) -> anyhow::Result<Vec<apcore_surfaces::toolkit::ScannedModule>> {
         let Some(namespace) = self.module_namespace() else {
             return Ok(crate::output::load_modules_from_dir(
                 dir,
@@ -288,7 +288,7 @@ impl ExecArgs {
     fn prepare_module(
         &self,
         options: &ExecutorOptions<'_>,
-        modules: Vec<apcore_toolkit::ScannedModule>,
+        modules: Vec<apcore_surfaces::toolkit::ScannedModule>,
         input: Value,
     ) -> anyhow::Result<PreparedCall> {
         let id = self
@@ -316,7 +316,7 @@ impl ExecArgs {
     async fn prepare_native(
         &self,
         options: &ExecutorOptions<'_>,
-        modules: Vec<apcore_toolkit::ScannedModule>,
+        modules: Vec<apcore_surfaces::toolkit::ScannedModule>,
         config: &ApexeConfig,
         dir: &std::path::Path,
         context: &Context<Value>,
@@ -552,7 +552,7 @@ fn add_sandbox_plan(result: &mut Value, call: &PreparedCall) -> anyhow::Result<(
 
 fn add_command_plan(
     result: &mut Value,
-    scanned: &apcore_toolkit::ScannedModule,
+    scanned: &apcore_surfaces::toolkit::ScannedModule,
     input: &Value,
     io: crate::module::ExecutionIo,
     opaque_tail: Option<crate::adapter::argv::OpaqueTail>,
