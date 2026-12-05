@@ -1,7 +1,7 @@
 # Basic Example: Scan Tools, Explore via Browser
 
 Scans `ls`, `jq` and `curl`, reviews the generated default-deny ACL, then
-starts an HTTP server with both Explorer UI and ACL enforcement.
+starts an HTTP server with Explorer UI, ACL enforcement, and approval enabled.
 
 ## Prerequisites
 
@@ -22,14 +22,21 @@ remains 8000; automated validation chooses a free temporary port.
 1. Scans `ls`, `jq`, and `curl` (extracts flags and generates JSON Schema)
 2. Writes binding files to `./output/modules/`
 3. Prints the generated `~/.callpact/acl.yaml` for review
-4. Prints Claude Desktop and Cursor integration configs that include `--acl`
-5. Starts HTTP server with Explorer UI and `--acl` at http://127.0.0.1:8000/explorer
+4. Prints Claude Desktop and Cursor configs with `--acl` and `--enable-approval`
+5. Starts the HTTP server with the same governance flags and Explorer UI at http://127.0.0.1:8000/explorer
 
 The generated ACL allows local readonly tools and denies destructive,
 open-world, and unclassified modules by default. `cli.ls` is a useful safe call
 for this example, while `cli.curl` is expected to be denied until an operator
 reviews the policy and adds a narrowly scoped allow rule. Inspect the generated
 ACL for `cli.jq` rather than assuming a classification from its name.
+
+When `ls` is scanned without a reviewed overlay, accepted flags can mark the
+module as approval-capable. `--enable-approval` lets the
+[approval gate](../../docs/user-manual.md#96-approval---enable-approval-prompts-the-connected-client)
+check the actual arguments. Neither listing below sends an escalating flag, so
+neither needs a prompt. Calls that do require approval are refused if the client
+cannot prompt for it. The ACL still denies `cli.curl`.
 
 ## Using the Explorer UI
 
@@ -75,7 +82,8 @@ with the example's `--bindings-dir ./output/modules` to confirm the property.
 After testing with Explorer, switch to stdio for Claude Desktop:
 
 ```bash
-callpact serve --show-config claude-desktop --acl ~/.callpact/acl.yaml
+callpact serve --show-config claude-desktop --bindings-dir ./output/modules \
+  --acl ~/.callpact/acl.yaml --enable-approval
 ```
 
 Copy the JSON into `~/Library/Application Support/Claude/claude_desktop_config.json`, restart Claude Desktop.

@@ -42,15 +42,17 @@ else
 fi
 echo
 
-echo "=== Step 5: Integration configs with ACL enforcement ==="
+# The approval handler lets flag-scoped modules run when no escalating flag was sent.
+SERVE_ARGS=(--bindings-dir "$BINDINGS_DIR" --acl "$ACL_PATH" --enable-approval)
+echo "=== Step 5: Integration configs with ACL and approval enabled ==="
 echo "--- Claude Desktop ---"
-callpact serve --show-config claude-desktop --bindings-dir "$BINDINGS_DIR" --acl "$ACL_PATH"
+callpact serve --show-config claude-desktop "${SERVE_ARGS[@]}"
 echo
 echo "--- Cursor ---"
-callpact serve --show-config cursor --bindings-dir "$BINDINGS_DIR" --acl "$ACL_PATH"
+callpact serve --show-config cursor "${SERVE_ARGS[@]}"
 echo
 
-echo "=== Step 6: Start HTTP server with Explorer UI and ACL enforcement ==="
+echo "=== Step 6: Start HTTP server with Explorer UI, ACL and approval enabled ==="
 echo "Open http://127.0.0.1:${PORT}/explorer in your browser."
 echo "Click 'cli.ls', fill in JSON input, then click Call."
 echo ""
@@ -67,4 +69,4 @@ echo "Review $ACL_PATH before adding a narrow allow rule for a real use case."
 echo ""
 echo "Press Ctrl+C to stop."
 echo
-callpact serve --transport http --port "$PORT" --explorer --bindings-dir "$BINDINGS_DIR" --acl "$ACL_PATH"
+callpact serve --transport http --port "$PORT" --explorer "${SERVE_ARGS[@]}"

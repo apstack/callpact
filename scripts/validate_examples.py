@@ -200,7 +200,13 @@ def basic_calls(url):
 def run_basic_example(session):
     port = free_port()
     url = f"http://127.0.0.1:{port}"
-    environment = {**session.environment, "CALLPACT_EXAMPLE_PORT": str(port)}
+    # Unlike the corpus walkthrough, the basic example has no corpus prerequisite.
+    # Do not inject reviewed overlays that can mask flag-scoped scan annotations.
+    environment = {
+        **session.environment,
+        "CALLPACT_OVERLAY_DIRS": "",
+        "CALLPACT_EXAMPLE_PORT": str(port),
+    }
     script = session.repository / "examples/basic/run.sh"
     bash = shutil.which("bash", path=session.environment["PATH"])
 
