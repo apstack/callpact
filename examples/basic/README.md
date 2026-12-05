@@ -33,7 +33,7 @@ ACL for `cli.jq` rather than assuming a classification from its name.
 
 When `ls` is scanned without a reviewed overlay, accepted flags can mark the
 module as approval-capable. `--enable-approval` lets the
-[approval gate](../../docs/user-manual.md#96-approval---enable-approval-prompts-the-connected-client)
+[approval gate](../../docs/user-manual.md#96-approval-enable-approval-prompts-the-connected-client)
 check the actual arguments. Neither listing below sends an escalating flag, so
 neither needs a prompt. Calls that do require approval are refused if the client
 cannot prompt for it. The ACL still denies `cli.curl`.
