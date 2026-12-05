@@ -229,7 +229,7 @@ def run_python_example(session, name, arguments, check):
     def body(entry):
         entry["example"] = f"{name}/demo.py"
         result = session.execute(
-            [script, "--apexe", session.binary, *arguments],
+            [script, "--callpact", session.binary, *arguments],
             executable=sys.executable,
             timeout=90,
         )
@@ -318,7 +318,7 @@ def check_example_coverage(cases):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     repository = Path(__file__).resolve().parents[1]
-    parser.add_argument("--apexe", type=Path, default=repository / "target/debug/callpact")
+    parser.add_argument("--callpact", "--apexe", dest="apexe", type=Path, default=repository / "target/debug/callpact")
     parser.add_argument(
         "--corpus",
         type=Path,

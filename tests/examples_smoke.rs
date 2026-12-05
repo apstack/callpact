@@ -11,7 +11,7 @@ fn example(name: &str) -> Command {
     let mut command = Command::new(python);
     command
         .arg(root.join("examples").join(name).join("demo.py"))
-        .args(["--apexe", env!("CARGO_BIN_EXE_callpact")])
+        .args(["--callpact", env!("CARGO_BIN_EXE_callpact")])
         .current_dir(root)
         .timeout(Duration::from_secs(90));
     command

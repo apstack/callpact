@@ -1,4 +1,4 @@
-//! apexe — Governed execution for CLI tools and HTTP APIs.
+//! CallPact — Governed execution for CLI tools and HTTP APIs.
 //!
 //! Scan CLI tools into typed apcore modules, execute them locally, and expose
 //! CLI and imported OpenAPI operations through MCP or A2A with configurable
@@ -8,7 +8,7 @@
 //!
 //! - [`cli`] — CLI entry point (clap commands)
 //! - [`config`] — Configuration loading and resolution
-//! - [`errors`] — Error types and `From<ApexeError> for ModuleError`
+//! - [`errors`] — Error types and `From<CallPactError> for ModuleError`
 //!
 //! # Library API (for programmatic use)
 //!

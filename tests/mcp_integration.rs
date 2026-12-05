@@ -9,11 +9,11 @@ use std::path::Path;
 
 use apcore::Executor;
 use apcore_surfaces::toolkit::ScannedModule;
-use apexe::adapter::CliToolConverter;
-use apexe::mcp::McpServerBuilder;
-use apexe::models::ScannedCLITool;
-use apexe::module::{build_executor, ExecutorOptions};
-use apexe::output::YamlOutput;
+use callpact::adapter::CliToolConverter;
+use callpact::mcp::McpServerBuilder;
+use callpact::models::ScannedCLITool;
+use callpact::module::{build_executor, ExecutorOptions};
+use callpact::output::YamlOutput;
 use serde_json::json;
 use std::sync::Arc;
 use tempfile::TempDir;
@@ -44,7 +44,7 @@ fn exec_opts(dir: &Path) -> ExecutorOptions<'_> {
         bindings_pattern: None,
         timeout_ms: 5_000,
         acl_path: None,
-        filter: apexe::module::ModuleFilter::default(),
+        filter: callpact::module::ModuleFilter::default(),
         audit_path: None,
         sandbox: None,
         enable_logging: false,
@@ -290,7 +290,7 @@ fn write_converted_subcommand_binding(dir: &Path, subcommand: &str) -> String {
         name: "echo".to_string(),
         description: "Echo a message".to_string(),
         binary_path: "/bin/echo".to_string(),
-        subcommands: vec![apexe::models::ScannedCommand {
+        subcommands: vec![callpact::models::ScannedCommand {
             name: subcommand.to_string(),
             full_command: format!("echo {subcommand}"),
             description: format!("Run {subcommand}"),
@@ -298,8 +298,8 @@ fn write_converted_subcommand_binding(dir: &Path, subcommand: &str) -> String {
             positional_args: vec![],
             subcommands: vec![],
             examples: vec![],
-            help_format: apexe::models::HelpFormat::Gnu,
-            structured_output: apexe::models::StructuredOutputInfo::default(),
+            help_format: callpact::models::HelpFormat::Gnu,
+            structured_output: callpact::models::StructuredOutputInfo::default(),
             end_of_options: false,
             tail_tokens: Vec::new(),
             raw_help: String::new(),
@@ -708,7 +708,7 @@ fn test_mcp_logging_controls_suppress_sdk_payload_diagnostics_at_trace_level() {
             stdio_session_with_options(dir.path(), "2025-06-18", &requests, home.path(), &options);
         assert_eq!(responses[1]["result"]["isError"], false);
         assert_eq!(responses[2]["result"]["isError"], true);
-        let log: String = std::fs::read_dir(home.path().join(".apexe/log"))
+        let log: String = std::fs::read_dir(home.path().join(".callpact/log"))
             .unwrap()
             .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
             .collect();
@@ -756,7 +756,7 @@ fn test_mcp_structured_results_preserve_text_and_legacy_clients() {
 fn test_mcp_structured_results_are_redacted_and_refusals_are_not_successes() {
     let dir = TempDir::new().unwrap();
     write_echo_binding(dir.path());
-    let mut modules = apexe::output::load_modules_from_dir(dir.path(), None).unwrap();
+    let mut modules = callpact::output::load_modules_from_dir(dir.path(), None).unwrap();
     modules[0].output_schema = json!({"type":"object","properties":{
         "stdout":{"type":"string","x-sensitive":true}},"required":["stdout"]});
     modules[0]
@@ -789,7 +789,7 @@ fn test_mcp_published_sdks_redact_referenced_output_on_modern_and_legacy_wires()
         "$defs":{"secret":{"type":"string","x-sensitive":true}},
         "required":["stdout"]
     });
-    let mut modules = apexe::output::load_modules_from_dir(dir.path(), None).unwrap();
+    let mut modules = callpact::output::load_modules_from_dir(dir.path(), None).unwrap();
     modules[0].output_schema = schema.clone();
     YamlOutput::without_verification()
         .write(&modules, dir.path(), false)
@@ -868,8 +868,8 @@ async fn test_mcp_scoped_review_audits_refusal_and_consumes_approval_once() {
     let app = McpServerBuilder::new()
         .bindings_dir(dir.path())
         .transport("http")
-        .auth(apexe::auth::AuthOptions {
-            mode: Some(apexe::auth::AuthMode::None),
+        .auth(callpact::auth::AuthOptions {
+            mode: Some(callpact::auth::AuthMode::None),
             ..Default::default()
         })
         .acl_path(acl)
@@ -998,8 +998,8 @@ async fn http_app(dir: &Path) -> axum::Router {
     let server = McpServerBuilder::new()
         .bindings_dir(dir)
         .transport("http")
-        .auth(apexe::auth::AuthOptions {
-            mode: Some(apexe::auth::AuthMode::None),
+        .auth(callpact::auth::AuthOptions {
+            mode: Some(callpact::auth::AuthMode::None),
             ..Default::default()
         })
         .build()
@@ -1012,7 +1012,7 @@ async fn http_app(dir: &Path) -> axum::Router {
 
 #[cfg(unix)]
 fn write_json_value_binding(dir: &Path, value: &serde_json::Value) {
-    use apexe::models::{HelpFormat, ScannedCommand, StructuredOutputInfo};
+    use callpact::models::{HelpFormat, ScannedCommand, StructuredOutputInfo};
     use std::os::unix::fs::PermissionsExt;
     let executable = dir.join("json-tool");
     std::fs::write(
@@ -1044,7 +1044,7 @@ fn write_json_value_binding(dir: &Path, value: &serde_json::Value) {
         "cli.json_tool".into(),
         command.description.clone(),
         json!({"type":"object"}),
-        apexe::adapter::schema::build_output_schema(&command),
+        callpact::adapter::schema::build_output_schema(&command),
         vec![],
         format!("exec://{}", executable.display()),
     );
@@ -1101,7 +1101,7 @@ async fn test_mcp_generated_output_schema_accepts_all_captured_json_roots() {
 fn test_mcp_structured_child_status_and_post_redaction_validation() {
     let dir = TempDir::new().unwrap();
     write_echo_binding(dir.path());
-    let mut modules = apexe::output::load_modules_from_dir(dir.path(), None).unwrap();
+    let mut modules = callpact::output::load_modules_from_dir(dir.path(), None).unwrap();
     modules[0].target = "exec:///usr/bin/false".into();
     YamlOutput::without_verification()
         .write(&modules, dir.path(), false)
@@ -1150,7 +1150,7 @@ fn test_mcp_initialize_reports_the_callpact_name_and_version() {
     let server_info = &response["result"]["serverInfo"];
     assert_eq!(
         server_info["version"].as_str(),
-        Some(apexe::VERSION),
+        Some(callpact::VERSION),
         "serverInfo.version must be apexe's version: {response}"
     );
     assert_eq!(server_info["name"].as_str(), Some("callpact"));
@@ -1270,7 +1270,7 @@ fn test_mcp_serve_accepts_acl_targeting_the_registered_module() {
 /// does write the marker.
 #[test]
 fn test_sensitive_marker_survives_the_write_to_a_binding_file() {
-    use apexe::models::{ScannedFlag, ValueType};
+    use callpact::models::{ScannedFlag, ValueType};
 
     let dir = TempDir::new().unwrap();
     let tool = ScannedCLITool {

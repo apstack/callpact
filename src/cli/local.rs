@@ -1,4 +1,4 @@
-use crate::config::ApexeConfig;
+use crate::config::CallPactConfig;
 use crate::module::{ExecutorOptions, ModuleFilter};
 use apcore::{Context, Identity};
 use serde_json::Value;
@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 pub(super) fn acl_path(
     explicit: Option<&Path>,
-    config: &ApexeConfig,
+    config: &CallPactConfig,
 ) -> anyhow::Result<Option<PathBuf>> {
     if let Some(path) = explicit {
         return Ok(Some(path.into()));
@@ -43,7 +43,7 @@ pub(super) fn context(caller: &str, asserted: bool) -> Context<Value> {
 }
 
 pub(super) fn options<'a>(
-    config: &'a ApexeConfig,
+    config: &'a CallPactConfig,
     bindings: &'a Path,
     pattern: Option<&'a str>,
     acl: Option<&'a Path>,
@@ -54,7 +54,7 @@ pub(super) fn options<'a>(
         bindings_pattern: pattern,
         // A local passthrough call is the caller's own command, so it takes
         // `local_timeout` (0 = unbounded) rather than `default_timeout`. See
-        // `ApexeConfig::local_timeout`.
+        // `CallPactConfig::local_timeout`.
         timeout_ms: config.local_timeout.saturating_mul(1000),
         acl_path: acl,
         filter,

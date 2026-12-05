@@ -89,6 +89,7 @@ paths:
     # evidence. Legible on purpose — an agent that can read the policy can
     # explain a refusal instead of guessing — and refused to writers, so a
     # wrapped tool cannot rewrite the policy that governs it.
+    - ~/.callpact
     - ~/.apexe
 
   # neither read nor write

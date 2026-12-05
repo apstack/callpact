@@ -16,7 +16,7 @@
 //! the opposite — the module was reachable and its contract was enforced
 //! exactly as designed.
 //!
-//! It also collides with apexe's audience. Schema trial-and-error is the normal
+//! It also collides with CallPact's audience. Schema trial-and-error is the normal
 //! behaviour of an LLM caller: an agent that sends `{"l": true, "1": true}`,
 //! reads the refusal and corrects itself is the success case for
 //! `x-apexe-conflicts-with`. Doing that five times must not disable the tool.

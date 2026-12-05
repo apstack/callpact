@@ -21,7 +21,7 @@ remains 8000; automated validation chooses a free temporary port.
 
 1. Scans `ls`, `jq`, and `curl` (extracts flags and generates JSON Schema)
 2. Writes binding files to `./output/modules/`
-3. Prints the generated `~/.apexe/acl.yaml` for review
+3. Prints the generated `~/.callpact/acl.yaml` for review
 4. Prints Claude Desktop and Cursor integration configs that include `--acl`
 5. Starts HTTP server with Explorer UI and `--acl` at http://127.0.0.1:8000/explorer
 
@@ -61,7 +61,7 @@ with the example's `--bindings-dir ./output/modules` to confirm the property.
 
 4. Check that **`cli.curl`** is absent from the tool list. The generated ACL
    denies it because `curl` is an open-world tool. Review the matched rule
-   with `callpact acl explain cli.curl --caller @external --path ~/.apexe/acl.yaml`.
+   with `callpact acl explain cli.curl --caller @external --path ~/.callpact/acl.yaml`.
 
 5. The response includes `stdout`, `stderr`, `exit_code`, `trace_id`, and `duration_ms`
 
@@ -75,7 +75,7 @@ with the example's `--bindings-dir ./output/modules` to confirm the property.
 After testing with Explorer, switch to stdio for Claude Desktop:
 
 ```bash
-callpact serve --show-config claude-desktop --acl ~/.apexe/acl.yaml
+callpact serve --show-config claude-desktop --acl ~/.callpact/acl.yaml
 ```
 
 Copy the JSON into `~/Library/Application Support/Claude/claude_desktop_config.json`, restart Claude Desktop.

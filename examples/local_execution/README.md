@@ -40,13 +40,13 @@ callpact init --overlays /path/to/cli-permissions
 callpact exec cli.cat --input '{"file":["README.md"]}' --dry-run
 # Install the helpers once, then activate this terminal.
 callpact env --enable
-source ~/.apexe/bin/apexe-activate.sh
+source ~/.callpact/bin/apexe-activate.sh
 callpact env --check
 printf 'one\ntwo\n' | cat | head -n1
 # Update the installed shims after later scans.
-source ~/.apexe/bin/apexe-activate.sh
+source ~/.callpact/bin/apexe-activate.sh
 # Uninstall shims and restore the terminal's previous environment.
-source ~/.apexe/bin/apexe-deactivate.sh
+source ~/.callpact/bin/apexe-deactivate.sh
 ```
 
 Enabling detects the shell from `SHELL`. Use `--shell` and `--rc-file`

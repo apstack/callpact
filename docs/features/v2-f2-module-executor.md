@@ -213,7 +213,7 @@ pub struct SubprocessOutput {
 **Key changes from v0.1.x**:
 - Now uses `tokio::process::Command` (fully async) instead of synchronous `std::process::Command::output()`. **Not `spawn_blocking`** — an earlier draft of this section said so, but the subprocess is driven by the async runtime directly, with `kill_on_drop(true)` so an expired timeout actually terminates the child.
 - Now uses `tokio::time::timeout` instead of ignoring the `_apexe_timeout` parameter.
-- Returns `ModuleError` instead of `ApexeError`.
+- Returns `ModuleError` instead of `CallPactError`.
 
 ### 3.3 Output Parsing
 
@@ -362,7 +362,7 @@ The following logic is extracted from `src/executor/mod.rs` into `src/module/exe
 
 - `execute_cli()` is split into `build_arguments()` + `execute_subprocess()`.
 - Timeout is now enforced via `tokio::time::timeout` (was ignored in v0.1.x).
-- Error types change from `ApexeError` to `ModuleError` (uses F6 conversions).
+- Error types change from `CallPactError` to `ModuleError` (uses F6 conversions).
 - Subprocess runs on `tokio::process::Command` (was synchronous). No `spawn_blocking` is involved.
 
 ### Code Deleted

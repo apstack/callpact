@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Map, Value};
 
-use crate::config::ApexeConfig;
+use crate::config::CallPactConfig;
 
 const MAX_HOOK_INPUT_BYTES: u64 = 1024 * 1024;
 const MISSING_SHIMS_MESSAGE: &str = "apexe shims are not installed for this environment; \
@@ -34,7 +34,7 @@ pub enum HookHost {
 }
 
 impl HookArgs {
-    pub fn execute(self, config: &ApexeConfig) -> anyhow::Result<()> {
+    pub fn execute(self, config: &CallPactConfig) -> anyhow::Result<()> {
         match self.host {
             HookHost::Claude => claude(config, self.persistent),
             HookHost::Antigravity => antigravity(config, self.persistent),
@@ -54,7 +54,7 @@ fn read_hook_event() -> anyhow::Result<Value> {
     Ok(serde_json::from_str(&input)?)
 }
 
-fn claude(config: &ApexeConfig, persistent: bool) -> anyhow::Result<()> {
+fn claude(config: &CallPactConfig, persistent: bool) -> anyhow::Result<()> {
     let event = read_hook_event()?;
     let tool_name = event
         .get("tool_name")
@@ -110,7 +110,7 @@ fn claude(config: &ApexeConfig, persistent: bool) -> anyhow::Result<()> {
     )
 }
 
-fn antigravity(config: &ApexeConfig, persistent: bool) -> anyhow::Result<()> {
+fn antigravity(config: &CallPactConfig, persistent: bool) -> anyhow::Result<()> {
     let event = read_hook_event()?;
     let Some(tool_call) = event.get("toolCall").and_then(Value::as_object) else {
         return Ok(());
@@ -232,7 +232,7 @@ fn session_path(session_id: &str, cwd: &Path) -> PathBuf {
     std::env::temp_dir().join(format!("apexe-session-{uid}-{:x}.sock", hasher.finish()))
 }
 
-fn shim_directory(config: &ApexeConfig) -> PathBuf {
+fn shim_directory(config: &CallPactConfig) -> PathBuf {
     crate::environment::SHIM_DIR
         .get_os()
         .map(PathBuf::from)
@@ -251,7 +251,7 @@ fn is_routed(command: &str, executable: &Path) -> bool {
         .and_then(|name| name.to_str())
         .unwrap_or(first);
     super::is_main_command_name(name.as_ref())
-        || name == "apexe-sh"
+        || super::sh::ENTRY_NAMES.contains(&name)
         || executable.to_str().is_some_and(|path| first == path)
 }
 

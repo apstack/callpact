@@ -166,11 +166,11 @@ fn cobra_section_content<'a>(help_text: &'a str, section_header: &str) -> Option
     Some(&section_text[..section_end])
 }
 
-/// Map Cobra's own type words onto apexe's value types.
+/// Map Cobra's own type words onto CallPact's value types.
 ///
 /// A flag with no type word is a boolean — that is how Cobra prints a switch.
 /// Anything unrecognised is treated as a string, which is the safe direction:
-/// it takes a value, and apexe does not have to know its shape to pass it on.
+/// it takes a value, and CallPact does not have to know its shape to pass it on.
 fn cobra_value_type(type_str: Option<&str>) -> ValueType {
     match type_str {
         Some("string" | "stringSlice" | "stringArray" | "list" | "bytes") => ValueType::String,

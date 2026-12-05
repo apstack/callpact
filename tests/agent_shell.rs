@@ -22,15 +22,15 @@ impl Fixture {
     }
 
     fn bindings(&self) -> PathBuf {
-        self.home.path().join(".apexe/bindings")
+        self.home.path().join(".callpact/bindings")
     }
 
     fn shims(&self) -> PathBuf {
-        self.home.path().join(".apexe/bin")
+        self.home.path().join(".callpact/bin")
     }
 
     fn entry_point(&self) -> PathBuf {
-        self.shims().join("apexe-sh")
+        self.shims().join("callpact-sh")
     }
 
     fn command(&self) -> Command {
@@ -105,7 +105,7 @@ impl Fixture {
         module.input_schema["x-apexe-streaming-stdin-safe"] = json!(false);
         module.input_schema["x-apexe-short-flag-bundling"] = json!(true);
         module.input_schema["x-apexe-cross-flag-ordering"] = json!(false);
-        apexe::output::YamlOutput::without_verification()
+        callpact::output::YamlOutput::without_verification()
             .write(&[module], &self.bindings(), false)
             .unwrap();
     }
@@ -124,7 +124,7 @@ impl Fixture {
             ..Default::default()
         });
         module.metadata.insert("command_path".into(), json!([name]));
-        apexe::output::YamlOutput::without_verification()
+        callpact::output::YamlOutput::without_verification()
             .write(&[module], &self.bindings(), false)
             .unwrap();
     }
@@ -147,7 +147,7 @@ impl Fixture {
         );
         module.annotations = Some(annotations);
         module.metadata.insert("command_path".into(), json!([name]));
-        apexe::output::YamlOutput::without_verification()
+        callpact::output::YamlOutput::without_verification()
             .write(&[module], &self.bindings(), false)
             .unwrap();
     }
@@ -187,7 +187,7 @@ impl Fixture {
     }
 
     fn acl(&self) -> PathBuf {
-        self.home.path().join(".apexe/acl.yaml")
+        self.home.path().join(".callpact/acl.yaml")
     }
 
     fn write_acl(&self) {
@@ -237,7 +237,7 @@ fn test_env_enable_installs_and_disable_removes_entry_point() {
         .check_command()
         .assert()
         .success()
-        .stdout(contains("[PASS] LINKS apexe-sh"));
+        .stdout(contains("[PASS] LINKS callpact-sh"));
 
     fixture
         .command()
@@ -281,7 +281,7 @@ fn test_sh_check_reports_entry_manifest_and_commands() {
     assert!(report["host_config"]["opencode"]
         .as_str()
         .unwrap()
-        .contains("apexe-sh"));
+        .contains("callpact-sh"));
     let codex = report["host_config"]["codex"].as_str().unwrap();
     assert!(codex.contains("env --reload --shell zsh --shim-dir"));
     assert!(codex.contains(fixture.shims().to_str().unwrap()));
@@ -305,8 +305,8 @@ fn test_sh_check_guides_claude_code_through_the_launch_environment_path() {
     let report: Value = serde_json::from_slice(&output).unwrap();
     let claude = report["host_config"]["claude_code"].as_str().unwrap();
 
-    assert!(claude.contains("SHELL=apexe-sh"));
-    assert!(claude.contains("CLAUDE_CODE_SHELL=apexe-sh"));
+    assert!(claude.contains("SHELL=callpact-sh"));
+    assert!(claude.contains("CLAUDE_CODE_SHELL=callpact-sh"));
     assert!(claude.contains("falling back to /bin/zsh"));
     assert!(claude.contains(fixture.shims().to_str().unwrap()));
     assert!(claude.contains("PATH="));
@@ -642,7 +642,7 @@ fn test_scanned_route_executes_the_original_argv_without_reordering() {
     fixture.write_acl();
     fixture.check_command().assert().success();
 
-    let audit = std::fs::read_to_string(fixture.home.path().join(".apexe/audit.jsonl")).unwrap();
+    let audit = std::fs::read_to_string(fixture.home.path().join(".callpact/audit.jsonl")).unwrap();
     assert!(audit.contains("\"tier\":\"scanned\""), "{audit}");
 }
 
@@ -815,7 +815,7 @@ fn test_claude_hook_does_not_rewrite_non_bash_or_already_routed_calls() {
     for command in [
         "callpact sh -c 'ls'",
         "callpact exec -- ls",
-        "apexe-sh -c 'ls'",
+        "callpact-sh -c 'ls'",
     ] {
         let output = fixture
             .command()
@@ -857,7 +857,7 @@ fn test_agent_install_prints_each_host_configuration() {
     fixture.enable();
 
     for (host, marker) in [
-        ("opencode", "apexe-sh"),
+        ("opencode", "callpact-sh"),
         ("pi", "shellPath"),
         ("codex", "Codex"),
         ("claude", "Claude Code"),
@@ -877,7 +877,7 @@ fn test_agent_check_detects_opencode_shell_configuration() {
     fixture.enable_agent();
     std::fs::write(
         fixture.home.path().join("opencode.json"),
-        json!({"shell": fixture.shims().join("apexe-sh")}).to_string(),
+        json!({"shell": fixture.shims().join("callpact-sh")}).to_string(),
     )
     .unwrap();
 
@@ -903,7 +903,7 @@ fn test_agent_check_opencode_respects_project_shell_overrides() {
     std::fs::write(&user, json!({"shell":fixture.entry_point()}).to_string()).unwrap();
     let project = fixture.home.path().join("opencode.json");
     for text in [
-        r#"{"shell":"/removed/apexe-sh"}"#,
+        r#"{"shell":"/removed/callpact-sh"}"#,
         r#"{"shell":"/bin/bash"}"#,
         r#"{"shell":null}"#,
         "{invalid-json",
@@ -940,9 +940,9 @@ fn test_agent_check_pi_expands_home_paths_and_preserves_uninstall_warning() {
     let settings = fixture.home.path().join(".pi/agent/settings.json");
     std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
     for (path, expected) in [
-        ("~/.apexe/bin/apexe-sh", true),
-        ("~another-user/.apexe/bin/apexe-sh", false),
-        ("~/.apexe/bin/apexe-sh", true),
+        ("~/.callpact/bin/callpact-sh", true),
+        ("~another-user/.callpact/bin/callpact-sh", false),
+        ("~/.callpact/bin/callpact-sh", true),
     ] {
         std::fs::write(&settings, json!({"shellPath":path}).to_string()).unwrap();
         let report = fixture.agent_report("pi");
@@ -1099,7 +1099,7 @@ fn test_agent_write_preserves_existing_opencode_keys() {
 
     let value: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
     assert_eq!(value["theme"], "dark");
-    assert!(value["shell"].as_str().unwrap().ends_with("apexe-sh"));
+    assert!(value["shell"].as_str().unwrap().ends_with("callpact-sh"));
 }
 
 #[test]
@@ -1116,7 +1116,7 @@ fn test_agent_write_refuses_when_launcher_is_not_installed() {
 
     assert!(
         !settings.exists(),
-        "a host that starts every command through apexe-sh must not be pointed at a launcher that is not installed"
+        "a host that starts every command through callpact-sh must not be pointed at a launcher that is not installed"
     );
 }
 
@@ -1231,7 +1231,7 @@ fn test_agent_check_codex_ignores_startup_files_of_other_shells() {
 
 #[test]
 fn test_env_disable_warns_when_host_still_selects_launcher() {
-    // Disabling removes apexe-sh. A host already configured to it cannot start a
+    // Disabling removes callpact-sh. A host already configured to it cannot start a
     // command afterwards, and nothing else in the output says so.
     let fixture = Fixture::new();
     fixture.enable_agent();
@@ -1303,7 +1303,7 @@ fn test_agent_check_does_not_accept_a_stale_shell_path() {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(
             &path,
-            json!({key: fixture.home.path().join("removed/apexe-sh")}).to_string(),
+            json!({key: fixture.home.path().join("removed/callpact-sh")}).to_string(),
         )
         .unwrap();
         let output = fixture
@@ -1429,7 +1429,10 @@ fn test_agent_write_pi_uses_user_scope() {
 
     let path = fixture.home.path().join(".pi/agent/settings.json");
     let value: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-    assert!(value["shellPath"].as_str().unwrap().ends_with("apexe-sh"));
+    assert!(value["shellPath"]
+        .as_str()
+        .unwrap()
+        .ends_with("callpact-sh"));
 }
 
 #[test]
@@ -1463,7 +1466,7 @@ fn test_agent_mcp_only_writes_opencode_mcp_and_disables_bash() {
         value["permissions"],
         json!([{"action":"shell","resource":"*","effect":"deny"}])
     );
-    let command = value["mcp"]["servers"]["apexe"]["command"]
+    let command = value["mcp"]["servers"]["callpact"]["command"]
         .as_array()
         .unwrap();
     assert!(command[0].as_str().unwrap().ends_with("callpact"));
@@ -1499,7 +1502,7 @@ fn test_setup_plans_with_the_selected_shim_installation() {
     let bin = install_opencode_probe(&fixture, "opencode v2.3.0", "[]", true);
     std::fs::write(
         fixture.home.path().join("opencode.json"),
-        json!({"shell": selected.join("apexe-sh")}).to_string(),
+        json!({"shell": selected.join("callpact-sh")}).to_string(),
     )
     .unwrap();
     fixture
@@ -1661,7 +1664,7 @@ fn test_agent_mcp_only_uses_the_bindings_from_the_selected_shim_installation() {
         .unwrap();
     assert!(output.status.success());
     let value: Value = serde_json::from_slice(&output.stdout).unwrap();
-    let command = value["mcp"]["servers"]["apexe"]["command"]
+    let command = value["mcp"]["servers"]["callpact"]["command"]
         .as_array()
         .unwrap();
     assert!(command
@@ -1696,7 +1699,7 @@ fn test_agent_mcp_only_writes_claude_mcp_and_denies_bash() {
         &std::fs::read_to_string(fixture.home.path().join(".mcp.json")).unwrap(),
     )
     .unwrap();
-    assert!(mcp["mcpServers"]["apexe"]["command"]
+    assert!(mcp["mcpServers"]["callpact"]["command"]
         .as_str()
         .unwrap()
         .ends_with("callpact"));
@@ -1751,7 +1754,7 @@ fn test_agent_claude_mcp_validates_both_files_before_publishing() {
     let mcp: Value = serde_json::from_slice(&std::fs::read(mcp).unwrap()).unwrap();
     let settings: Value = serde_json::from_slice(&std::fs::read(settings).unwrap()).unwrap();
     assert_eq!(mcp["mcpServers"]["existing"]["command"], "echo");
-    assert!(mcp["mcpServers"]["apexe"].is_object());
+    assert!(mcp["mcpServers"]["callpact"].is_object());
     assert_eq!(settings["permissions"]["deny"], json!(["Read", "Bash"]));
 }
 
@@ -1765,7 +1768,7 @@ fn test_agent_mcp_only_prints_codex_and_pi_guidance() {
         .args(["agent", "codex", "--mcp-only"])
         .assert()
         .success()
-        .stdout(contains("[mcp_servers.apexe]\ncommand = \""))
+        .stdout(contains("[mcp_servers.callpact]\ncommand = \""))
         .stdout(contains("\n# Codex keeps its shell;"));
 
     fixture
@@ -1928,7 +1931,7 @@ fn test_agent_antigravity_write_check_repair_and_disable_warning() {
         &path,
         json!({
             "lint-checker": {"PostToolUse": [{"matcher": "run_command", "hooks": [{"type": "command", "command": "./lint.sh"}]}]},
-            "apexe": {"PreToolUse": [{"matcher": "run_command", "hooks": [{"type": "command", "command": stale, "timeout": 45}]}]}
+            "callpact": {"PreToolUse": [{"matcher": "run_command", "hooks": [{"type": "command", "command": stale, "timeout": 45}]}]}
         })
         .to_string(),
     )
@@ -1952,7 +1955,7 @@ fn test_agent_antigravity_write_check_repair_and_disable_warning() {
             .success();
     }
     let value: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-    let entries = value["apexe"]["PreToolUse"].as_array().unwrap();
+    let entries = value["callpact"]["PreToolUse"].as_array().unwrap();
     assert_eq!(entries.len(), 1);
     let command = entries[0]["hooks"][0]["command"].as_str().unwrap();
     let arguments = shell_words::split(command).unwrap();
@@ -1988,7 +1991,7 @@ fn test_agent_antigravity_refuses_malformed_hooks_and_ignores_disabled_hook() {
     let path = fixture.home.path().join(".agents/hooks.json");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
 
-    for original in [r#"{"apexe":[]}"#, r#"{"apexe":{"PreToolUse":{}}}"#] {
+    for original in [r#"{"callpact":[]}"#, r#"{"callpact":{"PreToolUse":{}}}"#] {
         std::fs::write(&path, original).unwrap();
         fixture
             .command()
@@ -2004,7 +2007,7 @@ fn test_agent_antigravity_refuses_malformed_hooks_and_ignores_disabled_hook() {
     std::fs::write(
         &path,
         json!({
-            "apexe": {
+            "callpact": {
                 "enabled": false,
                 "PreToolUse": [{"matcher": "run_command", "hooks": [{
                     "type": "command",
@@ -2025,9 +2028,12 @@ fn test_agent_antigravity_refuses_malformed_hooks_and_ignores_disabled_hook() {
         .assert()
         .success();
     let reenabled: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-    assert!(reenabled["apexe"].get("enabled").is_none());
+    assert!(reenabled["callpact"].get("enabled").is_none());
     assert_eq!(
-        reenabled["apexe"]["PreToolUse"].as_array().unwrap().len(),
+        reenabled["callpact"]["PreToolUse"]
+            .as_array()
+            .unwrap()
+            .len(),
         1
     );
     assert_eq!(
@@ -2057,7 +2063,7 @@ fn test_agent_antigravity_refuses_malformed_hooks_and_ignores_disabled_hook() {
         .success();
     let active: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
     assert_eq!(active["disabled-backup"]["enabled"], false);
-    assert!(active["apexe"]["PreToolUse"].is_array());
+    assert!(active["callpact"]["PreToolUse"].is_array());
     assert_eq!(
         fixture.agent_report("antigravity")["host"]["configured"],
         true
@@ -2132,7 +2138,7 @@ fn test_agent_antigravity_mcp_only_writes_user_config_and_rejects_project_scope(
 
     let value: Value = serde_json::from_str(&std::fs::read_to_string(&mcp_path).unwrap()).unwrap();
     assert_eq!(value["mcpServers"]["existing"]["command"], "echo");
-    let args = value["mcpServers"]["apexe"]["args"].as_array().unwrap();
+    let args = value["mcpServers"]["callpact"]["args"].as_array().unwrap();
     assert_eq!(args[0], "serve");
     assert!(args.iter().any(|arg| arg == "--acl"));
     assert!(args.iter().any(|arg| arg == "--bindings-dir"));

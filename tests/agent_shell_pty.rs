@@ -34,11 +34,11 @@ impl Fixture {
     }
 
     fn bindings(&self) -> PathBuf {
-        self.home.path().join(".apexe/bindings")
+        self.home.path().join(".callpact/bindings")
     }
 
     fn shims(&self) -> PathBuf {
-        self.home.path().join(".apexe/bin")
+        self.home.path().join(".callpact/bin")
     }
 
     fn std_command(&self) -> std::process::Command {
@@ -118,7 +118,7 @@ impl Fixture {
         module.input_schema["x-apexe-streaming-stdin-safe"] = json!(streaming);
         module.input_schema["x-apexe-short-flag-bundling"] = json!(true);
         module.input_schema["x-apexe-cross-flag-ordering"] = json!(false);
-        apexe::output::YamlOutput::without_verification()
+        callpact::output::YamlOutput::without_verification()
             .write(&[module], &self.bindings(), false)
             .unwrap();
     }

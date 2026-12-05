@@ -79,7 +79,7 @@ pub struct ExecutorOptions<'a> {
     pub bindings_dir: Option<&'a Path>,
     /// apcore's `bindings.pattern` when a configuration declares one.
     ///
-    /// `None` selects apcore-toolkit's own canonical default, so apexe holds no
+    /// `None` selects apcore-toolkit's own canonical default, so CallPact holds no
     /// second copy of the value. See [`crate::output::load_modules_from_dir`].
     pub bindings_pattern: Option<&'a str>,
     pub timeout_ms: u64,
@@ -153,7 +153,7 @@ pub struct ExecutorOptions<'a> {
     /// since a generic CLI can't construct an arbitrary `Arc<dyn
     /// ApprovalStore>`. `apcore-mcp`'s `InMemoryApprovalStore` is explicitly
     /// documented as unsuitable for production (state is lost on restart
-    /// and isn't shared across processes); embed apexe as a library and
+    /// and isn't shared across processes); embed CallPact as a library and
     /// supply your own persistent store (Redis, a database, etc.) to use
     /// this for real. Leave `None` to keep the default synchronous
     /// [`ElicitationApprovalHandler`] behavior.
@@ -887,8 +887,8 @@ fn load_scanned_modules(
 /// reverse map anywhere on that path. An alias that differs from the
 /// `module_id` therefore produces a tool that is listed but cannot be called,
 /// and apcore-toolkit's `sanitize_mcp_alias` rewrites `.` to `_`, so a dotted
-/// `module_id` — the apcore convention, and what apexe emits — guarantees the
-/// mismatch. Every tool apexe exposed over MCP failed with `ModuleNotFound`.
+/// `module_id` — the apcore convention, and what CallPact emits — guarantees the
+/// mismatch. Every tool CallPact exposed over MCP failed with `ModuleNotFound`.
 ///
 /// Dropping the alias makes apcore-mcp fall back to `module_id`, so the name it
 /// advertises is the name that works. Only the MCP alias is removed: A2A keeps
@@ -1224,7 +1224,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_build_executor_leaves_the_acl_denial_intact() {
-        // apexe no longer rewrites a refusal on any transport. MCP reports
+        // CallPact no longer rewrites a refusal on any transport. MCP reports
         // `[ACLDenied] …` from the code itself, and since apcore-a2a 0.6 the
         // A2A side answers with its own `-32040` plus apcore's message (see
         // `A2aServerBuilder`'s `disclose_refusal_reason`), so the executor must
@@ -1411,11 +1411,11 @@ mod tests {
     fn test_build_executor_fails_closed_on_empty_acl_target_list() {
         // #39 item 5(b): apcore used to accept `targets: []` (only an OMITTED
         // key was rejected) while its matcher returned false for an empty
-        // pattern list, so the deny never fired and the module ran. apexe
+        // pattern list, so the deny never fired and the module ran. CallPact
         // caught it in `validate_acl_rules` and refused to start.
         //
         // apcore 0.29 closed the pattern-array shape at every entry point
-        // (apcore#112), so `ACL::load` now refuses the file before apexe sees
+        // (apcore#112), so `ACL::load` now refuses the file before CallPact sees
         // the rules at all. The outcome this test exists for is unchanged --
         // a start is still refused, still as `GeneralInvalidInput` -- but the
         // layer that refuses moved upstream, and so did the wording. Asserting

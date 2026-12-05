@@ -4,7 +4,7 @@ use apcore::Context;
 use serde_json::{json, Value};
 
 use crate::cli::shim::{Replay, RouteTier};
-use crate::config::ApexeConfig;
+use crate::config::CallPactConfig;
 use crate::module::{CliModule, ExecutorOptions, ModuleFilter};
 
 #[derive(serde::Serialize)]
@@ -131,7 +131,7 @@ fn parse_caller(value: &str) -> Result<String, String> {
 }
 
 impl ExecArgs {
-    pub fn execute(self, config: &ApexeConfig) -> anyhow::Result<i32> {
+    pub fn execute(self, config: &CallPactConfig) -> anyhow::Result<i32> {
         self.validate_mode()?;
         let input = if self.native.is_empty() {
             Some(input::read(
@@ -171,7 +171,7 @@ impl ExecArgs {
     /// outside the namespace has no candidate for the invocation.
     fn load_callable_modules(
         &self,
-        config: &ApexeConfig,
+        config: &CallPactConfig,
         dir: &std::path::Path,
     ) -> anyhow::Result<Vec<apcore_surfaces::toolkit::ScannedModule>> {
         let Some(namespace) = self.module_namespace() else {
@@ -317,7 +317,7 @@ impl ExecArgs {
         &self,
         options: &ExecutorOptions<'_>,
         modules: Vec<apcore_surfaces::toolkit::ScannedModule>,
-        config: &ApexeConfig,
+        config: &CallPactConfig,
         dir: &std::path::Path,
         context: &Context<Value>,
     ) -> anyhow::Result<PreparedCall> {
@@ -422,13 +422,13 @@ impl ExecArgs {
         )
     }
 
-    fn acl_path(&self, config: &ApexeConfig) -> anyhow::Result<Option<PathBuf>> {
+    fn acl_path(&self, config: &CallPactConfig) -> anyhow::Result<Option<PathBuf>> {
         super::local::acl_path(self.acl.as_deref(), config)
     }
 
     fn executor_options<'a>(
         &self,
-        config: &'a ApexeConfig,
+        config: &'a CallPactConfig,
         dir: &'a std::path::Path,
         acl: Option<&'a std::path::Path>,
     ) -> ExecutorOptions<'a> {

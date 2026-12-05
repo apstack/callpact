@@ -7,11 +7,11 @@ use tracing::{info, warn};
 pub(crate) const DEFAULT_OVERLAY_REPOSITORY: &str =
     "https://github.com/aiperceivable/cli-permissions";
 
-/// Global apexe configuration.
+/// Global CallPact configuration.
 ///
 /// Resolution priority: CLI flags > env vars > config file > defaults.
 // `default` makes a field missing from config.yaml fall back to
-// `ApexeConfig::default()` for that field instead of failing to parse the
+// `CallPactConfig::default()` for that field instead of failing to parse the
 // whole file -- required for the field-level merge `load_config` documents
 // (a config.yaml that only sets e.g. `default_timeout` must not force every
 // other field, like `bindings_dir`, to also be spelled out).
@@ -27,7 +27,7 @@ pub enum ChildExecMode {
     /// Refuse every embedded child command. The only safe default.
     #[default]
     Refuse,
-    /// Parse the child command, resolve it to its apexe module, and apply that
+    /// Parse the child command, resolve it to its CallPact module, and apply that
     /// module's ACL, path and approval gates to the call. Unanalyzable child
     /// commands are still refused; see `trust_uncovered` for the explicit
     /// escape hatch.
@@ -47,7 +47,7 @@ pub enum ChildExecMode {
 #[serde(default, deny_unknown_fields)]
 pub struct ChildExecConfig {
     pub mode: ChildExecMode,
-    /// Bare program names the operator vouches for even though apexe has no
+    /// Bare program names the operator vouches for even though CallPact has no
     /// binding for them.
     ///
     /// The one place this policy stops being an analysis: an entry here skips
@@ -206,19 +206,19 @@ impl Default for SandboxConfig {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
-pub struct ApexeConfig {
+pub struct CallPactConfig {
     pub bindings_dir: PathBuf,
     /// The filename glob selecting binding files inside [`Self::bindings_dir`].
     ///
     /// `None` means "whatever apcore's canonical default is", which the toolkit
-    /// loader already applies (`*.binding.yaml`) — apexe does not restate the
+    /// loader already applies (`*.binding.yaml`) — CallPact does not restate the
     /// value, so the two cannot drift apart. `Some` only when an `apcore.yaml`
     /// *declares* `bindings.pattern`; see [`apply_core_bindings`].
     ///
     /// `#[serde(skip)]` because apcore owns this key, the same way it owns
-    /// `bindings.dir`. Carrying a second spelling in apexe's own `config.yaml`
+    /// `bindings.dir`. Carrying a second spelling in CallPact's own `config.yaml`
     /// is the duplication that ends with the two disagreeing, and unlike
-    /// `bindings_dir` there is no apexe default worth reporting.
+    /// `bindings_dir` there is no CallPact default worth reporting.
     #[serde(skip)]
     pub bindings_pattern: Option<String>,
     pub cache_dir: PathBuf,
@@ -267,7 +267,7 @@ pub struct ApexeConfig {
     ///
     /// It exists because the alternative was worse. An agent that legitimately
     /// has to write `/etc/nginx/conf.d` previously had no option but to be
-    /// handed `nginx`-adjacent tooling outside apexe altogether — which drops
+    /// handed `nginx`-adjacent tooling outside CallPact altogether — which drops
     /// the audit trail and the ACL along with the path check. A narrow,
     /// declared carve-out keeps the call inside the governed path.
     ///
@@ -331,7 +331,7 @@ pub struct ApexeConfig {
     /// personal directory is always read and there is no setting that removes
     /// it. This exists so a corpus someone else maintains — a team policy
     /// repository, a plugin that ships overlays, a checked-out data set — can
-    /// be consumed without copying files into a directory apexe also treats as
+    /// be consumed without copying files into a directory CallPact also treats as
     /// the operator's own scratch space.
     ///
     /// **Order is load order, and later wins.** Entries are read in the order
@@ -494,16 +494,15 @@ impl PathPolicy {
     }
 }
 
-impl Default for ApexeConfig {
+impl Default for CallPactConfig {
     fn default() -> Self {
-        let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));
-        let apexe_dir = home.join(".apexe");
+        let callpact_dir = crate::runtime_path::default_state_dir();
         Self {
-            bindings_dir: apexe_dir.join("bindings"),
+            bindings_dir: callpact_dir.join("bindings"),
             bindings_pattern: None,
-            cache_dir: apexe_dir.join("cache"),
-            config_dir: apexe_dir.clone(),
-            audit_log: apexe_dir.join("audit.jsonl"),
+            cache_dir: callpact_dir.join("cache"),
+            config_dir: callpact_dir.clone(),
+            audit_log: callpact_dir.join("audit.jsonl"),
             log_level: "warn".to_string(),
             default_timeout: 30,
             local_timeout: 0,
@@ -533,7 +532,7 @@ fn seconds_to_milliseconds(seconds: u64, label: &str) -> anyhow::Result<u64> {
         .ok_or_else(|| anyhow::anyhow!("{label} must not exceed {} seconds", u64::MAX / 1000))
 }
 
-impl ApexeConfig {
+impl CallPactConfig {
     /// Get the apcore CoreConfig, creating a default if not loaded.
     pub fn core_config(&self) -> CoreConfig {
         self.core_config.clone().unwrap_or_default()
@@ -566,8 +565,8 @@ impl ApexeConfig {
     ///
     /// Returns the crate-wide domain error rather than `std::io::Error`, so a
     /// failure here carries the same code, retryability and guidance every
-    /// other apexe failure does — and so `Cli::run`, which is the only caller,
-    /// reports it through `report_error` like anything else. `ApexeError::Io`
+    /// other CallPact failure does — and so `Cli::run`, which is the only caller,
+    /// reports it through `report_error` like anything else. `CallPactError::Io`
     /// keeps the underlying `ErrorKind` on the way through.
     #[allow(clippy::result_large_err)] // ModuleError is the crate-wide domain error
     pub fn ensure_dirs(&self) -> Result<(), ModuleError> {
@@ -577,7 +576,7 @@ impl ApexeConfig {
                     e.kind(),
                     format!("failed to create {}: {e}", dir.display()),
                 );
-                ModuleError::from(crate::errors::ApexeError::Io(context))
+                ModuleError::from(crate::errors::CallPactError::Io(context))
             })?;
         }
         Ok(())
@@ -589,20 +588,20 @@ impl ApexeConfig {
 /// 1. Start with defaults
 /// 2. If config file exists, parse YAML and merge it over the defaults
 ///    field by field (a field the file omits keeps its default -- see
-///    `ApexeConfig`'s `#[serde(default)]`)
+///    `CallPactConfig`'s `#[serde(default)]`)
 /// 3. Check env vars (CALLPACT_BINDINGS_DIR, CALLPACT_CACHE_DIR, CALLPACT_LOG_LEVEL,
 ///    CALLPACT_TIMEOUT, CALLPACT_LOCAL_TIMEOUT) and override matching fields
-/// 4. Return ApexeConfig
+/// 4. Return CallPactConfig
 ///
 /// CLI-flag overrides are applied separately, after this returns: `--timeout`
-/// via `ApexeConfig::with_timeout_override` (called from `Cli::run`),
+/// via `CallPactConfig::with_timeout_override` (called from `Cli::run`),
 /// `--scan-depth`/`--log-level`/`--bindings-dir` via clap's own typed flags on
 /// each subcommand. There is no third, map-based override mechanism here --
 /// there used to be one (`apply_cli_overrides`, taking a
 /// `HashMap<String, String>`), but every production caller passed `None` for
 /// it; the typed flags above were, and remain, the only wired path.
-pub fn load_config(config_path: Option<&Path>) -> anyhow::Result<ApexeConfig> {
-    let mut config = ApexeConfig::default();
+pub fn load_config(config_path: Option<&Path>) -> anyhow::Result<CallPactConfig> {
+    let mut config = CallPactConfig::default();
 
     let file_path = config_path
         .map(PathBuf::from)
@@ -640,22 +639,22 @@ pub(crate) fn parse_log_level(value: &str) -> Result<String, String> {
 /// Let apcore's canonical `bindings.dir` decide where binding files live.
 ///
 /// `bindings.dir` is apcore's key for this (PROTOCOL_SPEC §9.1.1, canonical
-/// since apcore 0.30) and apexe used to carry a second one, `modules_dir`, for
+/// since apcore 0.30) and CallPact used to carry a second one, `modules_dir`, for
 /// the same directory. Two names for one location is the kind of duplication
 /// that ends with the two disagreeing, so the ecosystem's key is authoritative:
-/// where an `apcore.yaml` declares it, it beats what apexe's own `config.yaml`
+/// where an `apcore.yaml` declares it, it beats what CallPact's own `config.yaml`
 /// says. `CALLPACT_BINDINGS_DIR` and `--bindings-dir` still outrank both, because
 /// those are per-invocation overrides rather than a second standing opinion.
 ///
 /// **Only a *declared* value counts.** Since 0.30 `Config::get("bindings.dir")`
 /// answers `./bindings` for a configuration that declares nothing, so taking
-/// its result unconditionally would replace apexe's absolute default with a
+/// its result unconditionally would replace CallPact's absolute default with a
 /// working-directory-relative path on every machine that has an `apcore.yaml`
 /// at all -- `callpact scan` would write beside wherever the operator happened to
 /// be standing, and `callpact serve` from another directory would find nothing.
 /// Comparing against `Config::default_for` is what separates "the operator
 /// asked for this" from "apcore filled in its own default".
-fn apply_core_bindings(config: &mut ApexeConfig) {
+fn apply_core_bindings(config: &mut CallPactConfig) {
     apply_core_bindings_pattern(config);
     let Some(core) = config.core_config.as_ref() else {
         return;
@@ -671,7 +670,7 @@ fn apply_core_bindings(config: &mut ApexeConfig) {
     };
     info!(
         bindings_dir = dir,
-        "apcore.yaml declares bindings.dir; it takes precedence over apexe's config.yaml"
+        "apcore.yaml declares bindings.dir; it takes precedence over CallPact's config.yaml"
     );
     config.bindings_dir = PathBuf::from(dir);
 }
@@ -679,17 +678,17 @@ fn apply_core_bindings(config: &mut ApexeConfig) {
 /// Adopt a declared `bindings.pattern`, on the same terms as `bindings.dir`.
 ///
 /// Separate from the directory because the two differ in what "undeclared"
-/// means. An undeclared `bindings.dir` has to fall back to apexe's own absolute
+/// means. An undeclared `bindings.dir` has to fall back to CallPact's own absolute
 /// default, so the canonical `./bindings` must be recognised and discarded. An
-/// undeclared `bindings.pattern` needs no apexe value at all: `None` reaches the
+/// undeclared `bindings.pattern` needs no CallPact value at all: `None` reaches the
 /// toolkit loader, which applies the identical canonical default itself. Leaving
-/// it `None` is therefore strictly better than copying the string — apexe cannot
+/// it `None` is therefore strictly better than copying the string — CallPact cannot
 /// drift from a value it does not hold.
 ///
 /// apcore-toolkit 0.12 is what made this reachable: before it, `BindingLoader`
 /// had no pattern parameter, so this key could be resolved and not honoured
 /// (apcore-toolkit#18).
-fn apply_core_bindings_pattern(config: &mut ApexeConfig) {
+fn apply_core_bindings_pattern(config: &mut CallPactConfig) {
     let Some(core) = config.core_config.as_ref() else {
         return;
     };
@@ -717,19 +716,19 @@ fn apply_core_bindings_pattern(config: &mut ApexeConfig) {
 /// path-guard baseline is in force.
 const PATH_GUARD_KEYS: &[&str] = &["additional_denied_paths", "allowed_paths"];
 
-/// The top-level `config.yaml` keys `ApexeConfig` actually reads.
+/// The top-level `config.yaml` keys `CallPactConfig` actually reads.
 ///
 /// Derived from the struct by serializing its default rather than hand-listed,
-/// so the two cannot drift: a field added to `ApexeConfig` is recognised here
+/// so the two cannot drift: a field added to `CallPactConfig` is recognised here
 /// the moment it exists, and a `#[serde(skip)]` field (`core_config`) is
 /// correctly absent because it is not a config key.
 fn known_config_keys() -> Vec<String> {
-    match serde_yaml::to_value(ApexeConfig::default()) {
+    match serde_yaml::to_value(CallPactConfig::default()) {
         Ok(serde_yaml::Value::Mapping(map)) => map
             .keys()
             .filter_map(|k| k.as_str().map(str::to_string))
             .collect(),
-        // INVARIANT: `ApexeConfig` is a plain struct of serializable fields, so
+        // INVARIANT: `CallPactConfig` is a plain struct of serializable fields, so
         // it always serializes to a mapping. Returning an empty set degrades to
         // "recognise nothing", which suppresses the warning rather than
         // producing a false one.
@@ -766,7 +765,7 @@ fn suggest_config_key(unknown: &str, known: &[String]) -> Option<String> {
     })
 }
 
-/// Every top-level key in `contents` that `ApexeConfig` does not read, paired
+/// Every top-level key in `contents` that `CallPactConfig` does not read, paired
 /// with the key it was probably meant to be.
 ///
 /// Split out from the warning so the detection is assertable without capturing
@@ -774,7 +773,7 @@ fn suggest_config_key(unknown: &str, known: &[String]) -> Option<String> {
 fn unrecognized_config_keys(contents: &str) -> Vec<(String, Option<String>)> {
     let Ok(serde_yaml::Value::Mapping(map)) = serde_yaml::from_str::<serde_yaml::Value>(contents)
     else {
-        // Not a mapping at all: `serde_yaml::from_str::<ApexeConfig>` below
+        // Not a mapping at all: `serde_yaml::from_str::<CallPactConfig>` below
         // reports that on its own, and guessing at keys here would double the
         // diagnostics for one fault.
         return Vec::new();
@@ -791,15 +790,15 @@ fn unrecognized_config_keys(contents: &str) -> Vec<(String, Option<String>)> {
 /// unreadable file is a no-op; a malformed file warns and leaves `config`
 /// untouched rather than failing the whole load.
 ///
-/// A key `ApexeConfig` does not read is reported before the merge. serde drops
-/// it in silence — `ApexeConfig` is `#[serde(default)]` with no
+/// A key `CallPactConfig` does not read is reported before the merge. serde drops
+/// it in silence — `CallPactConfig` is `#[serde(default)]` with no
 /// `deny_unknown_fields` — and for `additional_denied_paths` that silence is
 /// fail-open: an operator who misspells it believes a location is blocked when
 /// only the path-guard baseline is in force. `deny_unknown_fields` is
 /// deliberately NOT the fix, because a parse failure here degrades to
-/// `ApexeConfig::default()`, so one stray key would discard the operator's
+/// `CallPactConfig::default()`, so one stray key would discard the operator's
 /// whole file — strictly worse than dropping the one key.
-fn apply_file_config(config: &mut ApexeConfig, file_path: &Path) -> anyhow::Result<()> {
+fn apply_file_config(config: &mut CallPactConfig, file_path: &Path) -> anyhow::Result<()> {
     if !file_path.exists() {
         return Ok(());
     }
@@ -826,7 +825,7 @@ fn apply_file_config(config: &mut ApexeConfig, file_path: &Path) -> anyhow::Resu
             ),
         }
     }
-    match serde_yaml::from_str::<ApexeConfig>(&contents) {
+    match serde_yaml::from_str::<CallPactConfig>(&contents) {
         Ok(file_config) => {
             if let Some(policy) = file_config.paths.as_ref() {
                 if let Some(entry) = policy.conflict() {
@@ -849,7 +848,7 @@ fn apply_file_config(config: &mut ApexeConfig, file_path: &Path) -> anyhow::Resu
 }
 
 /// Override `config` from `CALLPACT_*` environment variables or their legacy aliases.
-fn apply_env_overrides(config: &mut ApexeConfig) {
+fn apply_env_overrides(config: &mut CallPactConfig) {
     if let Some(repository) = crate::environment::DEFAULT_OVERLAY_REPOSITORY.get() {
         config.default_overlay_repository = repository;
     }
@@ -875,7 +874,7 @@ fn apply_env_overrides(config: &mut ApexeConfig) {
         }
     }
     if let Some(val) = crate::environment::OVERLAY_DIRS.get() {
-        // `:`-separated like PATH. apexe does not support Windows (see the
+        // `:`-separated like PATH. CallPact does not support Windows (see the
         // platform table in README.md), so there is no `;` variant to handle.
         // Empty segments are dropped rather than resolving to the working
         // directory, which is what a stray leading or trailing `:` would
@@ -895,7 +894,7 @@ fn apply_env_overrides(config: &mut ApexeConfig) {
 }
 
 /// Load the optional apcore `CoreConfig` from `<config_dir>/apcore.yaml`.
-fn load_core_config(config: &mut ApexeConfig) {
+fn load_core_config(config: &mut CallPactConfig) {
     let core_config_path = config.config_dir.join("apcore.yaml");
     if !core_config_path.exists() {
         return;
@@ -909,16 +908,19 @@ fn load_core_config(config: &mut ApexeConfig) {
     }
 }
 
+/// Compatibility alias for the original Rust configuration type.
+pub type ApexeConfig = CallPactConfig;
+
 #[cfg(test)]
 mod tests {
 
     #[test]
     fn test_child_exec_defaults_to_refuse_and_parses_analyze() {
-        let default: ApexeConfig = serde_yaml::from_str("{}").unwrap();
+        let default: CallPactConfig = serde_yaml::from_str("{}").unwrap();
         assert_eq!(default.child_exec.mode, ChildExecMode::Refuse);
         assert!(default.child_exec.trust_uncovered.is_empty());
 
-        let configured: ApexeConfig =
+        let configured: CallPactConfig =
             serde_yaml::from_str("child_exec:\n  mode: analyze\n  trust_uncovered: [sh]\n")
                 .unwrap();
         assert_eq!(configured.child_exec.mode, ChildExecMode::Analyze);
@@ -926,7 +928,7 @@ mod tests {
     }
 
     /// The recognised key set is the struct's own, so a field cannot be added
-    /// to `ApexeConfig` and then be reported as unrecognised.
+    /// to `CallPactConfig` and then be reported as unrecognised.
     #[test]
     fn test_known_config_keys_match_the_struct_fields() {
         let keys = known_config_keys();
@@ -1040,7 +1042,7 @@ mod tests {
     /// installed but ignored.
     #[test]
     fn test_overlay_dirs_round_trip_through_config_yaml() {
-        let configured: ApexeConfig = serde_yaml::from_str(
+        let configured: CallPactConfig = serde_yaml::from_str(
             "log_level: info\n\
              overlay_dirs:\n\
              \x20 - /opt/cli-facts/overlays\n\
@@ -1062,7 +1064,7 @@ mod tests {
     /// into "no overlay directories at all".
     #[test]
     fn test_overlay_dirs_defaults_to_empty_when_absent() {
-        let configured: ApexeConfig =
+        let configured: CallPactConfig =
             serde_yaml::from_str("log_level: info\n").expect("must parse");
         assert!(configured.overlay_dirs.is_empty());
     }
@@ -1077,12 +1079,12 @@ mod tests {
 
     #[test]
     fn test_default_overlay_repository_defaults_and_round_trips() {
-        let defaults: ApexeConfig = serde_yaml::from_str("log_level: info\n").unwrap();
+        let defaults: CallPactConfig = serde_yaml::from_str("log_level: info\n").unwrap();
         assert_eq!(
             defaults.default_overlay_repository,
             DEFAULT_OVERLAY_REPOSITORY
         );
-        let configured: ApexeConfig =
+        let configured: CallPactConfig =
             serde_yaml::from_str("default_overlay_repository: https://example.invalid/corpus\n")
                 .unwrap();
         assert_eq!(
@@ -1102,7 +1104,7 @@ mod tests {
                 "https://example.invalid/mirror",
             )
         };
-        let mut config = ApexeConfig::default();
+        let mut config = CallPactConfig::default();
         apply_env_overrides(&mut config);
         match previous {
             Some(value) => unsafe {
@@ -1118,7 +1120,7 @@ mod tests {
 
     #[test]
     fn test_path_guard_lists_round_trip_through_config_yaml() {
-        let configured: ApexeConfig = serde_yaml::from_str(
+        let configured: CallPactConfig = serde_yaml::from_str(
             "log_level: info\n\
              additional_denied_paths:\n\
              \x20 - /srv/production-data\n\
@@ -1137,9 +1139,9 @@ mod tests {
         );
         // A field-level merge, so the rest of the file keeps its defaults.
         assert_eq!(configured.log_level, "info");
-        assert_eq!(configured.scan_depth, ApexeConfig::default().scan_depth);
+        assert_eq!(configured.scan_depth, CallPactConfig::default().scan_depth);
 
-        let silent: ApexeConfig =
+        let silent: CallPactConfig =
             serde_yaml::from_str("log_level: debug\n").expect("config without them must parse");
         assert!(silent.additional_denied_paths.is_empty());
         assert!(
@@ -1158,24 +1160,24 @@ mod tests {
     static ENV_LOCK: Mutex<()> = Mutex::new(());
 
     #[test]
-    fn test_default_bindings_dir_ends_with_apexe_modules() {
-        let config = ApexeConfig::default();
+    fn test_default_bindings_dir_uses_selected_state_directory() {
+        let config = CallPactConfig::default();
         assert!(
-            config.bindings_dir.ends_with(".apexe/bindings"),
-            "bindings_dir should end with .apexe/bindings, got: {:?}",
+            config.bindings_dir == crate::runtime_path::default_state_dir().join("bindings"),
+            "bindings_dir should end with .callpact/bindings, got: {:?}",
             config.bindings_dir
         );
     }
 
     #[test]
     fn test_default_log_level_is_warn() {
-        let config = ApexeConfig::default();
+        let config = CallPactConfig::default();
         assert_eq!(config.log_level, "warn");
     }
 
     #[test]
     fn test_default_timeout_is_30() {
-        let config = ApexeConfig::default();
+        let config = CallPactConfig::default();
         assert_eq!(config.default_timeout, 30);
     }
 
@@ -1184,7 +1186,7 @@ mod tests {
     /// an agent session. Bounding it at `default_timeout` killed them mid-run.
     #[test]
     fn test_default_local_timeout_is_unbounded() {
-        let config = ApexeConfig::default();
+        let config = CallPactConfig::default();
         assert_eq!(config.local_timeout, 0);
         assert_eq!(config.local_timeout_milliseconds().unwrap(), 0);
     }
@@ -1219,13 +1221,13 @@ mod tests {
 
     #[test]
     fn test_default_scan_depth_is_2() {
-        let config = ApexeConfig::default();
+        let config = CallPactConfig::default();
         assert_eq!(config.scan_depth, 2);
     }
 
     #[test]
     fn test_default_json_output_preference_is_true() {
-        let config = ApexeConfig::default();
+        let config = CallPactConfig::default();
         assert!(config.json_output_preference);
     }
 
@@ -1244,7 +1246,7 @@ mod tests {
         let _lock = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let tmp = TempDir::new().unwrap();
         let config_path = tmp.path().join("config.yaml");
-        let default = ApexeConfig {
+        let default = CallPactConfig {
             bindings_dir: tmp.path().join("my_modules"),
             cache_dir: tmp.path().join("my_cache"),
             config_dir: tmp.path().to_path_buf(),
@@ -1253,7 +1255,7 @@ mod tests {
             default_timeout: 60,
             scan_depth: 3,
             json_output_preference: false,
-            ..ApexeConfig::default()
+            ..CallPactConfig::default()
         };
         let yaml = serde_yaml::to_string(&default).unwrap();
         std::fs::write(&config_path, &yaml).unwrap();
@@ -1268,7 +1270,7 @@ mod tests {
     #[test]
     fn test_load_config_partial_yaml_merges_over_defaults() {
         // Regression for the WARNING finding: load_config's doc promises a
-        // field-level merge, but ApexeConfig had no #[serde(default)], so a
+        // field-level merge, but CallPactConfig had no #[serde(default)], so a
         // config.yaml that only sets one field failed to deserialize
         // (missing required fields) and silently fell back to *pure*
         // defaults, discarding the one field the user did set.
@@ -1283,7 +1285,7 @@ mod tests {
             "the field set in the partial config.yaml must take effect"
         );
         assert!(
-            config.bindings_dir.ends_with(".apexe/bindings"),
+            config.bindings_dir == crate::runtime_path::default_state_dir().join("bindings"),
             "a field omitted from the partial config.yaml must keep its default, got: {:?}",
             config.bindings_dir
         );
@@ -1372,11 +1374,11 @@ mod tests {
     #[test]
     fn test_ensure_dirs_creates_directories() {
         let tmp = TempDir::new().unwrap();
-        let config = ApexeConfig {
+        let config = CallPactConfig {
             bindings_dir: tmp.path().join("m"),
             cache_dir: tmp.path().join("c"),
             config_dir: tmp.path().join("cfg"),
-            ..ApexeConfig::default()
+            ..CallPactConfig::default()
         };
 
         assert!(!config.bindings_dir.exists());
@@ -1432,7 +1434,7 @@ mod tests {
     /// below would pass by never exercising the code it names.
     const APCORE_YAML_HEAD: &str = "version: \"1.0\"\nproject:\n  name: apexe-test\n";
 
-    /// A declared `bindings.dir` outranks apexe's own `config.yaml`.
+    /// A declared `bindings.dir` outranks CallPact's own `config.yaml`.
     ///
     /// Two names for one directory is the duplication this precedence exists to
     /// settle: apcore owns the key, so where both files name the location, the
@@ -1492,7 +1494,7 @@ mod tests {
     /// An undeclared `bindings.pattern` stays `None`, not the canonical string.
     ///
     /// `None` reaches apcore-toolkit's loader, which applies the identical
-    /// canonical default itself. Copying the value here would give apexe a
+    /// canonical default itself. Copying the value here would give CallPact a
     /// second thing to keep in sync for no gain -- and `Config::get` answers the
     /// canonical default for a configuration that declares nothing, so without
     /// this guard every machine with an `apcore.yaml` would look like it had
@@ -1514,11 +1516,11 @@ mod tests {
         );
     }
 
-    /// An `apcore.yaml` that declares no `bindings.dir` must leave apexe's alone.
+    /// An `apcore.yaml` that declares no `bindings.dir` must leave CallPact's alone.
     ///
     /// The trap this pins: since apcore 0.30 `Config::get("bindings.dir")`
     /// answers the canonical `./bindings` for a configuration that declares
-    /// nothing. Taking that unconditionally would swap apexe's absolute default
+    /// nothing. Taking that unconditionally would swap CallPact's absolute default
     /// for a working-directory-relative path on every machine that merely *has*
     /// an apcore.yaml -- `callpact scan` would write beside wherever the operator
     /// was standing, and `callpact serve` elsewhere would find nothing.
@@ -1575,7 +1577,7 @@ mod tests {
 
     #[test]
     fn test_core_config_accessor_returns_default() {
-        let config = ApexeConfig::default();
+        let config = CallPactConfig::default();
         let core = config.core_config();
         // CoreConfig::default() should have reasonable defaults
         assert!(core.executor.max_call_depth > 0);
@@ -1584,7 +1586,7 @@ mod tests {
     #[test]
     fn test_ensure_dirs_reports_a_domain_error_not_a_bare_io_error() {
         // The return type is `Result<(), ModuleError>` so `Cli::run`'s failure
-        // path renders this like any other apexe error — with a code and, where
+        // path renders this like any other CallPact error — with a code and, where
         // one exists, guidance — rather than as a bare io::Error string. The
         // path is unusable because a *file* stands where a directory must go,
         // which `create_dir_all` cannot resolve.
@@ -1592,11 +1594,11 @@ mod tests {
         let blocker = tmp.path().join("not-a-dir");
         std::fs::write(&blocker, b"x").unwrap();
 
-        let config = ApexeConfig {
+        let config = CallPactConfig {
             bindings_dir: blocker.join("modules"),
             cache_dir: tmp.path().join("cache"),
             config_dir: tmp.path().join("config"),
-            ..ApexeConfig::default()
+            ..CallPactConfig::default()
         };
 
         let err = config
@@ -1613,11 +1615,11 @@ mod tests {
     #[test]
     fn test_ensure_dirs_idempotent() {
         let tmp = TempDir::new().unwrap();
-        let config = ApexeConfig {
+        let config = CallPactConfig {
             bindings_dir: tmp.path().join("m"),
             cache_dir: tmp.path().join("c"),
             config_dir: tmp.path().join("cfg"),
-            ..ApexeConfig::default()
+            ..CallPactConfig::default()
         };
 
         config.ensure_dirs().unwrap();
@@ -1640,7 +1642,7 @@ mod template_matches_baseline_tests {
     /// silent-drift shape this project keeps running into.
     #[test]
     fn test_the_template_labels_commands_exactly_like_the_compiled_defaults() {
-        let template: ApexeConfig =
+        let template: CallPactConfig =
             serde_yaml::from_str(include_str!("../docs/config.example.yaml")).unwrap();
         let from_template = template
             .annotations
@@ -1654,7 +1656,7 @@ mod template_matches_baseline_tests {
 
     #[test]
     fn test_the_template_declares_a_schema_version_the_binary_understands() {
-        let template: ApexeConfig =
+        let template: CallPactConfig =
             serde_yaml::from_str(include_str!("../docs/config.example.yaml")).unwrap();
         assert_eq!(template.schema_version, CONFIG_SCHEMA_VERSION);
     }
@@ -1704,10 +1706,10 @@ mod paths_policy_tests {
     /// leaves the compiled-in baseline in force, the second protects nothing.
     #[test]
     fn test_an_absent_paths_section_is_not_an_empty_policy() {
-        let absent: ApexeConfig = serde_yaml::from_str("schema_version: 1\n").unwrap();
+        let absent: CallPactConfig = serde_yaml::from_str("schema_version: 1\n").unwrap();
         assert!(absent.paths.is_none());
 
-        let empty: ApexeConfig = serde_yaml::from_str("schema_version: 1\npaths: {}\n").unwrap();
+        let empty: CallPactConfig = serde_yaml::from_str("schema_version: 1\npaths: {}\n").unwrap();
         assert_eq!(empty.paths, Some(PathPolicy::default()));
     }
 
@@ -1716,11 +1718,14 @@ mod paths_policy_tests {
     #[test]
     fn test_the_shipped_template_parses() {
         let template = include_str!("../docs/config.example.yaml");
-        let config: ApexeConfig = serde_yaml::from_str(template).unwrap();
+        let config: CallPactConfig = serde_yaml::from_str(template).unwrap();
         let policy = config.paths.expect("the template describes a paths policy");
         assert!(policy.read_only.contains(&PathBuf::from("/etc")));
         assert!(
-            policy.read_only.iter().any(|path| path.ends_with(".apexe")),
+            policy
+                .read_only
+                .iter()
+                .any(|path| path.ends_with(".callpact")),
             "apexe's own state is readable and not writable: {:?}",
             policy.read_only
         );
@@ -1729,7 +1734,7 @@ mod paths_policy_tests {
 
     #[test]
     fn test_sandbox_defaults_to_off_and_an_empty_selection() {
-        let config = ApexeConfig::default();
+        let config = CallPactConfig::default();
         assert_eq!(config.sandbox.backend, SandboxBackend::Auto);
         assert_eq!(config.sandbox.default, SandboxMode::Off);
         assert!(config.sandbox.modules.is_empty());
@@ -1739,7 +1744,7 @@ mod paths_policy_tests {
 
     #[test]
     fn test_sandbox_section_parses_selected_modules_and_docker_image() {
-        let config: ApexeConfig = serde_yaml::from_str(
+        let config: CallPactConfig = serde_yaml::from_str(
             "schema_version: 1\nsandbox:\n  backend: docker\n  default: required\n  modules: [cli.sed, cli.python3]\n  external: container\n  backends:\n    docker:\n      image: example/tools:latest\n      network: none\n      read_only: true\n      pids: 64\n",
         )
         .unwrap();
@@ -1757,7 +1762,7 @@ mod paths_policy_tests {
     #[test]
     fn test_the_shipped_template_documents_the_sandbox_section() {
         let template = include_str!("../docs/config.example.yaml");
-        let config: ApexeConfig = serde_yaml::from_str(template).unwrap();
+        let config: CallPactConfig = serde_yaml::from_str(template).unwrap();
         assert_eq!(config.sandbox.default, SandboxMode::Off);
         assert!(template.contains("sandbox:"));
         assert!(template.contains("default: off"));

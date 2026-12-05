@@ -8,8 +8,8 @@
 //! when it is not met: a Linux CI box has GNU `find` with no `-f`, and a
 //! container image may ship no `curl` at all.
 
-use apexe::governance::path_guard::AccessMode;
-use apexe::module::executor::{build_arguments, execute_subprocess, DEFAULT_MAX_OUTPUT_BYTES};
+use callpact::governance::path_guard::AccessMode;
+use callpact::module::executor::{build_arguments, execute_subprocess, DEFAULT_MAX_OUTPUT_BYTES};
 use serde_json::{json, Value};
 
 fn kwargs(pairs: &[(&str, Value)]) -> serde_json::Map<String, Value> {
@@ -274,7 +274,7 @@ fn ls_color_schema(value_optional: bool) -> Value {
 ///
 /// The argv-rendering assertions above each call site are the actual subject
 /// (#40) and stay unconditional; only the behavioural probe is gated.
-fn colourises(out: &apexe::module::executor::SubprocessOutput) -> bool {
+fn colourises(out: &callpact::module::executor::SubprocessOutput) -> bool {
     out.stdout.contains('\x1b')
 }
 

@@ -15,11 +15,11 @@ fn fixture() -> TempDir {
         vec!["cli".into()],
         "exec:///bin/echo".into(),
     );
-    apexe::output::YamlOutput::without_verification()
-        .write(&[module], &home.path().join(".apexe/bindings"), false)
+    callpact::output::YamlOutput::without_verification()
+        .write(&[module], &home.path().join(".callpact/bindings"), false)
         .unwrap();
     std::fs::write(
-        home.path().join(".apexe/acl.yaml"),
+        home.path().join(".callpact/acl.yaml"),
         "rules: []\ndefault_effect: allow\n",
     )
     .unwrap();
@@ -218,11 +218,12 @@ fn test_default_errors_help_and_child_exit_status_keep_legacy_behavior() {
         .assert()
         .success();
     let mut modules =
-        apexe::output::load_modules_from_dir(&home.path().join(".apexe/bindings"), None).unwrap();
+        callpact::output::load_modules_from_dir(&home.path().join(".callpact/bindings"), None)
+            .unwrap();
     modules[0].target = "exec:///usr/bin/false".into();
     modules[0].input_schema = json!({"type":"object"});
-    apexe::output::YamlOutput::without_verification()
-        .write(&modules, &home.path().join(".apexe/bindings"), false)
+    callpact::output::YamlOutput::without_verification()
+        .write(&modules, &home.path().join(".callpact/bindings"), false)
         .unwrap();
     let output = command(&home)
         .args(["exec", "cli.echo", "--error-format", "json"])

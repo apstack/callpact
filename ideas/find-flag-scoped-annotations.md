@@ -75,10 +75,10 @@ the `-fprint` / `-fprint0` / `-fprintf` / `-fls` family, which this BSD build
 does not; copying the BSD list to GNU would leave those primaries in the
 "writes" category with no trigger, i.e. writing calls checked at read strength.
 
-## 4. Why apexe can express this now
+## 4. Why CallPact can express this now
 
 `AnnotationOverrides` gained `approval_flags` and `writes_with`
-(apexe `9666904`, `07a11f0`):
+(CallPact `9666904`, `07a11f0`):
 
 - `approval_flags` marks the module as an approval *ceiling* and records the
   property names in `x-apexe-escalating-params`, so the gate stands down for a
@@ -154,14 +154,14 @@ That second line is the whole point of the proposal: the write form is refused b
 the path policy *after* the module was allowed, so a flag-scoped grant does not
 open protected paths.
 
-This run also found an apexe defect that unit tests had encoded as correct —
+This run also found an CallPact defect that unit tests had encoded as correct —
 `access_mode` consulted `readonly` before `x-apexe-writes-with`, so the write
 form was still checked at read strength. Fixed in `11e5148`; the entry below is
 only safe to ship on top of it.
 
 ## 7. Residual risk (do not ship the proposal without this paragraph)
 
-`-exec` runs the named program itself. The program never passes through apexe,
+`-exec` runs the named program itself. The program never passes through CallPact,
 so neither the ACL nor the path policy applies to it: only the approval prompt
 stands between a caller and `find . -exec rm -rf /important \;`. That is a real
 ceiling, not enforcement, and it is the reason `open_world` was set in the first
@@ -179,19 +179,19 @@ Two honest options, and this proposal recommends the second:
 
 ```bash
 # 1. The corpus entry loads and the surface keeps its 97 flags.
-apexe scan find --format json | python3 -m json.tool | grep -c '"short"'
+CallPact scan find --format json | python3 -m json.tool | grep -c '"short"'
 
 # 2. The annotation reached the module, not just the file.
-apexe list --verbose | grep -A6 'cli.find$'      # readonly: true, approval basis flags
+CallPact list --verbose | grep -A6 'cli.find$'      # readonly: true, approval basis flags
 
 # 3. The ACL follows the annotation.
-apexe scan find --write-acl                       # refreshes readonly allow + destructive deny
-apexe acl explain cli.find                        # allow, by the readonly rule
+CallPact scan find --write-acl                       # refreshes readonly allow + destructive deny
+CallPact acl explain cli.find                        # allow, by the readonly rule
 
 # 4. Both directions of the escalation.
-apexe exec --dry-run -- find /etc -name '*.conf'  # valid, acl allow, no approval
-apexe exec --dry-run -- find /tmp -delete         # approval_required: true
-apexe exec --dry-run -- find /etc -delete         # approval, and the path check refuses
+CallPact exec --dry-run -- find /etc -name '*.conf'  # valid, acl allow, no approval
+CallPact exec --dry-run -- find /tmp -delete         # approval_required: true
+CallPact exec --dry-run -- find /etc -delete         # approval, and the path check refuses
 ```
 
 Step 4's last case is the one that matters: approval alone must not make a
@@ -199,6 +199,6 @@ protected path writable.
 
 ## 9. Rollback
 
-Revert the single `annotations` block and the `provenance.checked_on`. No apexe
+Revert the single `annotations` block and the `provenance.checked_on`. No CallPact
 release is involved: the corpus is data, which is the reason this change belongs
 there.

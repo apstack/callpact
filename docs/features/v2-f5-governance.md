@@ -189,7 +189,7 @@ become a sensitive-data store).**
 // src/governance/audit.rs
 use std::path::{Path, PathBuf};
 
-/// apexe's own append-only JSONL audit trail (log file created `0o600`).
+/// CallPact's own append-only JSONL audit trail (log file created `0o600`).
 /// Covers three event kinds: `execution` (a call reached the wrapped
 /// binary), `refusal` (the pipeline stopped it first — approval denial,
 /// validation failure, timeout, ...), and ACL allow/deny decisions

@@ -7,7 +7,7 @@ autotests = false
 description = "Governed CLI execution and OpenAPI tools for humans and AI agents"
 license = "Apache-2.0"
 readme = "README.md"
-authors = ["apstack <team@apstack.org>"]
+authors = ["APStack <team@apstack.org>"]
 homepage = "https://apstack.org"
 repository = "https://github.com/apstack/callpact"
 documentation = "https://apexe.apstack.org/"
@@ -95,7 +95,7 @@ name = "cli_runtime_validation"
 path = "tests/cli_runtime_validation.rs"
 
 [lib]
-name = "apexe"
+name = "callpact"
 
 [[bin]]
 name = "callpact"

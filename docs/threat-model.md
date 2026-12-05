@@ -143,7 +143,7 @@ deliberately *not* rejected — they are already neutralised on output by `traci
 
 ### 4.4 Fail-closed ACL — when one is loaded
 
-`callpact acl init` writes `~/.apexe/acl.yaml` with `default_effect: "deny"`.
+`callpact acl init` writes `~/.callpact/acl.yaml` with `default_effect: "deny"`.
 Modules annotated `readonly` get an explicit allow rule; modules annotated
 `destructive` get an explicit deny rule. Everything else — including everything
 the scanner could not classify — falls through to deny for callers the starter
@@ -182,7 +182,7 @@ from an agent the operator started. What the shims do give you is a split by
 *activation*, not by identity: a shell with the shim directory on `PATH` is
 governed, one without it is not. That is why `callpact env --enable --no-rc`
 together with `callpact agent <host> --write` leaves the human shell outside the
-boundary while the agent's `apexe-sh` is inside it. Anything stronger needs an
+boundary while the agent's `callpact-sh` is inside it. Anything stronger needs an
 identity the wrapped process cannot mint: a separate Unix user, or a container
 with its own ACL and bindings, or the MCP/A2A caller identities, which are
 authenticated and do not exist on the local surface. An `CALLPACT_CALLER`-style
@@ -243,7 +243,7 @@ despite being nothing alike. The split follows the risk:
   Destruction is the risk here; legibility is not, and refusing `ls /usr/bin`
   bought friction rather than safety.
 - **Credential paths** — `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.kube`, `~/.docker`
-  and `~/.apexe` under the invoking user's home, plus the token stores that do
+  and `~/.callpact` under the invoking user's home, plus the token stores that do
   not sit at the top level: `~/.config/gh`, `~/.config/gcloud`,
   `~/.config/apcore`, `~/.git-credentials` and `~/.netrc`. All are refused to
   readers and writers alike. `~/.config/apcore` is listed ahead of anything
@@ -253,7 +253,7 @@ despite being nothing alike. The split follows the risk:
   leaves a window in which CallPact wraps tools able to read a credential CallPact
   does not know exists. Deleting a private key announces itself the next time the key is used;
   copying one into a model context leaves no trace at all, so the stricter
-  treatment goes to the risk that is harder to notice. `~/.apexe` is on this
+  treatment goes to the risk that is harder to notice. `~/.callpact` is on this
   list rather than the other because it holds the ACL and the audit trail
   governing the very call being made — a wrapped tool that can read the policy
   can plan around it.
@@ -487,7 +487,7 @@ the shim manifest, so removing that file causes covered invocations to fail.
 For a manually started MCP server with ACL and approval, use the following.
 
 ```bash
-callpact serve --acl ~/.apexe/acl.yaml --enable-approval
+callpact serve --acl ~/.callpact/acl.yaml --enable-approval
 ```
 
 ### 5.3.1 The approval gate additionally needs client support
@@ -736,7 +736,7 @@ backend is available. `advisory` is a diagnostic, not a run mode.
    list — and then **pass it explicitly**. It is not applied for you (§5.3):
 
    ```bash
-   callpact serve --acl ~/.apexe/acl.yaml --enable-approval
+   callpact serve --acl ~/.callpact/acl.yaml --enable-approval
    ```
 
 4. Confirm your MCP client supports elicitation, or the approval gate refuses

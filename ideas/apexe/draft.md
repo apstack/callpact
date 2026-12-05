@@ -1,4 +1,4 @@
-# apexe
+# CallPact
 
 > Status: Parked (NOT VALIDATED as product) | Draft v1 | 2026-06-04
 
@@ -8,7 +8,7 @@ Auto-parse any CLI's `--help` into governed MCP tools for AI agents.
 ## Problem
 Agents need to invoke CLI tools safely. **But** this is already served by (a) generic bash/shell
 tools every agent platform ships, and (b) a crowded field of CLI→MCP wrappers; the *governance*
-sub-problem is being solved one layer up by control-plane gateways. apexe targets a real problem
+sub-problem is being solved one layer up by control-plane gateways. CallPact targets a real problem
 at the wrong altitude.
 
 ## Target Users

@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use super::UnmanagedPolicy;
 use crate::adapter::argv::OpaqueTail;
 use crate::cli::shim::{Manifest, Replay, Route};
-use crate::config::ApexeConfig;
+use crate::config::CallPactConfig;
 use crate::module::{CliModule, ExecutionIo, StdinMode};
 
 pub(super) struct NativeInvocation {
@@ -26,7 +26,7 @@ pub(super) async fn resolve(
     args: &[String],
     policy: UnmanagedPolicy,
     modules: &[ScannedModule],
-    config: &ApexeConfig,
+    config: &CallPactConfig,
     bindings: &Path,
     acl: Option<&Path>,
     context: &Context<Value>,
@@ -57,7 +57,7 @@ pub(super) async fn resolve(
 
 fn build_manifest(
     modules: &[ScannedModule],
-    config: &ApexeConfig,
+    config: &CallPactConfig,
     bindings: &Path,
 ) -> anyhow::Result<Manifest> {
     let mut commands: BTreeMap<String, Vec<Route>> = BTreeMap::new();
@@ -181,7 +181,7 @@ async fn resolve_invocation(
     policy: UnmanagedPolicy,
     modules: &[ScannedModule],
     manifest: &Manifest,
-    config: &ApexeConfig,
+    config: &CallPactConfig,
     acl: Option<&Path>,
     context: &Context<Value>,
 ) -> anyhow::Result<NativeInvocation> {
@@ -241,8 +241,8 @@ async fn resolve_invocation(
         });
     }
     // A binding without reviewed grammar is a coverage gap, not an unmanaged
-    // command: `--unmanaged` exists for tools apexe has never described, and
-    // letting it stand in for a binding apexe knows about would turn "we
+    // command: `--unmanaged` exists for tools CallPact has never described, and
+    // letting it stand in for a binding CallPact knows about would turn "we
     // guessed wrong" into a raw execution. The operator is told to fix the
     // grammar instead.
     if registered_module(&binary, modules).is_some() {
@@ -381,7 +381,7 @@ fn resolve_binary(command: &str) -> anyhow::Result<PathBuf> {
             .is_some_and(crate::runtime_path::is_shim_directory),
         "Native execution cannot target another shim"
     );
-    // A symlink alias must not hide an apexe shim outside its installed directory.
+    // A symlink alias must not hide an CallPact shim outside its installed directory.
     let canonical = binary.canonicalize()?;
     anyhow::ensure!(
         canonical != std::env::current_exe()?.canonicalize()?,
@@ -395,7 +395,7 @@ fn unmanaged_invocation(
     binary: &Path,
     args: &[String],
     policy: UnmanagedPolicy,
-    config: &ApexeConfig,
+    config: &CallPactConfig,
 ) -> anyhow::Result<NativeInvocation> {
     anyhow::ensure!(
         super::super::shim::valid_name(name),
@@ -435,7 +435,7 @@ fn build_unmanaged_module(
     scanned: &ScannedModule,
     binary: &str,
     args: &[String],
-    config: &ApexeConfig,
+    config: &CallPactConfig,
 ) -> anyhow::Result<CliModule> {
     Ok(CliModule::new(crate::module::cli_module::CliModuleConfig {
         module_id: scanned.module_id.clone(),

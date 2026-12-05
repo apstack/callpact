@@ -15,7 +15,7 @@ class AgentShellPtyTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.home = Path(self.temporary.name)
-        self.bindings = self.home / ".apexe/bindings"
+        self.bindings = self.home / ".callpact/bindings"
         self.bindings.mkdir(parents=True)
         self.script = self.home / "approval"
         self.script.write_text("#!/bin/sh\necho APPROVED\n")
@@ -216,7 +216,7 @@ bindings:
                 "requires_approval: true", "requires_approval: false"
             )
         self.bindings.joinpath("cli.approval.binding.yaml").write_text(child_binding)
-        self.home.joinpath(".apexe/config.yaml").write_text(f"child_exec:\n  mode: {mode}\n")
+        self.home.joinpath(".callpact/config.yaml").write_text(f"child_exec:\n  mode: {mode}\n")
         self.home.joinpath("embedded.txt").touch()
         acl = "default_effect: allow\nrules:"
         if parent_requires_approval:
@@ -228,7 +228,7 @@ bindings:
 """
         else:
             acl += " []\n"
-        self.home.joinpath(".apexe/acl.yaml").write_text(acl)
+        self.home.joinpath(".callpact/acl.yaml").write_text(acl)
         subprocess.run(
             [str(APEXE), "env", "--enable"],
             cwd=self.home,
@@ -241,7 +241,7 @@ bindings:
         args = ["exec", "--", str(self.home / "find"), "embedded.txt", "-exec", "approval", ";"]
         path = str(self.home) + os.pathsep + self.environment["PATH"]
         extra = {"PATH": path, "CALLPACT_APPROVAL_TIMEOUT_SECONDS": "1"}
-        audit_path = self.home.joinpath(".apexe/audit.jsonl")
+        audit_path = self.home.joinpath(".callpact/audit.jsonl")
         def grant_count():
             return audit_path.read_text().count('"decision":"delegate_grant"') if audit_path.exists() else 0
 
@@ -269,7 +269,7 @@ bindings:
                     self.assertEqual(accepted.count("Approve?"), int(parent or child), accepted)
                     self.assertIn("PARENT_STARTED", accepted)
                     self.assertIn("APPROVED", accepted)
-                    grants = self.home.joinpath(".apexe/delegation")
+                    grants = self.home.joinpath(".callpact/delegation")
                     self.assertEqual(list(grants.iterdir()) if grants.exists() else [], [])
 
 

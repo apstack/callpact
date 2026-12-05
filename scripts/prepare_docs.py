@@ -53,7 +53,7 @@ def prepare(root: Path, output: Path) -> None:
                   root / "docs/README.md": docs / "documentation.md",
                   root / "CHANGELOG.md": docs / "changelog.md",
                   root / "examples/README.md": docs / "examples.md",
-                  root / "apexe-logo.svg": docs / "assets/apexe-logo.svg"})
+                  root / "callpact-logo.svg": docs / "assets/callpact-logo.svg"})
     # MkDocs excludes README.md beside index.md; publish the guide index explicitly.
     (docs / "README.md").unlink(missing_ok=True)
     for source, destination in pages.items():
@@ -61,11 +61,11 @@ def prepare(root: Path, output: Path) -> None:
         if source.suffix == ".md":
             text = source.read_text(encoding="utf-8")
             text = text.replace(
-                "https://raw.githubusercontent.com/apstack/callpact/main/apexe-logo.svg",
-                "./assets/apexe-logo.svg",
+                "https://raw.githubusercontent.com/apstack/callpact/main/callpact-logo.svg",
+                "./assets/callpact-logo.svg",
             ) if source == root / "README.md" else text
             # The README logo is HTML, so it does not pass through the Markdown rewriter.
-            text = text.replace('src="./apexe-logo.svg"', 'src="./assets/apexe-logo.svg"')
+            text = text.replace('src="./callpact-logo.svg"', 'src="./assets/callpact-logo.svg"')
             destination.write_text(rewrite_links(text, source, destination, root, pages),
                                    encoding="utf-8")
         else:

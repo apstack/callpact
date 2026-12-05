@@ -9,7 +9,7 @@
 //! microVMs, remote sandboxes and third-party adapters are later.
 
 use crate::config::{
-    ApexeConfig, DockerSandboxConfig, PathPolicy, SandboxBackend, SandboxConfig, SandboxMode,
+    CallPactConfig, DockerSandboxConfig, PathPolicy, SandboxBackend, SandboxConfig, SandboxMode,
 };
 use apcore::{ErrorCode, ModuleError};
 use serde::Serialize;
@@ -348,7 +348,7 @@ impl SandboxRuntime {
     }
 
     /// Build from the effective configuration and the installed path guard.
-    pub fn from_config(config: &ApexeConfig) -> Self {
+    pub fn from_config(config: &CallPactConfig) -> Self {
         let guard = crate::governance::path_guard::active();
         Self::new(
             config.sandbox.clone(),
@@ -465,7 +465,7 @@ impl SandboxRuntime {
                         // would be a false security claim.
                         reasons.push(
                             "systemd-run --user does not enforce ReadOnlyPaths/InaccessiblePaths; \
-                             use bwrap, or run apexe as a system service (root)"
+                             use bwrap, or run CallPact as a system service (root)"
                                 .to_string(),
                         );
                     }

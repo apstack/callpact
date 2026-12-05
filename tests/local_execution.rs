@@ -22,8 +22,8 @@ fn fixture() -> TempDir {
         ..Default::default()
     };
     module.annotations = Some(annotations);
-    apexe::output::YamlOutput::without_verification()
-        .write(&[module], &home.path().join(".apexe/bindings"), false)
+    callpact::output::YamlOutput::without_verification()
+        .write(&[module], &home.path().join(".callpact/bindings"), false)
         .unwrap();
     home
 }
@@ -41,7 +41,7 @@ fn command(home: &TempDir) -> Command {
 }
 
 fn write_acl(home: &TempDir, content: &str) {
-    std::fs::write(home.path().join(".apexe/acl.yaml"), content).unwrap();
+    std::fs::write(home.path().join(".callpact/acl.yaml"), content).unwrap();
 }
 
 #[cfg(unix)]
@@ -58,8 +58,8 @@ fn test_exec_captured_uses_default_timeout_instead_of_local_timeout() {
         vec![],
         "exec:///bin/sleep".into(),
     );
-    apexe::output::YamlOutput::without_verification()
-        .write(&[module], &home.path().join(".apexe/bindings"), false)
+    callpact::output::YamlOutput::without_verification()
+        .write(&[module], &home.path().join(".callpact/bindings"), false)
         .unwrap();
     command(&home)
         .env("CALLPACT_TIMEOUT", "1")
@@ -83,7 +83,7 @@ fn test_exec_returns_captured_json_and_warns_without_acl() {
     assert_eq!(result["stdout"], "hello\n");
     assert_eq!(result["exit_code"], 0);
     assert!(String::from_utf8_lossy(&output.stderr).contains("no ACL"));
-    let audit = std::fs::read_to_string(home.path().join(".apexe/audit.jsonl")).unwrap();
+    let audit = std::fs::read_to_string(home.path().join(".callpact/audit.jsonl")).unwrap();
     assert!(audit.contains("execution"));
     assert!(audit.contains("local"));
 }
@@ -124,7 +124,7 @@ fn test_exec_dry_run_reports_argv_without_execution() {
     assert_eq!(result["argv"], json!(["hello"]));
     assert_eq!(result["acl_decision"], "no_acl_loaded");
     assert_eq!(result["valid"], true);
-    let audit = home.path().join(".apexe/audit.jsonl");
+    let audit = home.path().join(".callpact/audit.jsonl");
     assert!(
         !audit.exists()
             || !std::fs::read_to_string(audit)
@@ -210,8 +210,8 @@ fn test_exec_dry_run_does_not_start_a_side_effecting_process() {
         vec![],
         "exec:///usr/bin/touch".into(),
     );
-    apexe::output::YamlOutput::without_verification()
-        .write(&[module], &home.path().join(".apexe/bindings"), false)
+    callpact::output::YamlOutput::without_verification()
+        .write(&[module], &home.path().join(".callpact/bindings"), false)
         .unwrap();
     let input = json!({"file":path}).to_string();
     command(&home)
@@ -242,8 +242,8 @@ fn test_exec_requires_approval_without_an_interactive_client() {
         ..Default::default()
     };
     module.annotations = Some(annotations);
-    apexe::output::YamlOutput::without_verification()
-        .write(&[module], &home.path().join(".apexe/bindings"), false)
+    callpact::output::YamlOutput::without_verification()
+        .write(&[module], &home.path().join(".callpact/bindings"), false)
         .unwrap();
     let output = command(&home)
         .args(["exec", "cli.approval", "--dry-run"])
@@ -270,8 +270,8 @@ fn test_exec_reports_a_child_failure_as_nonzero() {
         vec![],
         "exec:///usr/bin/false".into(),
     );
-    apexe::output::YamlOutput::without_verification()
-        .write(&[module], &home.path().join(".apexe/bindings"), false)
+    callpact::output::YamlOutput::without_verification()
+        .write(&[module], &home.path().join(".callpact/bindings"), false)
         .unwrap();
     let output = command(&home)
         .args(["exec", "cli.false"])
@@ -286,7 +286,7 @@ fn test_exec_reports_a_child_failure_as_nonzero() {
 #[test]
 fn test_exec_warns_about_bindings_with_no_scan_format() {
     let home = fixture();
-    let bindings = home.path().join(".apexe/bindings");
+    let bindings = home.path().join(".callpact/bindings");
     for entry in std::fs::read_dir(bindings).unwrap() {
         let path = entry.unwrap().path();
         let mut document: serde_yaml::Value =
@@ -308,7 +308,7 @@ fn test_exec_warns_about_bindings_with_no_scan_format() {
 #[test]
 fn test_exec_fails_closed_on_a_dangling_default_acl_symlink() {
     let home = fixture();
-    std::os::unix::fs::symlink("missing.yaml", home.path().join(".apexe/acl.yaml")).unwrap();
+    std::os::unix::fs::symlink("missing.yaml", home.path().join(".callpact/acl.yaml")).unwrap();
     command(&home)
         .args(["exec", "cli.echo", "--input", r#"{"message":"ok"}"#])
         .assert()

@@ -39,7 +39,7 @@ pub(super) fn initialize(
     let mut edits = Vec::new();
     if !manage_startup {
         // The operator asked for shims without shell startup changes. That is
-        // the shape a host integration needs: `apexe-sh` puts the shim
+        // the shape a host integration needs: `callpact-sh` puts the shim
         // directory on PATH itself, while a login shell that also had it would
         // resolve its own bootstrap tools (`rm`, `ln`, `sort` from pyenv, nvm or
         // brew) through the shims and fail wherever the policy denies them.
@@ -53,7 +53,7 @@ pub(super) fn initialize(
         apply_edits(&edits)?;
         tracing::info!(
             directory = %directory.display(),
-            "Installed shims without shell startup changes; a host that selects apexe-sh reaches them without them"
+            "Installed shims without shell startup changes; a host that selects callpact-sh reaches them without them"
         );
         return Ok(());
     }

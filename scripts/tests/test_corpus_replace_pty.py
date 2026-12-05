@@ -91,7 +91,7 @@ class CorpusReplacePtyTests(unittest.TestCase):
         path = [
             entry
             for entry in os.environ.get("PATH", "").split(os.pathsep)
-            if entry and not entry.endswith("/.apexe/bin")
+            if entry and not entry.endswith("/.callpact/bin")
         ]
         self.environment = {
             **os.environ,

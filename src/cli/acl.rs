@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 use anyhow::Context as _;
 use apcore_surfaces::toolkit::ScannedModule;
 
-use crate::config::ApexeConfig;
+use crate::config::CallPactConfig;
 use crate::governance::{AclManager, PolicyProfile};
 
 #[derive(Debug, clap::Args)]
@@ -121,7 +121,7 @@ pub struct AclExplainArgs {
 }
 
 impl AclArgs {
-    pub fn execute(self, config: &ApexeConfig) -> anyhow::Result<()> {
+    pub fn execute(self, config: &CallPactConfig) -> anyhow::Result<()> {
         match self.command {
             AclCommand::Init(args) => args.execute(config),
             AclCommand::Sync(args) => args.execute(config),
@@ -131,7 +131,7 @@ impl AclArgs {
 }
 
 impl AclInitArgs {
-    fn execute(self, config: &ApexeConfig) -> anyhow::Result<()> {
+    fn execute(self, config: &CallPactConfig) -> anyhow::Result<()> {
         let path = self
             .path
             .unwrap_or_else(|| config.config_dir.join("acl.yaml"));
@@ -163,7 +163,7 @@ impl AclInitArgs {
 }
 
 impl AclSyncArgs {
-    fn execute(self, config: &ApexeConfig) -> anyhow::Result<()> {
+    fn execute(self, config: &CallPactConfig) -> anyhow::Result<()> {
         let path = self
             .path
             .unwrap_or_else(|| config.config_dir.join("acl.yaml"));
@@ -199,7 +199,7 @@ impl AclSyncArgs {
 }
 
 impl AclExplainArgs {
-    fn execute(self, config: &ApexeConfig) -> anyhow::Result<()> {
+    fn execute(self, config: &CallPactConfig) -> anyhow::Result<()> {
         let path = self
             .path
             .unwrap_or_else(|| config.config_dir.join("acl.yaml"));

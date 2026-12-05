@@ -15,12 +15,12 @@ struct Fixture {
 /// `PATH` with any apexe shim directory removed.
 ///
 /// These tests install their own shims into a temporary HOME and activate them
-/// deliberately. An ambient `~/.apexe/bin` from the shell that started the run
+/// deliberately. An ambient `~/.callpact/bin` from the shell that started the run
 /// would shadow the fixture's tools and be refused for having no route.
 fn without_shim_dir() -> std::ffi::OsString {
     let path = std::env::var_os("PATH").unwrap_or_default();
     let kept: Vec<std::path::PathBuf> = std::env::split_paths(&path)
-        .filter(|directory| !directory.to_string_lossy().contains("/.apexe/"))
+        .filter(|directory| !directory.to_string_lossy().contains("/.callpact/"))
         .collect();
     std::env::join_paths(kept).unwrap_or(path)
 }
@@ -32,10 +32,10 @@ impl Fixture {
         }
     }
     fn bindings(&self) -> PathBuf {
-        self.home.path().join(".apexe/bindings")
+        self.home.path().join(".callpact/bindings")
     }
     fn shims(&self) -> PathBuf {
-        self.home.path().join(".apexe/bin")
+        self.home.path().join(".callpact/bin")
     }
     fn std_command(&self) -> std::process::Command {
         let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_callpact"));
@@ -79,7 +79,7 @@ impl Fixture {
         module.input_schema["x-apexe-streaming-stdin-safe"] = json!(streaming);
         module.input_schema["x-apexe-short-flag-bundling"] = json!(true);
         module.input_schema["x-apexe-cross-flag-ordering"] = json!(false);
-        apexe::output::YamlOutput::without_verification()
+        callpact::output::YamlOutput::without_verification()
             .write(&[module], &self.bindings(), false)
             .unwrap();
     }
@@ -103,7 +103,7 @@ impl Fixture {
         module.input_schema["x-apexe-streaming-stdin-safe"] = json!(false);
         module.input_schema["x-apexe-short-flag-bundling"] = json!(true);
         module.input_schema["x-apexe-cross-flag-ordering"] = json!(false);
-        apexe::output::YamlOutput::without_verification()
+        callpact::output::YamlOutput::without_verification()
             .write(&[module], &self.bindings(), false)
             .unwrap();
     }
@@ -129,7 +129,7 @@ impl Fixture {
         module.input_schema["x-apexe-streaming-stdin-safe"] = json!(false);
         module.input_schema["x-apexe-short-flag-bundling"] = json!(true);
         module.input_schema["x-apexe-cross-flag-ordering"] = json!(false);
-        apexe::output::YamlOutput::without_verification()
+        callpact::output::YamlOutput::without_verification()
             .write(&[module], &self.bindings(), false)
             .unwrap();
     }
@@ -294,8 +294,8 @@ fn test_activation_script_name_is_reserved_from_shim_routes() {
     for name in [
         "activate",
         "deactivate",
-        "apexe-activate.sh",
-        "apexe-deactivate.sh",
+        "callpact-activate.sh",
+        "callpact-deactivate.sh",
         ".apexe-source-scripts.json",
     ] {
         let fixture = Fixture::new();
@@ -508,13 +508,34 @@ fn test_deactivation_bootstrap_restores_environment_after_manual_disable() {
 }
 
 #[test]
+fn test_installed_shell_keeps_legacy_launcher_and_helpers() {
+    let fixture = Fixture::new();
+    fixture.write("cli.cat", "cat", "/bin/cat", file_schema(), true);
+    fixture.enable();
+    for shell in ["callpact-sh", "apexe-sh"] {
+        Command::new(fixture.shims().join(shell))
+            .env("HOME", fixture.home.path())
+            .env("CALLPACT_REAL_SHELL", "/bin/sh")
+            .env("CALLPACT_SHIM_DIR", fixture.shims())
+            .args(["-c", "exit 7"])
+            .assert()
+            .code(7);
+    }
+    for verb in ["activate", "deactivate"] {
+        let current = std::fs::read(fixture.shims().join(format!("callpact-{verb}.sh"))).unwrap();
+        let legacy = std::fs::read(fixture.shims().join(format!("apexe-{verb}.sh"))).unwrap();
+        assert_eq!(current, legacy);
+    }
+}
+
+#[test]
 fn test_persistent_source_scripts_survive_leaving_the_shell() {
     let fixture = Fixture::new();
     fixture.write("cli.cat", "cat", "/bin/cat", file_schema(), true);
     fixture.enable();
-    let directory = fixture.home.path().join(".apexe/bin");
-    let activate = directory.join("apexe-activate.sh");
-    let deactivate = directory.join("apexe-deactivate.sh");
+    let directory = fixture.home.path().join(".callpact/bin");
+    let activate = directory.join("callpact-activate.sh");
+    let deactivate = directory.join("callpact-deactivate.sh");
     assert!(activate.is_file());
     assert!(deactivate.is_file());
     Command::new("/bin/sh").env("HOME", fixture.home.path()).env("SHELL", "/bin/sh")
@@ -536,8 +557,8 @@ fn test_persistent_source_scripts_preserve_python_venv_function_and_environment(
         .env("PATH", "/venv/bin:/usr/bin:/bin").env("VIRTUAL_ENV", "/venv")
         .env_remove("CALLPACT_SHIM_DIR").env_remove("APEXE_SHIM_DIR").current_dir(fixture.home.path())
         .args(["-c", "deactivate() { printf 'venv function\\n'; }; . \"$1\" || exit; . \"$2\" || exit; test \"$VIRTUAL_ENV\" = /venv && test \"$PATH\" = /venv/bin:/usr/bin:/bin || exit 99; deactivate", "shell"])
-        .arg(fixture.home.path().join(".apexe/bin/apexe-activate.sh"))
-        .arg(fixture.home.path().join(".apexe/bin/apexe-deactivate.sh"))
+        .arg(fixture.home.path().join(".callpact/bin/callpact-activate.sh"))
+        .arg(fixture.home.path().join(".callpact/bin/callpact-deactivate.sh"))
         .assert().success().stdout("venv function\n");
 }
 
@@ -563,8 +584,8 @@ fn test_deactivation_keeps_path_entries_added_after_activation() {
             "late=/late/bin; . \"$1\" || exit; PATH=\"$late:$PATH\"; export PATH; . \"$2\" || exit; test \"$PATH\" = \"$late:/usr/bin:/bin\" || exit 99; case \":$PATH:\" in *\":$3:\"*) exit 98;; esac",
             "shell",
         ])
-        .arg(fixture.home.path().join(".apexe/bin/apexe-activate.sh"))
-        .arg(fixture.home.path().join(".apexe/bin/apexe-deactivate.sh"))
+        .arg(fixture.home.path().join(".callpact/bin/callpact-activate.sh"))
+        .arg(fixture.home.path().join(".callpact/bin/callpact-deactivate.sh"))
         .arg(fixture.shims())
         .assert()
         .success();
@@ -589,7 +610,7 @@ fn test_deactivation_fallback_keeps_path_entries_added_after_activation() {
             "late=/late/bin; . \"$1\" || exit; PATH=\"$late:$PATH\"; export PATH; \"$4\" env --disable || exit; . \"$2\" || exit; test \"$PATH\" = \"$late:/usr/bin:/bin\" || exit 99; case \":$PATH:\" in *\":$3:\"*) exit 98;; esac",
             "shell",
         ])
-        .arg(fixture.home.path().join(".apexe/bin/apexe-activate.sh"))
+        .arg(fixture.home.path().join(".callpact/bin/callpact-activate.sh"))
         .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/deactivate.sh"))
         .arg(fixture.shims())
         .arg(executable)
@@ -603,7 +624,10 @@ fn test_persistent_source_script_changes_refuse_reload_before_mutating_shims() {
     fixture.write("cli.cat", "cat", "/bin/cat", file_schema(), true);
     fixture.enable();
     let manifest = std::fs::read(fixture.shims().join(".apexe-shims.json")).unwrap();
-    let script = fixture.home.path().join(".apexe/bin/apexe-activate.sh");
+    let script = fixture
+        .home
+        .path()
+        .join(".callpact/bin/callpact-activate.sh");
     std::fs::write(script, "modified").unwrap();
     fixture
         .command()
@@ -621,16 +645,16 @@ fn test_persistent_source_script_changes_refuse_reload_before_mutating_shims() {
 fn test_persistent_source_script_installation_preserves_unowned_files() {
     let fixture = Fixture::new();
     fixture.write("cli.cat", "cat", "/bin/cat", file_schema(), true);
-    let directory = fixture.home.path().join(".apexe/bin");
+    let directory = fixture.home.path().join(".callpact/bin");
     std::fs::create_dir_all(&directory).unwrap();
-    std::fs::write(directory.join("apexe-activate.sh"), "user file").unwrap();
+    std::fs::write(directory.join("callpact-activate.sh"), "user file").unwrap();
     fixture
         .command()
         .args(["env", "--enable"])
         .assert()
         .failure();
     assert_eq!(
-        std::fs::read_to_string(directory.join("apexe-activate.sh")).unwrap(),
+        std::fs::read_to_string(directory.join("callpact-activate.sh")).unwrap(),
         "user file"
     );
     assert!(!fixture.shims().join("cat").exists());
@@ -644,6 +668,9 @@ fn test_persistent_source_scripts_reload_upgrades_old_helper_directory() {
     fixture.enable();
     let legacy = fixture.home.path().join("legacy-source-scripts");
     std::fs::create_dir(&legacy).unwrap();
+    for name in ["callpact-activate.sh", "callpact-deactivate.sh"] {
+        std::fs::remove_file(fixture.shims().join(name)).unwrap();
+    }
     let names = [
         "apexe-activate.sh",
         "apexe-deactivate.sh",
@@ -676,7 +703,13 @@ fn test_persistent_source_scripts_isolate_custom_shim_installations() {
     let fixture = Fixture::new();
     fixture.write("cli.cat", "cat", "/bin/cat", file_schema(), true);
     fixture.enable();
-    let original = std::fs::read(fixture.home.path().join(".apexe/bin/apexe-activate.sh")).unwrap();
+    let original = std::fs::read(
+        fixture
+            .home
+            .path()
+            .join(".callpact/bin/callpact-activate.sh"),
+    )
+    .unwrap();
     let custom = fixture.home.path().join("custom-shims");
     fixture
         .command()
@@ -687,10 +720,16 @@ fn test_persistent_source_scripts_isolate_custom_shim_installations() {
     let manifest: Value =
         serde_json::from_slice(&std::fs::read(custom.join(".apexe-shims.json")).unwrap()).unwrap();
     let scripts = PathBuf::from(manifest["source_scripts_dir"].as_str().unwrap());
-    assert_ne!(scripts, fixture.home.path().join(".apexe/bin"));
+    assert_ne!(scripts, fixture.home.path().join(".callpact/bin"));
     assert_eq!(scripts, custom);
     assert_eq!(
-        std::fs::read(fixture.home.path().join(".apexe/bin/apexe-activate.sh")).unwrap(),
+        std::fs::read(
+            fixture
+                .home
+                .path()
+                .join(".callpact/bin/callpact-activate.sh")
+        )
+        .unwrap(),
         original
     );
     Command::new("/bin/sh")
@@ -705,8 +744,8 @@ fn test_persistent_source_scripts_isolate_custom_shim_installations() {
             ". \"$1\" || exit; test \"$CALLPACT_SHIM_DIR\" = \"$3\" || exit 99; . \"$2\"",
             "shell",
         ])
-        .arg(scripts.join("apexe-activate.sh"))
-        .arg(scripts.join("apexe-deactivate.sh"))
+        .arg(scripts.join("callpact-activate.sh"))
+        .arg(scripts.join("callpact-deactivate.sh"))
         .arg(&custom)
         .assert()
         .success();
@@ -756,7 +795,7 @@ fn test_shim_streams_raw_stdin_without_json_or_buffering() {
         .assert()
         .success()
         .stdout(vec![0, 128, 255, b'\n']);
-    let audit = std::fs::read_to_string(fixture.home.path().join(".apexe/audit.jsonl")).unwrap();
+    let audit = std::fs::read_to_string(fixture.home.path().join(".callpact/audit.jsonl")).unwrap();
     assert!(audit.contains("execution"));
     assert!(audit.contains("local"));
 }
@@ -775,7 +814,7 @@ fn test_scanned_route_path_guard_refuses_a_protected_operand() {
     // the tier the guard used to miss.
     fixture.write_unstamped("cli.cat", "cat", "/bin/cat", file_schema());
     std::fs::write(
-        fixture.home.path().join(".apexe/acl.yaml"),
+        fixture.home.path().join(".callpact/acl.yaml"),
         "rules:\n- callers: ['*']\n  targets: ['*']\n  effect: allow\ndefault_effect: allow\n",
     )
     .ok();
@@ -833,7 +872,7 @@ fn write_unannotated(fixture: &Fixture, id: &str, name: &str, binary: &str) {
     module.input_schema["x-apexe-streaming-stdin-safe"] = json!(false);
     module.input_schema["x-apexe-short-flag-bundling"] = json!(true);
     module.input_schema["x-apexe-cross-flag-ordering"] = json!(false);
-    apexe::output::YamlOutput::without_verification()
+    callpact::output::YamlOutput::without_verification()
         .write(&[module], &fixture.bindings(), false)
         .unwrap();
 }
@@ -991,7 +1030,7 @@ fn test_shim_bundling_and_declared_end_of_options() {
         .assert()
         .failure()
         .stderr(predicates::str::contains("Undeclared flag"));
-    let audit = std::fs::read_to_string(fixture.home.path().join(".apexe/audit.jsonl")).unwrap();
+    let audit = std::fs::read_to_string(fixture.home.path().join(".callpact/audit.jsonl")).unwrap();
     assert!(audit.contains("refusal"));
     assert!(!audit.contains("--unknown"));
 }
@@ -1028,7 +1067,7 @@ fn test_shim_rejects_protected_paths_and_default_acl_denial() {
         .assert()
         .failure();
     std::fs::write(
-        fixture.home.path().join(".apexe/acl.yaml"),
+        fixture.home.path().join(".callpact/acl.yaml"),
         "version: '1.0'\ndefault_effect: deny\nrules: []\n",
     )
     .unwrap();
@@ -1204,7 +1243,7 @@ fn test_enable_new_bash_terminal_loads_shims_and_keeps_runtime_path() {
     assert!(stdout.starts_with("new terminal\nPATH="));
     assert!(stdout.contains("/opt/runtime-added:/usr/bin:/bin"));
     assert_eq!(stdout.matches(fixture.shims().to_str().unwrap()).count(), 1);
-    let audit = std::fs::read_to_string(fixture.home.path().join(".apexe/audit.jsonl")).unwrap();
+    let audit = std::fs::read_to_string(fixture.home.path().join(".callpact/audit.jsonl")).unwrap();
     assert!(audit.contains("cli.cat"));
     fixture
         .command()
@@ -1241,7 +1280,7 @@ fn test_enable_new_zsh_terminal_automatically_loads_shims() {
         .assert()
         .success()
         .stdout("zsh terminal\n");
-    let audit = std::fs::read_to_string(fixture.home.path().join(".apexe/audit.jsonl")).unwrap();
+    let audit = std::fs::read_to_string(fixture.home.path().join(".callpact/audit.jsonl")).unwrap();
     assert!(audit.contains("cli.cat"));
 }
 
@@ -1329,7 +1368,7 @@ fn test_reload_adds_commands_without_evaluating_activation() {
         .assert()
         .success()
         .stdout("daily update\n");
-    let audit = std::fs::read_to_string(fixture.home.path().join(".apexe/audit.jsonl")).unwrap();
+    let audit = std::fs::read_to_string(fixture.home.path().join(".callpact/audit.jsonl")).unwrap();
     assert!(audit.contains("cli.newcmd"));
 }
 
@@ -1521,7 +1560,7 @@ fn test_reload_preserves_bindings_acl_filters_and_pattern_without_reinitializing
     std::fs::rename(fixture.bindings(), &bindings).unwrap();
     let acl = fixture.home.path().join("custom-acl.yaml");
     std::fs::write(&acl, "version: '1.0'\ndefault_effect: allow\nrules: []\n").unwrap();
-    let config = fixture.home.path().join(".apexe/config.yaml");
+    let config = fixture.home.path().join(".callpact/config.yaml");
     std::fs::write(&config, "bindings_pattern: '*.binding.yaml'\n").unwrap();
     enable_filtered_bindings(&fixture, &bindings, &acl);
     let manifest_path = fixture.shims().join(".apexe-shims.json");
@@ -1801,7 +1840,7 @@ fn test_shim_is_a_real_shell_pipeline_stage() {
 #[tokio::test]
 async fn test_passthrough_result_has_no_captured_streams() {
     use apcore::Module;
-    use apexe::module::{CliModule, ExecutionIo, StdinMode};
+    use callpact::module::{CliModule, ExecutionIo, StdinMode};
     let scanned = ScannedModule::new(
         "cli.true".into(),
         "No output".into(),
@@ -1846,7 +1885,7 @@ async fn test_stdin_inheritance_needs_no_module_capability() {
         return;
     }
     use apcore::Module;
-    use apexe::module::{CliModule, ExecutionIo, StdinMode};
+    use callpact::module::{CliModule, ExecutionIo, StdinMode};
     let scanned = ScannedModule::new(
         "cli.cat".into(),
         "No stdin capability".into(),
@@ -1874,9 +1913,9 @@ fn test_enable_excludes_unasserted_or_order_sensitive_grammar() {
     let mut schema = file_schema();
     schema["x-apexe-cross-flag-ordering"] = json!(true);
     fixture.write("cli.cat", "cat", "/bin/cat", schema, true);
-    let mut modules = apexe::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
+    let mut modules = callpact::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
     modules[0].metadata.get_mut("shim_contract").unwrap()["cross_flag_ordering"] = Value::Null;
-    apexe::output::YamlOutput::without_verification()
+    callpact::output::YamlOutput::without_verification()
         .write(&modules, &fixture.bindings(), false)
         .unwrap();
     fixture
@@ -1899,7 +1938,7 @@ fn test_shim_subcommand_refusal_never_falls_back_to_root() {
         json!({"type":"object","properties":{"count":{"type":"integer","x-apexe-positional":0}}}),
         false,
     );
-    let mut modules = apexe::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
+    let mut modules = callpact::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
     let leaf = modules
         .iter_mut()
         .find(|module| module.module_id == "cli.tool.danger")
@@ -1907,7 +1946,7 @@ fn test_shim_subcommand_refusal_never_falls_back_to_root() {
     leaf.target.push_str(" danger");
     leaf.metadata
         .insert("command_path".into(), json!(["tool", "danger"]));
-    apexe::output::YamlOutput::without_verification()
+    callpact::output::YamlOutput::without_verification()
         .write(&modules, &fixture.bindings(), false)
         .unwrap();
     fixture.enable();
@@ -1917,7 +1956,7 @@ fn test_shim_subcommand_refusal_never_falls_back_to_root() {
         .assert()
         .failure()
         .stdout("");
-    let audit = std::fs::read_to_string(fixture.home.path().join(".apexe/audit.jsonl")).unwrap();
+    let audit = std::fs::read_to_string(fixture.home.path().join(".callpact/audit.jsonl")).unwrap();
     let refusal: Value = serde_json::from_str(audit.lines().last().unwrap()).unwrap();
     assert_eq!(refusal["module_id"], "cli.tool.danger");
     assert_eq!(refusal["event"], "refusal");
@@ -1951,7 +1990,7 @@ fn routing_fixture() -> Fixture {
             "directory":{"type":"string","x-apexe-flag":"-C","x-apexe-flag-position":"before-subcommand"}
         },"additionalProperties":false}), false,
     );
-    let mut modules = apexe::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
+    let mut modules = callpact::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
     let leaf = modules
         .iter_mut()
         .find(|module| module.module_id == "cli.tool.danger")
@@ -1960,10 +1999,10 @@ fn routing_fixture() -> Fixture {
     leaf.metadata
         .insert("command_path".into(), json!(["tool", "danger"]));
     leaf.tags.push("restricted".into());
-    apexe::output::YamlOutput::without_verification()
+    callpact::output::YamlOutput::without_verification()
         .write(&modules, &fixture.bindings(), false)
         .unwrap();
-    std::fs::write(fixture.home.path().join(".apexe/acl.yaml"),
+    std::fs::write(fixture.home.path().join(".callpact/acl.yaml"),
         "default_effect: deny\nrules:\n  - callers: ['*']\n    targets: [cli.tool]\n    effect: allow\n  - callers: ['*']\n    targets: [cli.tool.danger]\n    effect: deny\n").unwrap();
     fixture.enable();
     fixture
@@ -2008,14 +2047,14 @@ fn test_reload_retains_removed_subcommand_tombstone() {
 #[test]
 fn test_reload_retains_filtered_subcommand_tombstone() {
     let fixture = routing_fixture();
-    let mut modules = apexe::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
+    let mut modules = callpact::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
     modules
         .iter_mut()
         .find(|module| module.module_id == "cli.tool")
         .unwrap()
         .tags
         .push("root-only".into());
-    apexe::output::YamlOutput::without_verification()
+    callpact::output::YamlOutput::without_verification()
         .write(&modules, &fixture.bindings(), false)
         .unwrap();
     fixture
@@ -2112,11 +2151,11 @@ fn test_shim_preserves_child_stderr_and_never_appends_json_flag() {
         json!({"type":"object","properties":{}}),
         false,
     );
-    let mut modules = apexe::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
+    let mut modules = callpact::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
     modules[0]
         .metadata
         .insert("json_flag".into(), json!("--json"));
-    apexe::output::YamlOutput::without_verification()
+    callpact::output::YamlOutput::without_verification()
         .write(&modules, &fixture.bindings(), false)
         .unwrap();
     fixture.enable();
@@ -2180,7 +2219,7 @@ fn test_shim_timeout_kills_the_direct_child_and_audits_error() {
     let pid = timed_out_child_pid(&fixture, &pid_file);
     // SAFETY: kill with signal zero probes existence and does not signal the process.
     assert_eq!(unsafe { libc::kill(pid, 0) }, -1);
-    let audit = std::fs::read_to_string(fixture.home.path().join(".apexe/audit.jsonl")).unwrap();
+    let audit = std::fs::read_to_string(fixture.home.path().join(".callpact/audit.jsonl")).unwrap();
     let entry: Value = serde_json::from_str(audit.lines().last().unwrap()).unwrap();
     assert_eq!(entry["event"], "execution");
     assert_eq!(entry["status"], "error");
@@ -2200,9 +2239,9 @@ fn test_shim_approval_required_is_refused_without_spawning() {
         json!({"type":"object","properties":{}}),
         false,
     );
-    let mut modules = apexe::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
+    let mut modules = callpact::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
     modules[0].annotations.as_mut().unwrap().requires_approval = true;
-    apexe::output::YamlOutput::without_verification()
+    callpact::output::YamlOutput::without_verification()
         .write(&modules, &fixture.bindings(), false)
         .unwrap();
     fixture.enable();
@@ -2263,7 +2302,7 @@ fn find_schema() -> Value {
 /// deliberately: the test is that eligibility asks about re-emission, not that
 /// a corpus assertion made the route look safe.
 fn without_cross_flag_claim(fixture: &Fixture) {
-    let mut modules = apexe::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
+    let mut modules = callpact::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
     for module in &mut modules {
         module
             .input_schema
@@ -2278,7 +2317,7 @@ fn without_cross_flag_claim(fixture: &Fixture) {
             contract.remove("cross_flag_ordering");
         }
     }
-    apexe::output::YamlOutput::without_verification()
+    callpact::output::YamlOutput::without_verification()
         .write(&modules, &fixture.bindings(), false)
         .unwrap();
 }
@@ -2290,7 +2329,7 @@ fn without_cross_flag_claim(fixture: &Fixture) {
 fn find_fixture() -> Fixture {
     let fixture = Fixture::new();
     fixture.write("cli.find", "find", "/usr/bin/find", find_schema(), false);
-    let mut modules = apexe::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
+    let mut modules = callpact::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
     {
         let module = &mut modules[0];
         let annotations = module.annotations.as_mut().unwrap();
@@ -2322,7 +2361,7 @@ fn find_fixture() -> Fixture {
             .expect("schema object")
             .remove("x-apexe-cross-flag-ordering");
     }
-    apexe::output::YamlOutput::without_verification()
+    callpact::output::YamlOutput::without_verification()
         .write(&modules, &fixture.bindings(), false)
         .unwrap();
     fixture.enable();
@@ -2388,7 +2427,7 @@ fn test_reviewed_parsed_tail_replays_the_argv_verbatim() {
         .assert()
         .success()
         .stdout("<.><-L><-name><x>\n");
-    let audit = std::fs::read_to_string(fixture.home.path().join(".apexe/audit.jsonl")).unwrap();
+    let audit = std::fs::read_to_string(fixture.home.path().join(".callpact/audit.jsonl")).unwrap();
     assert!(
         !audit.contains("\"tier\":\"scanned\""),
         "a reviewed replay must keep its reviewed tier: {audit}"
@@ -2406,7 +2445,7 @@ fn test_shim_find_parsed_tail_runs_a_read_only_search() {
         .assert()
         .success()
         .stdout("./a.txt\n");
-    let audit = std::fs::read_to_string(fixture.home.path().join(".apexe/audit.jsonl")).unwrap();
+    let audit = std::fs::read_to_string(fixture.home.path().join(".callpact/audit.jsonl")).unwrap();
     assert!(audit.contains("cli.find"), "{audit}");
 }
 
@@ -2501,12 +2540,12 @@ fn test_shim_analyzes_a_parsed_tail_exec_list() {
         false,
     );
     std::fs::write(
-        fixture.home.path().join(".apexe/config.yaml"),
+        fixture.home.path().join(".callpact/config.yaml"),
         "child_exec:\n  mode: analyze\n",
     )
     .unwrap();
     std::fs::write(
-        fixture.home.path().join(".apexe/acl.yaml"),
+        fixture.home.path().join(".callpact/acl.yaml"),
         "version: '1.0'\ndefault_effect: allow\nrules: []\n",
     )
     .unwrap();
@@ -2519,8 +2558,8 @@ fn test_shim_analyzes_a_parsed_tail_exec_list() {
         .assert()
         .success();
     assert!(!victim.exists(), "the analyzed child command did not run");
-    let audit =
-        std::fs::read_to_string(fixture.home.path().join(".apexe/audit.jsonl")).unwrap_or_default();
+    let audit = std::fs::read_to_string(fixture.home.path().join(".callpact/audit.jsonl"))
+        .unwrap_or_default();
     assert!(audit.contains("\"event\":\"child_exec\""), "{audit}");
     assert!(audit.contains("\"decision\":\"analyzed\""), "{audit}");
 }
@@ -2540,7 +2579,8 @@ fn analysis_fixture(
     fixture.write("cli.find", "find", "/usr/bin/find", find_schema, false);
     fixture.write(child_id, child_name, binary, schema, false);
     if computes_paths {
-        let mut modules = apexe::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
+        let mut modules =
+            callpact::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
         let module = modules
             .iter_mut()
             .find(|module| module.module_id == child_id)
@@ -2551,17 +2591,17 @@ fn analysis_fixture(
             .unwrap()
             .extra
             .insert("x-apexe-computes-paths".into(), json!(true));
-        apexe::output::YamlOutput::without_verification()
+        callpact::output::YamlOutput::without_verification()
             .write(&modules, &fixture.bindings(), false)
             .unwrap();
     }
     std::fs::write(
-        fixture.home.path().join(".apexe/config.yaml"),
+        fixture.home.path().join(".callpact/config.yaml"),
         format!("child_exec:\n  mode: {mode}\n"),
     )
     .unwrap();
     std::fs::write(
-        fixture.home.path().join(".apexe/acl.yaml"),
+        fixture.home.path().join(".callpact/acl.yaml"),
         "version: '1.0'\ndefault_effect: allow\nrules: []\n",
     )
     .unwrap();
@@ -2596,7 +2636,7 @@ fn test_native_embedded_child_uses_explicit_acl_and_same_caller() {
         "analyze",
         false,
     );
-    let default = fixture.home.path().join(".apexe/acl.yaml");
+    let default = fixture.home.path().join(".callpact/acl.yaml");
     let selected = fixture.home.path().join("selected.yaml");
     let allow = "rules:\n- callers: ['local']\n  targets: ['cli.find', 'cli.printf']\n  effect: allow\ndefault_effect: deny\n";
     let deny_child = "rules:\n- callers: ['local']\n  targets: ['cli.find']\n  effect: allow\ndefault_effect: deny\n";
@@ -2637,7 +2677,7 @@ fn test_analyze_requires_approval_when_only_the_child_is_gated() {
         false,
     );
     std::fs::write(fixture.home.path().join("fixture.txt"), "fixture").unwrap();
-    let acl = fixture.home.path().join(".apexe/acl.yaml");
+    let acl = fixture.home.path().join(".callpact/acl.yaml");
     std::fs::write(acl, "rules:\n- callers: ['local']\n  targets: ['cli.printf']\n  effect: allow\n  approval: required\ndefault_effect: allow\n").unwrap();
     let args = [
         "--",
@@ -2731,12 +2771,12 @@ fn delegate_fixture() -> Fixture {
         false,
     );
     std::fs::write(
-        fixture.home.path().join(".apexe/config.yaml"),
+        fixture.home.path().join(".callpact/config.yaml"),
         "child_exec:\n  mode: delegate\n",
     )
     .unwrap();
     std::fs::write(
-        fixture.home.path().join(".apexe/acl.yaml"),
+        fixture.home.path().join(".callpact/acl.yaml"),
         "version: '1.0'\ndefault_effect: allow\nrules: []\n",
     )
     .unwrap();
@@ -2745,7 +2785,7 @@ fn delegate_fixture() -> Fixture {
 }
 
 fn audit_after(fixture: &Fixture) -> String {
-    std::fs::read_to_string(fixture.home.path().join(".apexe/audit.jsonl")).unwrap_or_default()
+    std::fs::read_to_string(fixture.home.path().join(".callpact/audit.jsonl")).unwrap_or_default()
 }
 
 #[test]
@@ -2767,7 +2807,7 @@ fn test_native_delegate_dry_run_does_not_issue_a_grant() {
         .args(args)
         .assert()
         .success();
-    assert!(!fixture.home.path().join(".apexe/delegation").exists());
+    assert!(!fixture.home.path().join(".callpact/delegation").exists());
     assert!(!audit_after(&fixture).contains("delegate_grant"));
     assert!(fixture.home.path().join("fixture.txt").exists());
 }
@@ -2791,7 +2831,7 @@ fn test_native_delegate_uses_the_selected_shim_directory_and_acl() {
         .success();
     std::fs::write(fixture.home.path().join("fixture.txt"), "fixture").unwrap();
     std::fs::write(
-        fixture.home.path().join(".apexe/acl.yaml"),
+        fixture.home.path().join(".callpact/acl.yaml"),
         "default_effect: deny\nrules: []\n",
     )
     .unwrap();
@@ -2828,7 +2868,7 @@ fn test_native_delegate_parent_acl_denial_does_not_issue_a_grant() {
     let fixture = delegate_fixture();
     let item = fixture.home.path().join("fixture.txt");
     std::fs::write(&item, "fixture").unwrap();
-    std::fs::write(fixture.home.path().join(".apexe/acl.yaml"),
+    std::fs::write(fixture.home.path().join(".callpact/acl.yaml"),
         "rules:\n- callers: ['local']\n  targets: ['cli.rm']\n  effect: allow\ndefault_effect: deny\n").unwrap();
     fixture
         .command()
@@ -2846,7 +2886,7 @@ fn test_native_delegate_parent_acl_denial_does_not_issue_a_grant() {
         .failure()
         .stderr(predicates::str::contains("denied"));
     assert!(item.exists());
-    assert!(!fixture.home.path().join(".apexe/delegation").exists());
+    assert!(!fixture.home.path().join(".callpact/delegation").exists());
     assert!(!audit_after(&fixture).contains("delegate_grant"));
 }
 
@@ -2881,7 +2921,7 @@ fn test_native_delegate_timeout_cleans_up_the_grant() {
         .stderr(predicates::str::contains("timed out after 1000ms"));
     assert!(audit_after(&fixture).contains("delegate_grant"));
     assert_eq!(
-        std::fs::read_dir(fixture.home.path().join(".apexe/delegation"))
+        std::fs::read_dir(fixture.home.path().join(".callpact/delegation"))
             .unwrap()
             .count(),
         0
@@ -2899,7 +2939,7 @@ fn test_shim_delegates_a_parsed_tail_exec_list_to_the_child_shim() {
         .assert()
         .success();
     assert!(!victim.exists(), "the delegated child shim did not run");
-    let delegation = fixture.home.path().join(".apexe/delegation");
+    let delegation = fixture.home.path().join(".callpact/delegation");
     let leftovers = std::fs::read_dir(&delegation)
         .map(|entries| entries.count())
         .unwrap_or(0);
@@ -2963,12 +3003,12 @@ fn test_shim_analyze_trust_uncovered_records_the_audit_row() {
     find_schema["properties"]["exec"]["x-apexe-exec-list"] = json!(true);
     fixture.write("cli.find", "find", "/usr/bin/find", find_schema, false);
     std::fs::write(
-        fixture.home.path().join(".apexe/config.yaml"),
+        fixture.home.path().join(".callpact/config.yaml"),
         "child_exec:\n  mode: analyze\n  trust_uncovered: [sh]\n",
     )
     .unwrap();
     std::fs::write(
-        fixture.home.path().join(".apexe/acl.yaml"),
+        fixture.home.path().join(".callpact/acl.yaml"),
         "version: '1.0'\ndefault_effect: allow\nrules: []\n",
     )
     .unwrap();
@@ -2979,8 +3019,8 @@ fn test_shim_analyze_trust_uncovered_records_the_audit_row() {
         .args(["victim.txt", "-exec", "sh", "-c", "true", ";"])
         .assert()
         .success();
-    let audit =
-        std::fs::read_to_string(fixture.home.path().join(".apexe/audit.jsonl")).unwrap_or_default();
+    let audit = std::fs::read_to_string(fixture.home.path().join(".callpact/audit.jsonl"))
+        .unwrap_or_default();
     assert!(audit.contains("\"event\":\"child_exec\""), "{audit}");
     assert!(
         audit.contains("\"decision\":\"trusted_unanalyzed\""),
@@ -3159,7 +3199,7 @@ fn test_plain_shell_command_prefix_still_invokes_the_path_shim() {
         .assert()
         .success()
         .stdout("governed\n");
-    let audit = std::fs::read_to_string(fixture.home.path().join(".apexe/audit.jsonl")).unwrap();
+    let audit = std::fs::read_to_string(fixture.home.path().join(".callpact/audit.jsonl")).unwrap();
     assert!(audit.contains("execution"));
     assert!(audit.contains("cli.cat"));
 }
@@ -3220,9 +3260,9 @@ fn write_sandbox_config_with_backend(fixture: &Fixture, backend: &str) {
 }
 
 fn write_sandbox_config_for(fixture: &Fixture, backend: &str, module: &str) {
-    std::fs::create_dir_all(fixture.home.path().join(".apexe")).unwrap();
+    std::fs::create_dir_all(fixture.home.path().join(".callpact")).unwrap();
     std::fs::write(
-        fixture.home.path().join(".apexe/config.yaml"),
+        fixture.home.path().join(".callpact/config.yaml"),
         format!(
             "schema_version: 1\nsandbox:\n  backend: {backend}\n  default: required\n  modules: [{module}]\n"
         ),
@@ -3246,7 +3286,7 @@ fn test_sandbox_captured_preview_matches_launched_arguments() {
         schema,
         false,
     );
-    let mut modules = apexe::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
+    let mut modules = callpact::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
     write_sandbox_config_for(&fixture, "sandbox-exec", "cli.argvtoy");
     for (flag, input, expected) in [
         ("--format json", "{}", vec!["--format", "json"]),
@@ -3259,7 +3299,7 @@ fn test_sandbox_captured_preview_matches_launched_arguments() {
         ("--json", "{}", vec!["--json"]),
     ] {
         modules[0].metadata.insert("json_flag".into(), json!(flag));
-        apexe::output::YamlOutput::without_verification()
+        callpact::output::YamlOutput::without_verification()
             .write(&modules, &fixture.bindings(), false)
             .unwrap();
         let plan = fixture
@@ -3357,8 +3397,8 @@ fn test_exec_runs_selected_module_through_sandbox_exec() {
         .args(["exec", "--", "find", ".", "-name", "*.txt"])
         .assert()
         .success();
-    let audit =
-        std::fs::read_to_string(fixture.home.path().join(".apexe/audit.jsonl")).expect("audit log");
+    let audit = std::fs::read_to_string(fixture.home.path().join(".callpact/audit.jsonl"))
+        .expect("audit log");
     assert!(
         audit.contains("\"sandbox_backend\":\"sandbox-exec\""),
         "audit must name the backend: {audit}"
@@ -3395,8 +3435,8 @@ fn test_exec_runs_selected_unmanaged_module_through_bwrap() {
     assert!(output.status.success(), "{output:?}");
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("request.txt"), "{stdout}");
-    let audit =
-        std::fs::read_to_string(fixture.home.path().join(".apexe/audit.jsonl")).expect("audit log");
+    let audit = std::fs::read_to_string(fixture.home.path().join(".callpact/audit.jsonl"))
+        .expect("audit log");
     assert!(audit.contains("\"sandbox_backend\":\"bwrap\""), "{audit}");
     assert!(audit.contains("\"sandbox_outcome\":\"applied\""), "{audit}");
 }
@@ -3412,7 +3452,7 @@ fn test_exec_runs_docker_no_access_when_available() {
         return;
     }
     let fixture = Fixture::new();
-    let apexe_dir = fixture.home.path().join(".apexe");
+    let apexe_dir = fixture.home.path().join(".callpact");
     std::fs::create_dir_all(&apexe_dir).unwrap();
     let secret = fixture.home.path().join("secret");
     std::fs::write(&secret, b"secret-content").unwrap();
@@ -3439,8 +3479,8 @@ fn test_exec_runs_docker_no_access_when_available() {
         .expect("docker sandbox");
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(!stdout.contains("secret-content"), "{stdout}");
-    let audit =
-        std::fs::read_to_string(fixture.home.path().join(".apexe/audit.jsonl")).expect("audit log");
+    let audit = std::fs::read_to_string(fixture.home.path().join(".callpact/audit.jsonl"))
+        .expect("audit log");
     assert!(audit.contains("\"sandbox_backend\":\"docker\""), "{audit}");
     assert!(audit.contains("\"sandbox_outcome\":\"applied\""), "{audit}");
 }
@@ -3448,8 +3488,8 @@ fn test_exec_runs_docker_no_access_when_available() {
 #[cfg(target_os = "macos")]
 #[test]
 fn test_sandbox_exec_denies_denied_write_and_computed_path() {
-    use apexe::config::{PathPolicy, SandboxBackend, SandboxConfig, SandboxMode};
-    use apexe::governance::SandboxRuntime;
+    use callpact::config::{PathPolicy, SandboxBackend, SandboxConfig, SandboxMode};
+    use callpact::governance::SandboxRuntime;
     use std::process::Command as StdCommand;
 
     let temp = tempfile::tempdir().unwrap();
@@ -3516,8 +3556,8 @@ fn test_sandbox_exec_denies_denied_write_and_computed_path() {
 #[cfg(target_os = "linux")]
 #[test]
 fn test_bwrap_deny_within_grant_when_available() {
-    use apexe::config::{PathPolicy, SandboxBackend, SandboxConfig, SandboxMode};
-    use apexe::governance::SandboxRuntime;
+    use callpact::config::{PathPolicy, SandboxBackend, SandboxConfig, SandboxMode};
+    use callpact::governance::SandboxRuntime;
     use std::process::Command as StdCommand;
 
     if which::which("bwrap").is_err() {
@@ -3571,8 +3611,8 @@ fn test_bwrap_deny_within_grant_when_available() {
 #[cfg(target_os = "linux")]
 #[test]
 fn test_bwrap_denies_denied_write_when_available() {
-    use apexe::config::{PathPolicy, SandboxBackend, SandboxConfig, SandboxMode};
-    use apexe::governance::SandboxRuntime;
+    use callpact::config::{PathPolicy, SandboxBackend, SandboxConfig, SandboxMode};
+    use callpact::governance::SandboxRuntime;
     use std::process::Command as StdCommand;
 
     if which::which("bwrap").is_err() {

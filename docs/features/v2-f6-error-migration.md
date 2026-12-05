@@ -16,18 +16,18 @@
 
 ## 1. Purpose
 
-Add a `From<ApexeError> for ModuleError` conversion so that CallPact's internal scanner errors can propagate through apcore's error system. The existing `ApexeError` enum is preserved for scanner-internal use. The conversion layer maps each variant to the appropriate `ErrorCode` with structured details and AI guidance.
+Add a `From<CallPactError> for ModuleError` conversion so that CallPact's internal scanner errors can propagate through apcore's error system. The existing `CallPactError` enum is preserved for scanner-internal use. The conversion layer maps each variant to the appropriate `ErrorCode` with structured details and AI guidance.
 
 ---
 
-## 2. Design Decision: Keep ApexeError
+## 2. Design Decision: Keep CallPactError
 
-`ApexeError` is NOT deleted. Rationale:
-- The scanner engine (138 tests) uses `ApexeError` throughout. Changing it would require modifying all scanner code.
-- `ApexeError` has CLI-specific semantics (tool not found on PATH, command injection) that are richer than generic `ModuleError`.
+`CallPactError` is NOT deleted. Rationale:
+- The scanner engine (138 tests) uses `CallPactError` throughout. Changing it would require modifying all scanner code.
+- `CallPactError` has CLI-specific semantics (tool not found on PATH, command injection) that are richer than generic `ModuleError`.
 - The `From` trait provides zero-cost conversion at module boundaries.
 
-The boundary rule: **scanner code produces `ApexeError`, module/output/governance code consumes `ModuleError`**. The `?` operator handles conversion automatically.
+The boundary rule: **scanner code produces `CallPactError`, module/output/governance code consumes `ModuleError`**. The `?` operator handles conversion automatically.
 
 ---
 
@@ -40,7 +40,7 @@ variants after this table was first written (`InternalError` →
 was removed entirely, so `Yaml`/`Json` map to `GeneralInternalError` like the
 other internal-failure variants.
 
-| ApexeError Variant | ErrorCode | retryable | ai_guidance |
+| CallPactError Variant | ErrorCode | retryable | ai_guidance |
 |---|---|---|---|
 | `ToolNotFound { tool_name }` | `ModuleNotFound` | false | "The tool '{tool_name}' is not installed. Install it and try again." |
 | `ScanError(msg)` | `GeneralInternalError` | false | "An internal scanning error occurred: {msg}" |
@@ -67,7 +67,7 @@ same code. Tracked as a known mismatch, not yet corrected.
 (`ModuleError::new(code, message).with_details(...).with_retryable(...)
 .with_ai_guidance(...)`), not the struct-literal shape shown in earlier
 drafts of this section. The full, current match arm for every variant lives
-in `src/errors.rs`'s `impl From<ApexeError> for ModuleError`; §3's table
+in `src/errors.rs`'s `impl From<CallPactError> for ModuleError`; §3's table
 above is the up-to-date summary of what each arm produces. Representative
 arm, for the shape:**
 
@@ -75,10 +75,10 @@ arm, for the shape:**
 // src/errors.rs
 use apcore::{ErrorCode, ModuleError};
 
-impl From<ApexeError> for ModuleError {
-    fn from(err: ApexeError) -> ModuleError {
+impl From<CallPactError> for ModuleError {
+    fn from(err: CallPactError) -> ModuleError {
         match err {
-            ApexeError::ToolNotFound { ref tool_name } => {
+            CallPactError::ToolNotFound { ref tool_name } => {
                 ModuleError::new(ErrorCode::ModuleNotFound, err.to_string())
                     .with_details(details([("tool_name", serde_json::json!(tool_name))]))
                     .with_retryable(false)
@@ -87,7 +87,7 @@ impl From<ApexeError> for ModuleError {
                         tool_name
                     ))
             }
-            // ... one arm per ApexeError variant; see §3 for the full mapping.
+            // ... one arm per CallPactError variant; see §3 for the full mapping.
         }
     }
 }
@@ -97,7 +97,7 @@ impl From<ApexeError> for ModuleError {
 
 ```rust
 // src/errors.rs
-impl ApexeError {
+impl CallPactError {
     /// Convert to ModuleError with an attached trace_id.
     pub fn into_module_error_with_trace(self, trace_id: String) -> ModuleError {
         let module_err: ModuleError = self.into();
@@ -114,7 +114,7 @@ impl ApexeError {
 
 ```rust
 // In binding generator
-fn generate(&self, tool: &ScannedCLITool) -> Result<GeneratedBindingFile, ApexeError> {
+fn generate(&self, tool: &ScannedCLITool) -> Result<GeneratedBindingFile, CallPactError> {
     // ...
 }
 ```
@@ -122,14 +122,14 @@ fn generate(&self, tool: &ScannedCLITool) -> Result<GeneratedBindingFile, ApexeE
 ### After (v0.2.0)
 
 ```rust
-// In adapter (uses ApexeError internally, converts at boundary)
+// In adapter (uses CallPactError internally, converts at boundary)
 fn convert(&self, tool: &ScannedCLITool) -> Result<Vec<ScannedModule>, ModuleError> {
-    let scanned = self.scanner.scan(tool)?; // ApexeError auto-converts via From
+    let scanned = self.scanner.scan(tool)?; // CallPactError auto-converts via From
     // ...
 }
 ```
 
-The `?` operator triggers `From<ApexeError> for ModuleError` automatically at the boundary between scanner code and module/output code.
+The `?` operator triggers `From<CallPactError> for ModuleError` automatically at the boundary between scanner code and module/output code.
 
 ---
 
@@ -137,7 +137,7 @@ The `?` operator triggers `From<ApexeError> for ModuleError` automatically at th
 
 ### 6.1 Existing Tests (Modified)
 
-The 10 existing `ApexeError` tests in `src/errors.rs` remain unchanged. They test the `Display` trait output which is preserved.
+The 10 existing `CallPactError` tests in `src/errors.rs` remain unchanged. They test the `Display` trait output which is preserved.
 
 ### 6.2 New Conversion Tests
 
@@ -178,14 +178,14 @@ keeps `ModuleError` meaning what it says.
 
 What *did* land is the rendering, in `main.rs::render_error`. It downcasts to
 recover the structured error whichever type a call site propagated, so the
-`Suggestion:` line appears for a `ModuleError` and for a bare `ApexeError`
+`Suggestion:` line appears for a `ModuleError` and for a bare `CallPactError`
 alike, and falls back to `Display` for anything else:
 
 ```rust
 fn render_error(error: anyhow::Error) -> String {
     let module_err = match error.downcast::<ModuleError>() {
         Ok(module_err) => module_err,
-        Err(error) => match error.downcast::<ApexeError>() {
+        Err(error) => match error.downcast::<CallPactError>() {
             Ok(apexe_err) => apexe_err.into(),
             Err(error) => return format!("Error: {error}"),
         },
@@ -206,6 +206,6 @@ not planned.
 
 ## 8. Edge Cases
 
-- **Nested errors**: `ApexeError::Io` wraps `std::io::Error`. The conversion preserves the original error message via `Display` and adds the error kind to `details`.
+- **Nested errors**: `CallPactError::Io` wraps `std::io::Error`. The conversion preserves the original error message via `Display` and adds the error kind to `details`.
 - **Serde errors**: `Yaml` and `Json` variants are transparent wrappers. The conversion uses `Display` for the message since serde error internals are not structured.
 - **trace_id propagation**: The basic `From` conversion sets `trace_id = None`. Use `into_module_error_with_trace()` when a trace_id is available from `Context`.

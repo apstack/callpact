@@ -11,10 +11,10 @@
 use std::path::Path;
 
 use apcore_surfaces::toolkit::ScannedModule;
-use apexe::a2a::A2aServerBuilder;
-use apexe::adapter::CliToolConverter;
-use apexe::models::ScannedCLITool;
-use apexe::output::YamlOutput;
+use callpact::a2a::A2aServerBuilder;
+use callpact::adapter::CliToolConverter;
+use callpact::models::ScannedCLITool;
+use callpact::output::YamlOutput;
 use serde_json::json;
 use tempfile::TempDir;
 
@@ -79,7 +79,7 @@ async fn test_a2a_agent_card_reports_the_apexe_version() {
 
     assert_eq!(
         card.get("version").and_then(serde_json::Value::as_str),
-        Some(apexe::VERSION),
+        Some(callpact::VERSION),
         "agent card must advertise apexe's version: {card}"
     );
     assert_eq!(
@@ -313,7 +313,7 @@ async fn test_every_skill_advertises_json_only_input() {
 /// asserted against the real converter rather than a hand-written fixture.
 #[test]
 fn test_a_scanned_tool_always_yields_an_object_rooted_schema() {
-    use apexe::models::{ScannedFlag, ValueType};
+    use callpact::models::{ScannedFlag, ValueType};
 
     let tool = ScannedCLITool {
         name: "probe".to_string(),
@@ -603,7 +603,7 @@ async fn test_a2a_token_auth_rejects_missing_and_wrong_credentials_and_sets_iden
     let (router, card) = A2aServerBuilder::new()
         .bindings_dir(dir.path())
         .audit_path(&audit)
-        .auth(apexe::auth::AuthOptions {
+        .auth(callpact::auth::AuthOptions {
             token: Some("test-token".into()),
             ..Default::default()
         })
@@ -652,8 +652,8 @@ async fn test_a2a_jwt_invalid_credentials_are_refused_and_missing_secret_fails_s
     use tower::ServiceExt;
     let dir = TempDir::new().unwrap();
     write_echo_binding(dir.path());
-    let options = apexe::auth::AuthOptions {
-        mode: Some(apexe::auth::AuthMode::Jwt),
+    let options = callpact::auth::AuthOptions {
+        mode: Some(callpact::auth::AuthMode::Jwt),
         ..Default::default()
     };
     assert!(A2aServerBuilder::new()
@@ -664,7 +664,7 @@ async fn test_a2a_jwt_invalid_credentials_are_refused_and_missing_secret_fails_s
         .is_err());
     let (router, _) = A2aServerBuilder::new()
         .bindings_dir(dir.path())
-        .auth(apexe::auth::AuthOptions {
+        .auth(callpact::auth::AuthOptions {
             jwt_secret: Some("test-signing-key-for-regression".into()),
             ..options
         })
@@ -690,7 +690,7 @@ async fn test_a2a_jwt_invalid_credentials_are_refused_and_missing_secret_fails_s
 async fn test_a2a_authenticated_public_bind_is_allowed_but_none_needs_acknowledgement() {
     let dir = TempDir::new().unwrap();
     write_echo_binding(dir.path());
-    let options = apexe::auth::AuthOptions {
+    let options = callpact::auth::AuthOptions {
         token: Some("public-bind-test".into()),
         ..Default::default()
     };
@@ -705,8 +705,8 @@ async fn test_a2a_authenticated_public_bind_is_allowed_but_none_needs_acknowledg
     assert!(A2aServerBuilder::new()
         .bindings_dir(dir.path())
         .url("http://0.0.0.0:9876")
-        .auth(apexe::auth::AuthOptions {
-            mode: Some(apexe::auth::AuthMode::None),
+        .auth(callpact::auth::AuthOptions {
+            mode: Some(callpact::auth::AuthMode::None),
             ..Default::default()
         })
         .app(None)
@@ -771,8 +771,8 @@ async fn test_a2a_jwt_preserves_subject_and_roles_for_acl_and_audit() {
         .bindings_dir(dir.path())
         .acl_path(&acl)
         .audit_path(&audit)
-        .auth(apexe::auth::AuthOptions {
-            mode: Some(apexe::auth::AuthMode::Jwt),
+        .auth(callpact::auth::AuthOptions {
+            mode: Some(callpact::auth::AuthMode::Jwt),
             jwt_secret: Some(secret.into()),
             ..Default::default()
         })

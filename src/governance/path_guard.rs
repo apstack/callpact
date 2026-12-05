@@ -136,7 +136,7 @@ const BASELINE_SYSTEM_PATHS: &[&str] = &[
 ///   after: the path is normative in the toolkit's spec
 ///   (`docs/features/device-auth.md`), and a guard entry for a path nothing has
 ///   written yet costs nothing, while the reverse ordering leaves a window in
-///   which apexe wraps tools that can read a credential apexe does not know
+///   which CallPact wraps tools that can read a credential CallPact does not know
 ///   exists. This is the blind spot aiperceivable/apcore-toolkit#17 called out
 ///   for tools in exactly this position.
 /// * `.git-credentials` — what git's `store` credential helper writes, in
@@ -164,11 +164,11 @@ const BASELINE_SYSTEM_PATHS: &[&str] = &[
 /// file tools, which no shim governs (see `docs/threat-model.md` §5.7), so the
 /// read refusal only made the *governed* path blind.
 ///
-/// Writing stays refused. That is the half that matters: apexe's own policy,
+/// Writing stays refused. That is the half that matters: CallPact's own policy,
 /// its security evidence and its audit trail live here, and a wrapped tool that
 /// can rewrite them can govern itself — including deleting the record of what
 /// it did.
-const BASELINE_HOME_WRITE_DENIED: &[&str] = &[".apexe"];
+const BASELINE_HOME_WRITE_DENIED: &[&str] = &[".callpact", ".apexe"];
 
 const BASELINE_CREDENTIAL_HOME_SUBPATHS: &[&str] = &[
     ".ssh",
@@ -382,7 +382,7 @@ impl PathGuard {
     /// **empty unless an operator writes it**. It exists because the real
     /// alternative was worse: an agent that legitimately needs to write
     /// `/etc/nginx/conf.d` had no option but to be handed the tool outside
-    /// apexe entirely, which removes the audit trail and the ACL along with the
+    /// CallPact entirely, which removes the audit trail and the ACL along with the
     /// path check. Nothing here validates that a carve-out is *wise* — an
     /// operator can name `/etc`, or a credential directory, and the guard will
     /// honour it. What it does instead is refuse to be quiet about it:

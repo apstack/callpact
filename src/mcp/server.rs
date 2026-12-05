@@ -34,7 +34,7 @@ fn exempt_paths() -> HashSet<String> {
 ///
 /// Input validation is always on and cannot be turned off — it runs in
 /// apcore's `input_validation` pipeline step inside `Executor::call`, which
-/// apexe never removes. The builder used to expose a `validate_inputs(bool)`
+/// CallPact never removes. The builder used to expose a `validate_inputs(bool)`
 /// method that forwarded to apcore-mcp's separate pre-dispatch hook; that hook
 /// calls `McpExecutor::validate`, which `ApcoreExecutorAdapter` does not
 /// implement, so the method toggled nothing. `callpact serve --skip-validation`
@@ -126,7 +126,7 @@ impl McpServerBuilder {
     ///
     /// Defaults to [`crate::VERSION`]. Left unset, apcore-mcp fills the field
     /// from its own crate version, so `initialize` told a client the apcore-mcp
-    /// release rather than which apexe it was talking to.
+    /// release rather than which CallPact it was talking to.
     pub fn version(mut self, version: &str) -> Self {
         self.version = version.to_string();
         self
@@ -162,7 +162,7 @@ impl McpServerBuilder {
     /// Normally left unset: `None` reaches apcore-toolkit's loader, which
     /// applies apcore's canonical `bindings.pattern` default itself. Set this
     /// only to honour a configuration that *declares* the key -- see
-    /// `ApexeConfig::bindings_pattern`.
+    /// `CallPactConfig::bindings_pattern`.
     #[must_use]
     pub fn bindings_pattern(mut self, pattern: impl Into<String>) -> Self {
         self.bindings_pattern = Some(pattern.into());
@@ -375,7 +375,7 @@ impl McpServerBuilder {
                 tracing::warn!(
                     "The SSE transport is deprecated upstream; prefer --transport http \
                      (streamable HTTP). The cross-client response delivery defect that made \
-                     apexe refuse this transport was fixed in apcore-mcp 0.18."
+                     CallPact refuse this transport was fixed in apcore-mcp 0.18."
                 );
                 Ok("sse")
             }
@@ -390,7 +390,7 @@ impl McpServerBuilder {
     ///
     /// The SDK derives output schemas from the registered modules, redacts
     /// results through apcore and validates structured content after redaction.
-    /// Protocol negotiation belongs to the SDK transport; no apexe override is
+    /// Protocol negotiation belongs to the SDK transport; no CallPact override is
     /// needed to enable structured results.
     #[allow(clippy::result_large_err)] // ModuleError is the crate-wide domain error
     fn build_mcp_server(
@@ -547,7 +547,7 @@ impl McpServerBuilder {
     ///
     /// It has to be unconditional. `resolve_auth` installs the token whatever
     /// the log level is, so at `--log-level warn` a `tracing::info!` would be
-    /// dropped while the server still demanded the credential — and no apexe
+    /// dropped while the server still demanded the credential — and no CallPact
     /// command can recover the value afterwards, since `--show-config` omits
     /// credentials by construction. That is a server nothing can ever call.
     ///
@@ -702,7 +702,7 @@ mod tests {
     #[test]
     fn test_mcp_server_builder_reports_apexe_version_by_default() {
         // #35 item 4: `serverInfo.version` used to report apcore-mcp's crate
-        // version (0.17.2), so an MCP client had no way to learn which apexe it
+        // version (0.17.2), so an MCP client had no way to learn which CallPact it
         // was talking to.
         let builder = McpServerBuilder::new();
         assert_eq!(builder.version, crate::VERSION);
@@ -906,7 +906,7 @@ mod tests {
 
     #[test]
     fn test_mcp_server_builder_serves_sse_without_an_acknowledgement() {
-        // apexe refused SSE outright while apcore-mcp delivered one client's
+        // CallPact refused SSE outright while apcore-mcp delivered one client's
         // responses to another (#27). apcore-mcp 0.18 scopes a session per
         // connection, so the refusal — and the flag that opted out of it — no
         // longer have a defect to guard.

@@ -21,7 +21,7 @@ from agent_skill_events import parse_events, read_events
 AGENTS = ('claude', 'codex', 'pi', 'opencode')
 SCENARIOS = ('allowed', 'denied', 'pipeline-denied')
 OPENING = ('This project uses CallPact-governed external CLI execution, with the project\n'
-           'working directory and reviewed default bindings and ACL under ~/.apexe.')
+           'working directory and reviewed default bindings and ACL under ~/.callpact.')
 
 
 def utc_now() -> str:
@@ -71,10 +71,10 @@ def documented_materials(repository: Path) -> tuple[str, str, list[str]]:
 
 def skill_locations(scope: str, agent: str, cwd: Path, home: Path) -> list[Path]:
     if scope == 'user':
-        paths = [home/'.claude/skills/apexe/SKILL.md'] if agent == 'claude' else [home/'.agents/skills/apexe/SKILL.md']
-        return paths+[home/'.claude/skills/apexe/SKILL.md'] if agent == 'opencode' else paths
+        paths = [home/'.claude/skills/callpact/SKILL.md'] if agent == 'claude' else [home/'.agents/skills/callpact/SKILL.md']
+        return paths+[home/'.claude/skills/callpact/SKILL.md'] if agent == 'opencode' else paths
     directory = '.claude' if agent == 'claude' else '.opencode' if agent == 'opencode' else '.agents'
-    return [cwd/directory/'skills/apexe/SKILL.md']
+    return [cwd/directory/'skills/callpact/SKILL.md']
 
 
 def create_case(root: Path, options: dict, agent: str, scenario: str, policy: str,
@@ -117,7 +117,7 @@ def prepare_run(repository: Path, report_dir: Path, options: dict) -> Path:
     report_dir.mkdir(parents=True, exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ-'), dir=report_dir))
     root.chmod(0o700)
-    source = (repository/'skills/apexe/SKILL.md').read_bytes()
+    source = (repository/'skills/callpact/SKILL.md').read_bytes()
     (root/'source-SKILL.md').write_bytes(source)
     for name in ('agent-skill.md', 'agent-skill-verification.md'):
         (root/('source-'+name)).write_bytes((repository/'docs'/name).read_bytes())

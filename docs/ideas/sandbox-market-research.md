@@ -22,8 +22,8 @@ the acceptance plan remains [`docs/sandbox-testing.md`](../sandbox-testing.md).
   write; `(deny default)` blocks execution. `sandbox-exec` is **deprecated but
   enforcing**, not inert. Details are in `docs/sandbox-testing.md` §4.
 
-The question is not "can apexe build a sandbox?" It is "which existing sandbox
-should apexe delegate to, and what part of the problem is still ours?"
+The question is not "can CallPact build a sandbox?" It is "which existing sandbox
+should CallPact delegate to, and what part of the problem is still ours?"
 
 ## 2. Executive summary
 
@@ -32,7 +32,7 @@ should apexe delegate to, and what part of the problem is still ours?"
    `sandbox-exec` on macOS and `bubblewrap` on Linux. OpenAI Codex (135k),
    Gemini CLI (108k), and Claude Code all ship local sandboxes. Writing another
    Seatbelt/Landlock/bubblewrap wrapper would mostly re-implement existing code.
-2. **`nono` is the closest adjacent product to apexe's desired outcome.**
+2. **`nono` is the closest adjacent product to CallPact's desired outcome.**
    It is Rust, Apache-2.0, ~5k stars, supports Pi (the host used here), runs each
    tool in a kernel-enforced sandbox, and ships credentials, network policy,
    audit, and rollback. macOS uses the private `sandbox_init` API, not the
@@ -54,11 +54,11 @@ should apexe delegate to, and what part of the problem is still ours?"
    Firecracker, API + MCP), CubeSandbox (13.2k, KVM microVM, E2B-compatible,
    x86_64 Linux), and others. They are the right later backend for untrusted
    remote execution, not the first local backend.
-6. **There is no direct competitor to apexe's actual differentiator.** None of
+6. **There is no direct competitor to CallPact's actual differentiator.** None of
    the sandbox projects combines typed CLI coverage (the corpus), ACL,
    approval, audit, and MCP/A2A serving. The market has many sandboxes and
    several agent-specific policy layers; it does not have a governed CLI
-   execution layer. That is apexe's niche.
+   execution layer. That is CallPact's niche.
 7. **The gap worth building is the translation and evidence layer**, not the
    sandbox: `paths:` → backend capabilities, fail-closed selection, one spawn
    point, and an audit record that says which backend actually confined the
@@ -148,10 +148,10 @@ repository's declared SPDX identifier or `NOASSERTION`.
   port.
 - **Strengths:** clean policy model, network proxy, MCP server support,
   violation attribution, library and CLI.
-- **Weaknesses for apexe:** beta research preview; Node/TypeScript; macOS
+- **Weaknesses for CallPact:** beta research preview; Node/TypeScript; macOS
   `sandbox-exec` is deprecated but works when the profile uses canonical paths
   (the tool already canonicalizes); it is a policy wrapper, not a typed CLI
-  governance layer; adopting it would duplicate apexe's path policy.
+  governance layer; adopting it would duplicate CallPact's path policy.
 - **Verdict:** best **reference** for network policy and MCP sandboxing; not the
   first backend.
 
@@ -165,7 +165,7 @@ repository's declared SPDX identifier or `NOASSERTION`.
   - Claude Code: `sandbox-runtime`.
 - **Strengths:** battle-tested UX, approval modes, platform detection,
   fallback matrices, Windows coverage.
-- **Weaknesses for apexe:** they are agents, not reusable backends; their
+- **Weaknesses for CallPact:** they are agents, not reusable backends; their
   policies are tied to their own tool calls; extracting the sandbox code would
   be a fork, not an integration.
 - **Verdict:** read their selection/approval/fallback code; do not depend on
@@ -185,10 +185,10 @@ repository's declared SPDX identifier or `NOASSERTION`.
 - **Strengths:** closest product to "sandbox + policy + audit + agent"; Rust;
   Apache-2.0; no root; credentials never enter the sandbox; Pi support; active.
 - **Risks:** macOS uses a private API whose macOS 26.3 behavior is unverified;
-  its profile model is agent/tool-centric, not apexe's typed CLI corpus; its
+  its profile model is agent/tool-centric, not CallPact's typed CLI corpus; its
   policy/audit overlaps with apexe.
 - **Verdict:** **evaluate first**. If its macOS probe enforces and its profile
-  can express `paths:`, it is a better sandbox backend than anything apexe
+  can express `paths:`, it is a better sandbox backend than anything CallPact
   would write. If not, use its Linux/Landlock path or the microVM backends.
 
 ### 4.4 `microsandbox`
@@ -264,9 +264,9 @@ repository's declared SPDX identifier or `NOASSERTION`.
   E2B-compatible API is a useful contract reference; not the first local
   backend and not macOS.
 
-## 5. Findings against apexe's design
+## 5. Findings against CallPact's design
 
-| apexe design point | Market evidence | Consequence |
+| CallPact design point | Market evidence | Consequence |
 |---|---|---|
 | `sandbox.md` delegates, does not implement a kernel sandbox | Every mature project delegates to bwrap/Seatbelt/Landlock/Firecracker/VM | Keep the delegation design |
 | `paths:` → backend policy | No project maps this CLI path vocabulary to a backend | This is the build-worthy layer |
@@ -300,7 +300,7 @@ repository's declared SPDX identifier or `NOASSERTION`.
   execution, no host fallback);
 - the audit fields and policy digest;
 - the `sandbox check` and `exec --dry-run` surface;
-- the CLI governance/ACL/approval/corpus (apexe's actual differentiator).
+- the CLI governance/ACL/approval/corpus (CallPact's actual differentiator).
 
 **Integrate / evaluate:**
 
@@ -377,7 +377,7 @@ Only after that spike should the first backend be chosen.
 ## 9. Decision points
 
 1. Is `nono` a **buy** for the sandbox layer, an **outer sandbox** around
-   apexe, or only a design reference?
+   CallPact, or only a design reference?
 2. macOS first enforcing backend: `sandbox-exec` (deprecated, canonical paths)
    or `nono` (if probe passes); `microsandbox` or Apple `container` for a VM
    boundary; Docker remains the installed fallback.

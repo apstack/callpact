@@ -37,7 +37,7 @@ pub(super) struct Census {
 /// Directories to inspect after removing the ones a census must not count.
 ///
 /// The shim directory is excluded or every installed command would appear to
-/// have a second, fake installation whose entries are apexe itself. Empty
+/// have a second, fake installation whose entries are CallPact itself. Empty
 /// entries (a `PATH` beginning or ending with `:`, which means "the current
 /// directory") are dropped rather than resolved: the census describes the
 /// machine, not the caller's working directory.

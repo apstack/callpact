@@ -313,7 +313,7 @@ impl CliToolConverter {
             )
         };
         let mut metadata = HashMap::new();
-        // Which apexe wrote this file. A binding is read by whatever apexe is
+        // Which CallPact wrote this file. A binding is read by whatever CallPact is
         // installed later, and a release that adds a contract keyword cannot
         // tell a file written before it existed from one written after: the
         // keyword is simply absent either way. 0.7.0 shipped the path guard,
@@ -324,7 +324,7 @@ impl CliToolConverter {
         // against its own and say "rescan" instead of enforcing nothing.
         metadata.insert(
             "generated_by".to_string(),
-            json!(format!("apexe {}", env!("CARGO_PKG_VERSION"))),
+            json!(format!("callpact {}", env!("CARGO_PKG_VERSION"))),
         );
         metadata.insert("scan_tier".to_string(), json!(tool.scan_tier));
         metadata.insert("help_format".to_string(), json!(help_format_name));
@@ -1808,7 +1808,7 @@ mod tests {
         let tool = make_tool("mytool", vec![cmd]);
         let modules = CliToolConverter::new().convert(&tool);
 
-        let expected = json!(format!("apexe {}", env!("CARGO_PKG_VERSION")));
+        let expected = json!(format!("callpact {}", env!("CARGO_PKG_VERSION")));
         assert!(!modules.is_empty());
         for module in &modules {
             assert_eq!(

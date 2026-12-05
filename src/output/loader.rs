@@ -16,14 +16,14 @@ use apcore_surfaces::toolkit::{BindingLoadError, BindingLoader, ScannedModule};
 /// and `None` otherwise — which selects the toolkit's own `*.binding.yaml`,
 /// the same canonical default. It is threaded through rather than read here
 /// because the pure-data loader holds no `Config`; see
-/// [`crate::config::ApexeConfig::bindings_pattern`] for where the value is
+/// [`crate::config::CallPactConfig::bindings_pattern`] for where the value is
 /// resolved and why only a declared one counts.
 ///
 /// Until apcore-toolkit 0.12 there was no parameter to pass it through, so a
 /// consumer needing the loader's *return value* rather than apcore's
 /// registration side effect silently ignored the key
 /// ([apcore-toolkit#18](https://github.com/aiperceivable/apcore-toolkit/issues/18)).
-/// apexe is that consumer: it converts each `ScannedModule` into its own
+/// CallPact is that consumer: it converts each `ScannedModule` into its own
 /// `CliModule`, so apcore's config-aware loader would bypass every control
 /// `CliModule` exists to apply.
 // ModuleError is the crate-wide domain error; boxing it would diverge from the
@@ -221,7 +221,7 @@ fn load_binding_file(path: &Path) -> Result<Vec<ScannedModule>, ModuleError> {
 /// `modules` sibling exists and holds at least one `*.binding.yaml`. The
 /// `file_name` guard is deliberate: an operator who declared `bindings.dir`
 /// pointing somewhere of their own has no `modules` sibling to have upgraded
-/// from, and guessing one would name a path that was never apexe's.
+/// from, and guessing one would name a path that was never CallPact's.
 fn legacy_bindings_dir(dir: &Path) -> Option<std::path::PathBuf> {
     if dir.file_name()? != std::ffi::OsStr::new("bindings") {
         return None;
@@ -259,7 +259,7 @@ pub(crate) fn warn_if_no_bindings(dir: &Path, loaded: usize) {
             dir = %dir.display(),
             legacy_dir = %legacy.display(),
             "No bindings here, so there are NO callable tools -- but the pre-0.8.0 \
-             default directory still holds some. apexe now follows apcore's canonical \
+             default directory still holds some. CallPact now follows apcore's canonical \
              `bindings.dir`, which moved the default from `modules` to `bindings`. \
              Re-run `callpact scan` to regenerate them here (recommended -- a binding \
              written by an older apexe can also be missing contract keywords), or move \
@@ -313,7 +313,7 @@ mod tests {
 
     /// A declared `bindings.dir` of the operator's own never had a `modules`
     /// sibling to upgrade from, so guessing one would name a path that was
-    /// never apexe's -- even when such a directory happens to exist.
+    /// never CallPact's -- even when such a directory happens to exist.
     #[test]
     fn test_a_declared_bindings_dir_is_not_given_a_legacy_sibling() {
         let root = TempDir::new().unwrap();
@@ -326,14 +326,14 @@ mod tests {
         assert_eq!(legacy_bindings_dir(&declared), None);
     }
 
-    /// The version has to survive the write, or a later apexe reads nothing.
+    /// The version has to survive the write, or a later CallPact reads nothing.
     #[test]
     fn test_the_generating_version_round_trips_through_a_binding_file() {
         let dir = TempDir::new().unwrap();
         let mut module = make_test_module("cli.demo");
         module.metadata.insert(
             "generated_by".to_string(),
-            json!(format!("apexe {}", env!("CARGO_PKG_VERSION"))),
+            json!(format!("callpact {}", env!("CARGO_PKG_VERSION"))),
         );
 
         YamlOutput::new()
@@ -343,7 +343,7 @@ mod tests {
 
         assert_eq!(
             loaded[0].metadata.get("generated_by"),
-            Some(&json!(format!("apexe {}", env!("CARGO_PKG_VERSION")))),
+            Some(&json!(format!("callpact {}", env!("CARGO_PKG_VERSION")))),
             "a binding must say which apexe wrote it after a round trip, or a \
              later release cannot tell a stale file from a current one"
         );
@@ -708,7 +708,7 @@ mod tests {
 
     /// A declared pattern selects by it, not by the default suffix.
     ///
-    /// The end of what apcore-toolkit#18 opened: apexe resolves
+    /// The end of what apcore-toolkit#18 opened: CallPact resolves
     /// `bindings.pattern` from apcore's `Config` and hands it to the loader.
     /// Asserted on both sides of the same directory so a pattern that quietly
     /// did nothing would fail rather than look like a pass.

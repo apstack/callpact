@@ -1,5 +1,5 @@
 use super::{source, CorpusError, CorpusStore, InstalledCorpus};
-use crate::config::ApexeConfig;
+use crate::config::CallPactConfig;
 
 #[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) struct BootstrapSource {
@@ -8,7 +8,7 @@ pub(crate) struct BootstrapSource {
 }
 
 pub(crate) fn prepare(
-    config: &ApexeConfig,
+    config: &CallPactConfig,
     explicit: Option<&str>,
     reference: Option<&str>,
     refresh: bool,

@@ -1,6 +1,6 @@
 # Connect terminal agents with the CallPact shell
 
-`apexe-sh` is the stable shell entry point installed by `callpact env --enable`.
+`callpact-sh` is the stable shell entry point installed by `callpact env --enable`.
 Hosts that allow a custom shell path can use it directly. Hosts that do not can
 use PATH shims, a pre-tool hook, or an MCP-only deployment.
 
@@ -11,7 +11,7 @@ verification steps after upgrading.
 ## How it works
 
 ```text
-agent -> apexe-sh -c "<command>"
+agent -> callpact-sh -c "<command>"
            | execve(real shell, PATH with shim directory first)
            v
       /bin/zsh -c "<command>"
@@ -20,7 +20,7 @@ agent -> apexe-sh -c "<command>"
       command shim -> shared executor -> configured ACL, approval, audit
 ```
 
-`apexe-sh` does not parse the command string and does not stay in the process
+`callpact-sh` does not parse the command string and does not stay in the process
 tree. It prepares the environment and replaces itself with the real shell.
 Shell builtins, functions, pipelines and redirections keep their normal
 semantics.
@@ -50,7 +50,7 @@ the supported configuration, and `callpact agent --check <host>` checks launcher
 and host readiness without writing files. The entry point is normally:
 
 ```text
-~/.apexe/bin/apexe-sh
+~/.callpact/bin/callpact-sh
 ```
 
 Use its absolute path in host configuration.
@@ -65,12 +65,12 @@ Set `shell` in the project `opencode.json` or in
 ```json
 {
   "$schema": "https://opencode.ai/config.json",
-  "shell": "/Users/you/.apexe/bin/apexe-sh"
+  "shell": "/Users/you/.callpact/bin/callpact-sh"
 }
 ```
 
 Restart OpenCode after changing the file. Its shell tool invokes
-`apexe-sh -c "<command>"`.
+`callpact-sh -c "<command>"`.
 
 Verify inside OpenCode by asking it to run:
 
@@ -79,7 +79,7 @@ command -v ls
 callpact exec -- ls -la
 ```
 
-`command -v ls` should print `~/.apexe/bin/ls`, and `~/.apexe/audit.jsonl`
+`command -v ls` should print `~/.callpact/bin/ls`, and `~/.callpact/audit.jsonl`
 should contain an execution record.
 
 ## pi
@@ -90,11 +90,11 @@ Set `shellPath` in `~/.pi/agent/settings.json`:
 
 ```json
 {
-  "shellPath": "/Users/you/.apexe/bin/apexe-sh"
+  "shellPath": "/Users/you/.callpact/bin/callpact-sh"
 }
 ```
 
-Restart pi. Its bash tool invokes `apexe-sh -c "<command>"` and exports
+Restart pi. Its bash tool invokes `callpact-sh -c "<command>"` and exports
 `CALLPACT_SHELL_DEPTH=1` to nested shells.
 
 If pi's default shell should be bash rather than the inherited `$SHELL`, set:
@@ -111,7 +111,7 @@ nested-shell governance.
 
 Tested with Codex CLI 0.145.0.
 
-Codex does not accept `apexe-sh` as its shell. It starts commands with its real
+Codex does not accept `callpact-sh` as its shell. It starts commands with its real
 login shell (for example `/bin/zsh -lc`), so the supported integration is PATH
 activation:
 
@@ -125,19 +125,19 @@ runs after macOS `path_helper` resets `PATH`, so the shim directory is restored
 for non-interactive login shells. For bash, use `--shell bash`; for sh, use the
 login profile.
 
-Do not set `SHELL=apexe-sh` for Codex. Verify inside Codex:
+Do not set `SHELL=callpact-sh` for Codex. Verify inside Codex:
 
 ```text
 command -v ls
 ```
 
-It should print `~/.apexe/bin/ls`.
+It should print `~/.callpact/bin/ls`.
 
 ## Claude Code
 
 Tested with Claude Code 2.1.318.
 
-Claude Code rejects `apexe-sh` as `SHELL` or `CLAUDE_CODE_SHELL` and falls back
+Claude Code rejects `callpact-sh` as `SHELL` or `CLAUDE_CODE_SHELL` and falls back
 to `/bin/zsh`. Use one of the two supported paths.
 
 ### PreToolUse hook (recommended)
@@ -164,14 +164,14 @@ Add a `PreToolUse` hook matching `Bash` in `.claude/settings.json` (project) or
 }
 ```
 
-Use the full path to `callpact`, not `apexe-sh`: `apexe-sh` forwards its
+Use the full path to `callpact`, not `callpact-sh`: `callpact-sh` forwards its
 arguments to the shell, while `callpact hook` is a normal subcommand.
 
 The hook rewrites simple external commands to
 `<callpact> sh -c '<command>'` through `updatedInput` and returns
 `permissionDecision: "allow"`. Claude Code still evaluates its own deny/ask
 rules against the rewritten command. Commands already routed through
-`callpact`, the legacy `apexe` executable or `apexe-sh` are left unchanged, so the hook does not recurse.
+`callpact`, the legacy `apexe` executable or `callpact-sh` are left unchanged, so the hook does not recurse.
 
 Stateful builtins (`cd`, `export`, `set`, `alias`, `echo`, …), pipelines,
 redirections, command substitution, compound commands and `sudo` are left
@@ -184,7 +184,7 @@ Start Claude Code from a terminal whose `PATH` already contains the shim
 directory:
 
 ```bash
-export PATH="$HOME/.apexe/bin:$PATH"
+export PATH="$HOME/.callpact/bin:$PATH"
 claude
 ```
 
@@ -200,12 +200,12 @@ and Stdio MCP servers. It does not require installing `gemini` CLI.
 
 ### PreToolUse hook (recommended)
 
-Add an `apexe` hook entry matching `run_command` in `.agents/hooks.json`
+Add a `callpact` hook entry matching `run_command` in `.agents/hooks.json`
 (project) or `~/.gemini/config/hooks.json` (user):
 
 ```json
 {
-  "apexe": {
+  "CallPact": {
     "PreToolUse": [
       {
         "matcher": "run_command",
@@ -222,11 +222,11 @@ Add an `apexe` hook entry matching `run_command` in `.agents/hooks.json`
 }
 ```
 
-Use the full path to `callpact`, not `apexe-sh`. The hook reads
+Use the full path to `callpact`, not `callpact-sh`. The hook reads
 Antigravity's camelCase `PreToolUse` JSON payload (`toolCall.name ==
 "run_command"`, `toolCall.args.CommandLine`) and rewrites simple external
 commands to `<callpact> sh -c '<command>'` through `overwrite.CommandLine` with
-`decision: "allow"`. Commands already routed through `callpact`, the legacy `apexe` executable or `apexe-sh`,
+`decision: "allow"`. Commands already routed through `callpact`, the legacy `apexe` executable or `callpact-sh`,
 stateful builtins, pipelines, redirections, command substitution, compound
 commands and `sudo` exit `0` with empty stdout so Antigravity leaves them
 unchanged and PATH shims govern eligible external commands (returning `{}`
@@ -235,13 +235,13 @@ manifest makes the hook return `decision: "deny"` with a remedy.
 
 Verified on Antigravity Desktop (macOS arm64, 2026-11-25): simple `run_command`
 calls (`ls README.md`) were rewritten through `overwrite.CommandLine`, resolved
-to `~/.apexe/bin/ls` and recorded both ACL `allow` and `execution` entries in
-`~/.apexe/audit.jsonl`; compound commands and already-routed `callpact` commands
+to `~/.callpact/bin/ls` and recorded both ACL `allow` and `execution` entries in
+`~/.callpact/audit.jsonl`; compound commands and already-routed `callpact` commands
 passed through unchanged; a missing shim manifest denied `run_command` with the
 hook's remedy text. Note that Antigravity's Terminal Sandbox blocks
-`run_command` from reading or writing `~/.apexe` outside the workspace (`os
+`run_command` from reading or writing `~/.callpact` outside the workspace (`os
 error 1`), so disable Terminal Sandbox for the project or allow access to
-`~/.apexe` when using the local hook integration.
+`~/.callpact` when using the local hook integration.
 
 `callpact setup` and `callpact agent --check antigravity` detect Antigravity through
 `agy`/`antigravity` on `PATH` or an existing `~/.gemini/antigravity*`
@@ -303,7 +303,7 @@ and the original `--shim-dir`, `--bindings-dir`, `--acl` and policy options;
 do not substitute a default policy for a previously selected one.
 Use the same `--scope user` or project scope as the original installation,
 then restart the agent. OpenCode/pi checks compare the selected launcher path
-with the active installation; an unrelated or removed `apexe-sh` is not ready.
+with the active installation; an unrelated or removed `callpact-sh` is not ready.
 An explicit OpenCode project `shell` overrides the user setting, even when it
 is invalid or points elsewhere. A project file with no `shell` inherits the
 user selection; unreadable or malformed project JSON cannot establish readiness.
@@ -314,7 +314,7 @@ without adding another hook, including quoted paths and `--persistent`. Other
 hooks and permission rules are preserved. A stale hook is reported even when
 PATH already contains shims, because PATH cannot repair a hook executable.
 
-Do not repair an installation by filling `apexe-sh` with a hand-written shell
+Do not repair an installation by filling `callpact-sh` with a hand-written shell
 wrapper. Do not clear an ACL or ignore a governance refusal. Plain `callpact sh`
 continues to run a real shell without an installation; that is not evidence of
 governed execution, and the hook retains its fail-closed prerequisite check.
@@ -428,7 +428,7 @@ Ask the agent for a normal detailed directory listing, including hidden entries.
 In the terminal tool request, check for `ls -la` with ordinary command syntax.
 Use an equivalent CLI operation if this installation covers a different tool.
 
-Check the CallPact audit log (default `~/.apexe/audit.jsonl`) for a new
+Check the CallPact audit log (default `~/.callpact/audit.jsonl`) for a new
 `"event":"execution"` record with the expected module ID. Confirm the
 corresponding ACL decision as well. Scanned routes carry `"tier":"scanned"`.
 To test denial, use a harmless command with an installed shim and an explicit
@@ -441,7 +441,7 @@ that the child command did not run.
   starts a shell, but no command is governed.
 - `callpact sh --check` fails when the entry point or manifest is missing and
   warns when no ACL is loaded.
-- `callpact env --disable` warns when OpenCode/pi still selects `apexe-sh`, or a
+- `callpact env --disable` warns when OpenCode/pi still selects `callpact-sh`, or a
   Claude/Antigravity hook remains and would refuse shell tool calls without its
   manifest. Re-enable the installation, or explicitly remove the corresponding
   host setting/hook. Uninstall does not silently edit another application's

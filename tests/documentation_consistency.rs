@@ -15,7 +15,7 @@ fn test_user_manual_does_not_claim_overlay_is_repeatable() {
 
 #[test]
 fn test_feature_manifest_lists_every_builtin_parser() {
-    let parser_count = apexe::scanner::ParserPipeline::new(None).parser_count();
+    let parser_count = callpact::scanner::ParserPipeline::new(None).parser_count();
     let manifest = include_str!("../docs/FEATURE_MANIFEST.md");
     let expected_inventory =
         format!("({parser_count} built-in parsers: Man, BSD Usage, GNU, Click, Cobra, Clap)");
@@ -40,7 +40,7 @@ fn test_feature_manifest_lists_every_builtin_parser() {
 /// omitted parser is the one tried *first* for every tool.
 #[test]
 fn test_every_document_states_the_same_parser_count() {
-    let parser_count = apexe::scanner::ParserPipeline::new(None).parser_count();
+    let parser_count = callpact::scanner::ParserPipeline::new(None).parser_count();
     let spelled = match parser_count {
         5 => "Five",
         6 => "Six",
@@ -99,7 +99,7 @@ fn test_every_document_states_the_same_parser_count() {
 /// instead, in `breaker.rs::test_acl_denials_do_not_open_the_circuit`.
 #[test]
 fn test_user_manual_names_the_wired_circuit_breaker() {
-    use apexe::module::{build_executor, ExecutorOptions};
+    use callpact::module::{build_executor, ExecutorOptions};
 
     let installed = |enabled: bool| -> Vec<String> {
         let opts = ExecutorOptions {
@@ -107,7 +107,7 @@ fn test_user_manual_names_the_wired_circuit_breaker() {
             bindings_pattern: None,
             timeout_ms: 30_000,
             acl_path: None,
-            filter: apexe::module::ModuleFilter::default(),
+            filter: callpact::module::ModuleFilter::default(),
             audit_path: None,
             sandbox: None,
             enable_logging: false,
@@ -134,7 +134,7 @@ fn test_user_manual_names_the_wired_circuit_breaker() {
         "--no-circuit-breaker must actually remove it, or the flag is decorative"
     );
 
-    let wired = std::any::type_name::<apexe::module::HealthOnlyCircuitBreaker>()
+    let wired = std::any::type_name::<callpact::module::HealthOnlyCircuitBreaker>()
         .rsplit("::")
         .next()
         .expect("a type name always has a last segment");
@@ -167,7 +167,7 @@ fn test_user_manual_names_the_wired_circuit_breaker() {
 async fn test_user_manual_describes_what_the_approval_gate_actually_does() {
     use apcore::approval::{ApprovalHandler, ApprovalRequest};
 
-    let gate = apexe::module::ApprovalGate::new();
+    let gate = callpact::module::ApprovalGate::new();
     let mut request = ApprovalRequest::default();
     request.module_id = "cli.rm".to_string();
     let outcome = gate
@@ -236,7 +236,7 @@ async fn test_user_manual_describes_what_the_approval_gate_actually_does() {
 #[test]
 fn test_every_document_marks_sse_as_deprecated() {
     assert!(
-        apexe::mcp::McpServerBuilder::new()
+        callpact::mcp::McpServerBuilder::new()
             .transport("sse")
             .build()
             .is_ok(),
@@ -288,7 +288,7 @@ fn test_every_document_marks_sse_as_deprecated() {
 #[tokio::test]
 async fn test_user_manual_states_that_filters_gate_execution() {
     use apcore::ErrorCode;
-    use apexe::module::{build_executor, ExecutorOptions, ModuleFilter};
+    use callpact::module::{build_executor, ExecutorOptions, ModuleFilter};
 
     let dir = tempfile::TempDir::new().unwrap();
     let modules = vec![apcore_surfaces::toolkit::ScannedModule::new(
@@ -299,7 +299,7 @@ async fn test_user_manual_states_that_filters_gate_execution() {
         vec!["cli".to_string()],
         "exec:///bin/cp".to_string(),
     )];
-    apexe::output::YamlOutput::without_verification()
+    callpact::output::YamlOutput::without_verification()
         .write(&modules, dir.path(), false)
         .unwrap();
 
@@ -377,7 +377,7 @@ fn test_user_manual_documents_execution_surfaces_and_a2a_compatibility() {
 
 #[test]
 fn test_user_manual_documents_transport_authentication() {
-    use apexe::auth::{resolve_auth, AuthMode, AuthOptions, ResolvedAuth};
+    use callpact::auth::{resolve_auth, AuthMode, AuthOptions, ResolvedAuth};
 
     let manual = include_str!("../docs/user-manual.md");
 
@@ -437,7 +437,7 @@ fn test_user_manual_documents_transport_authentication() {
 /// wire it; the bind guard remains necessary for the current A2A surface.
 #[tokio::test]
 async fn test_every_document_discloses_a2a_auth_defaults_and_explicit_opt_out() {
-    let err = apexe::a2a::A2aServerBuilder::new()
+    let err = callpact::a2a::A2aServerBuilder::new()
         .url("http://0.0.0.0:8000")
         .agent_card()
         .await
@@ -643,7 +643,7 @@ fn test_user_manual_documents_every_subcommand() {
     use clap::CommandFactory;
 
     let manual = include_str!("../docs/user-manual.md");
-    let command = apexe::cli::Cli::command();
+    let command = callpact::cli::Cli::command();
 
     for subcommand in command.get_subcommands() {
         let name = subcommand.get_name();
@@ -669,7 +669,7 @@ fn test_feature_manifest_cli_inventory_matches_current_subcommands() {
         .expect("feature manifest must describe the CLI module");
     let names = inventory.split_once('(').unwrap().1.trim_end_matches(')');
     let names: Vec<&str> = names.split('/').collect();
-    let command = apexe::cli::Cli::command();
+    let command = callpact::cli::Cli::command();
     for subcommand in command.get_subcommands() {
         assert!(
             names.contains(&subcommand.get_name()),
@@ -699,7 +699,7 @@ fn test_user_manual_documents_every_visible_flag() {
     use clap::CommandFactory;
 
     let manual = include_str!("../docs/user-manual.md");
-    let command = apexe::cli::Cli::command();
+    let command = callpact::cli::Cli::command();
 
     let mut undocumented: Vec<String> = Vec::new();
     let mut check = |owner: &str, arg: &clap::Arg| {
@@ -1027,7 +1027,7 @@ fn test_integration_test_inventory_includes_every_source_file() {
 /// code the way the parser count once did.
 #[test]
 fn test_every_document_accounts_for_the_top_scan_tier() {
-    let top = apexe::scanner::MAX_SCAN_TIER;
+    let top = callpact::scanner::MAX_SCAN_TIER;
     assert_eq!(top, 4, "add the word form for tier {top} to this test");
 
     let cases = [
@@ -1099,7 +1099,7 @@ fn test_every_document_keeps_policy_authorship_with_acl() {
         "generate binding files + ACL rules",
         "generates `.binding.yaml` files + ACL rules",
         "Scans merge generated ACL rules",
-        "`callpact scan` writes `~/.apexe/acl.yaml`",
+        "`callpact scan` writes `~/.callpact/acl.yaml`",
         "*does* generate a deny-by-default ACL",
     ];
     for (path, contents) in documents {
@@ -1117,7 +1117,7 @@ fn test_every_document_keeps_policy_authorship_with_acl() {
         ("docs/user-manual.md", "Scanning writes bindings only."),
         (
             "docs/threat-model.md",
-            "`callpact acl init` writes `~/.apexe/acl.yaml`",
+            "`callpact acl init` writes `~/.callpact/acl.yaml`",
         ),
         ("docs/FEATURE_MANIFEST.md", "Policy is a separate document"),
     ] {

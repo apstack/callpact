@@ -55,8 +55,8 @@ This obtains the configured rules source, normally
 [cli-permissions](https://github.com/aiperceivable/cli-permissions), and discovers
 commands declared by the loaded rules. For installed tools it uses the existing
 scanner to resolve binaries, detect variants and match platform/version/probe
-conditions. It writes bindings under `~/.apexe/bindings/` and a starter policy at
-`~/.apexe/acl.yaml`. Missing tools and unmatched variants are reported and skipped.
+conditions. It writes bindings under `~/.callpact/bindings/` and a starter policy at
+`~/.callpact/acl.yaml`. Missing tools and unmatched variants are reported and skipped.
 It does not scan every executable on PATH, install programs, activate shims or
 start a server.
 
@@ -175,10 +175,10 @@ instead.
 
 ```bash
 callpact env --enable
-source ~/.apexe/bin/apexe-activate.sh
+source ~/.callpact/bin/callpact-activate.sh
 callpact env --check
 printf 'one\ntwo\n' | cat | head -n1
-source ~/.apexe/bin/apexe-deactivate.sh
+source ~/.callpact/bin/callpact-deactivate.sh
 ```
 
 The installed helpers require no repository checkout. Activation automatically
@@ -208,11 +208,11 @@ Use MCP/A2A for protocol clients or HTTP API import. Terminal agents using the
 Skill and explicit exec do not need a server.
 
 ```bash
-callpact serve --acl ~/.apexe/acl.yaml
+callpact serve --acl ~/.callpact/acl.yaml
 # HTTP mode with the browser explorer.
-callpact serve --transport http --port 8000 --explorer --acl ~/.apexe/acl.yaml
+callpact serve --transport http --port 8000 --explorer --acl ~/.callpact/acl.yaml
 # A2A uses the same initialized command bindings.
-callpact a2a --acl ~/.apexe/acl.yaml
+callpact a2a --acl ~/.callpact/acl.yaml
 ```
 
 Local exec/env load the default ACL automatically when present. MCP/A2A servers
@@ -223,8 +223,8 @@ See the [threat model](threat-model.md) before exposing tools to agents.
 ### Claude Desktop and Cursor
 
 ```bash
-callpact serve --show-config claude-desktop --acl ~/.apexe/acl.yaml
-callpact serve --show-config cursor --acl ~/.apexe/acl.yaml
+callpact serve --show-config claude-desktop --acl ~/.callpact/acl.yaml
+callpact serve --show-config cursor --acl ~/.callpact/acl.yaml
 ```
 
 Copy the relevant output to your client's MCP configuration, then restart it.
@@ -263,7 +263,7 @@ callpact verify --cases ./readonly-cases.json --record
 # Digest-pinned dry-run cases require explicit authorization and working isolation.
 callpact verify --cases ./dry-run-cases.json --allow-dry-run --isolation required --record
 # Run a disposable demo with no external corpus or destructive commands.
-python3 examples/verification/demo.py --apexe target/debug/callpact
+python3 examples/verification/demo.py --callpact target/debug/callpact
 ```
 
 Prepare cases against the actual scanned input schema. `--record` stores
@@ -296,9 +296,9 @@ Try both MCP and A2A against a temporary local API from the repository root:
 
 ```bash
 cargo build --all-features
-python3 examples/openapi_import/demo.py --apexe target/debug/callpact
+python3 examples/openapi_import/demo.py --callpact target/debug/callpact
 # Also fetch a protected specification with a separate credential:
-python3 examples/openapi_import/demo.py --apexe target/debug/callpact --remote-spec
+python3 examples/openapi_import/demo.py --callpact target/debug/callpact --remote-spec
 ```
 
 The [OpenAPI import demo](../examples/openapi_import/README.md) checks GET path
@@ -312,16 +312,16 @@ separation. It requires Python 3 and creates its own local API and credentials.
 callpact scan git --depth 3
 
 # HTTP server for remote agents
-callpact serve --transport http --port 8000 --acl ~/.apexe/acl.yaml
+callpact serve --transport http --port 8000 --acl ~/.callpact/acl.yaml
 
 # SSE transport (deprecated upstream -- prefer --transport http)
-callpact serve --transport sse --port 8000 --acl ~/.apexe/acl.yaml
+callpact serve --transport sse --port 8000 --acl ~/.callpact/acl.yaml
 
 # Also generate Claude Skills (.claude/skills/<id>/SKILL.md) per module
 callpact scan git --skills-dir ./out
 
 # Observability: /metrics (Prometheus) + /usage (HTTP/SSE only)
-callpact serve --transport http --metrics --acl ~/.apexe/acl.yaml
+callpact serve --transport http --metrics --acl ~/.callpact/acl.yaml
 
 # Initialize a config file for customization
 callpact config --init

@@ -576,7 +576,7 @@ mod tests {
     #[test]
     fn test_skips_an_unbracketed_option_value_written_with_a_space() {
         // `-m, --max-time <seconds>` is how help text usually spells it, and
-        // the separated form is the one apexe renders (see `build_argv`).
+        // the separated form is the one CallPact renders (see `build_argv`).
         let args = extract_args_from_usage_line("Usage: tool --output <file> <input>");
         assert_eq!(
             args.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(),

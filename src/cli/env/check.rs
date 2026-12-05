@@ -1,6 +1,6 @@
 use super::{entry_path, owned};
 use crate::cli::shim::{Manifest, Route};
-use crate::config::ApexeConfig;
+use crate::config::CallPactConfig;
 use apcore_surfaces::toolkit::ScannedModule;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -100,7 +100,7 @@ impl Report {
     }
 }
 
-pub(super) fn execute(directory: &Path, config: &ApexeConfig) -> anyhow::Result<()> {
+pub(super) fn execute(directory: &Path, config: &CallPactConfig) -> anyhow::Result<()> {
     let mut report = Report::default();
     check_path(directory, &mut report);
     let manifest = report.record("MANIFEST", load_manifest(directory), |_| {
@@ -288,7 +288,7 @@ fn check_links(directory: &Path, manifest: &Manifest, report: &mut Report) {
 fn check_entry_point(directory: &Path, manifest: &Manifest, report: &mut Report) {
     let entry = entry_path(directory, crate::cli::sh::ENTRY_NAME);
     report.record(
-        "LINKS apexe-sh",
+        "LINKS callpact-sh",
         (|| {
             anyhow::ensure!(
                 owned(&entry, manifest),
@@ -373,7 +373,7 @@ fn check_persistent_scripts(directory: &Path, manifest: &Manifest, report: &mut 
 
 fn check_bindings(
     manifest: &Manifest,
-    config: &ApexeConfig,
+    config: &CallPactConfig,
     report: &mut Report,
 ) -> Option<Vec<String>> {
     let modules = report.record(
@@ -578,7 +578,7 @@ fn available_route_counts(modules: &[ScannedModule]) -> BTreeMap<String, usize> 
 
 fn build_registry(
     manifest: &Manifest,
-    config: &ApexeConfig,
+    config: &CallPactConfig,
     modules: Vec<ScannedModule>,
 ) -> anyhow::Result<std::sync::Arc<apcore::Executor>> {
     let mut options = crate::cli::local::options(
@@ -646,7 +646,7 @@ fn check_route(
 
 fn check_acl(
     manifest: &Manifest,
-    config: &ApexeConfig,
+    config: &CallPactConfig,
     registered: Option<&[String]>,
     report: &mut Report,
 ) {
@@ -685,7 +685,7 @@ fn check_acl(
 
 fn load_acl(
     manifest: &Manifest,
-    config: &ApexeConfig,
+    config: &CallPactConfig,
 ) -> anyhow::Result<(PathBuf, crate::governance::AclManager)> {
     let path = crate::cli::local::acl_path(manifest.acl.as_deref(), config)?
         .ok_or_else(|| anyhow::anyhow!("No ACL loaded; access control is inactive. Configure {} or reinstall with --acl <PATH>", config.config_dir.join("acl.yaml").display()))?;

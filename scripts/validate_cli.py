@@ -103,8 +103,8 @@ def validate_scan(session, fixture):
         )
     )
     session.environment["PATH"] = str(session.root) + ":" + session.environment["PATH"]
-    fixture.bindings = session.home / ".apexe/bindings"
-    fixture.acl = session.home / ".apexe/acl.yaml"
+    fixture.bindings = session.home / ".callpact/bindings"
+    fixture.acl = session.home / ".callpact/acl.yaml"
     for fmt in ["table", "json", "yaml"]:
         args = [
             "scan",
@@ -645,8 +645,8 @@ def validate_shim_recovery(session, fixture):
     ]
     session.run("env recovery enable", install)
     (shim / ".apexe-shims.json").unlink()
-    (shim / "apexe-sh").unlink()
-    (shim / "apexe-sh").write_text('#!/bin/sh\nexec /bin/sh "$@"\n', encoding="utf-8")
+    (shim / "callpact-sh").unlink()
+    (shim / "callpact-sh").write_text('#!/bin/sh\nexec /bin/sh "$@"\n', encoding="utf-8")
     session.run(
         "env recovery refuses unowned entry point",
         install,
@@ -665,7 +665,7 @@ def validate_shim_recovery(session, fixture):
         ),
     )
     require(
-        (shim / "apexe-sh").is_symlink(),
+        (shim / "callpact-sh").is_symlink(),
         "The repaired entry point must be a link to apexe",
     )
 
@@ -1479,8 +1479,8 @@ def validate_cli(session):
         session.root / "toy",
         session.root / "rules",
         session.root / "rules/overlays/toy.json",
-        session.home / ".apexe/bindings",
-        session.home / ".apexe/acl.yaml",
+        session.home / ".callpact/bindings",
+        session.home / ".callpact/acl.yaml",
     )
     validate_help(session, fixture)
     validate_scan(session, fixture)
@@ -1510,7 +1510,7 @@ def validate_cli(session):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     repository = Path(__file__).resolve().parents[1]
-    parser.add_argument("--apexe", type=Path, default=repository / "target/debug/callpact")
+    parser.add_argument("--callpact", "--apexe", dest="apexe", type=Path, default=repository / "target/debug/callpact")
     parser.add_argument(
         "--manifest",
         type=Path,

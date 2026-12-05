@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to apexe are documented in this file.
+All notable changes to CallPact are documented in this file.
 
 Format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follows [Semantic Versioning](https://semver.org/).
 
@@ -18,8 +18,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follo
   with APCore 0.34.1.
 - Prefer `CALLPACT_*` environment variables and accept their `APEXE_*` aliases
   when the corresponding CallPact variable is unset.
-- Kept the existing Rust import, `apexe-sh` entry point, configuration paths,
-  environment variables and binding metadata so existing integrations still work.
+- Use `callpact` for Rust imports, `callpact-sh` for shell hosts, and
+  `~/.callpact` for new installations. Keep the legacy state directory, shell
+  aliases, and binding metadata readable across the rename.
 
 ## [0.16.0] - 2026-11-25
 

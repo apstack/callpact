@@ -3,12 +3,12 @@ use predicates::prelude::*;
 
 /// Build an `apexe` invocation rooted in a fresh, isolated `$HOME`.
 ///
-/// `ApexeConfig::default()` derives every governance path -- `config_dir`
+/// `CallPactConfig::default()` derives every governance path -- `config_dir`
 /// (where `acl.yaml` and `apcore.yaml` live) and `audit_log` -- from
 /// `dirs::home_dir()`, and neither has a CLI flag or an `APEXE_*` env
 /// override. Without this, every test that spawns the real binary reads and
-/// writes the developer's own `~/.apexe`: `callpact init`/`callpact acl init` write
-/// `~/.apexe/acl.yaml`, and `callpact serve` appends to `~/.apexe/audit.jsonl`.
+/// writes the developer's own `~/.callpact`: `callpact init`/`callpact acl init` write
+/// `~/.callpact/acl.yaml`, and `callpact serve` appends to `~/.callpact/audit.jsonl`.
 /// `--output-dir` / `--bindings-dir` only redirect bindings, never those two.
 ///
 /// The temporary directory backing `$HOME` is deliberately not cleaned up
@@ -82,7 +82,7 @@ fn test_help_leads_with_setup_discovery_and_execution() {
 #[test]
 fn test_visible_cli_arguments_have_help_descriptions() {
     use clap::CommandFactory;
-    let mut pending = vec![apexe::cli::Cli::command()];
+    let mut pending = vec![callpact::cli::Cli::command()];
     let mut missing = Vec::new();
     while let Some(command) = pending.pop() {
         for argument in command.get_arguments() {
@@ -113,7 +113,7 @@ fn test_list_preserves_full_descriptions_in_table_and_json() {
         vec![],
         "exec:///bin/cat".into(),
     );
-    apexe::output::YamlOutput::without_verification()
+    callpact::output::YamlOutput::without_verification()
         .write(&[module], directory.path(), false)
         .unwrap();
     for format in ["table", "json"] {
@@ -188,7 +188,7 @@ fn test_list_unavailable_json_preserves_array_and_verbose_envelope() {
         vec![],
         "exec:///nonexistent/apexe-product-test".into(),
     );
-    apexe::output::YamlOutput::without_verification()
+    callpact::output::YamlOutput::without_verification()
         .write(&[module], directory.path(), false)
         .unwrap();
     for verbose in [false, true] {
@@ -230,7 +230,7 @@ fn test_list_verbose_exposes_confidence_without_changing_the_json_envelope() {
     module
         .metadata
         .insert("confidence".into(), serde_json::json!("low"));
-    apexe::output::YamlOutput::without_verification()
+    callpact::output::YamlOutput::without_verification()
         .write(&[module], directory.path(), false)
         .unwrap();
     let output = apexe()
@@ -285,7 +285,7 @@ fn test_serve_help_shows_expected_flags() {
 
 #[cfg(unix)]
 fn write_a2a_echo_binding(home: &std::path::Path) {
-    let binding = home.join(".apexe/bindings");
+    let binding = home.join(".callpact/bindings");
     std::fs::create_dir_all(&binding).unwrap();
     std::fs::write(
         binding.join("cli.echo.binding.yaml"),
@@ -450,9 +450,9 @@ fn test_scan_json_preference_controls_generated_bindings_and_captured_execution(
     std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
     for enabled in [false, true] {
         let home = directory.path().join(enabled.to_string());
-        std::fs::create_dir_all(home.join(".apexe")).unwrap();
+        std::fs::create_dir_all(home.join(".callpact")).unwrap();
         std::fs::write(
-            home.join(".apexe/config.yaml"),
+            home.join(".callpact/config.yaml"),
             format!("json_output_preference: {enabled}\n"),
         )
         .unwrap();
@@ -463,7 +463,8 @@ fn test_scan_json_preference_controls_generated_bindings_and_captured_execution(
             .assert()
             .success();
         let modules =
-            apexe::output::load_modules_from_dir(&home.join(".apexe/bindings"), None).unwrap();
+            callpact::output::load_modules_from_dir(&home.join(".callpact/bindings"), None)
+                .unwrap();
         assert_eq!(modules[0].metadata.contains_key("json_flag"), enabled);
         apexe()
             .env("HOME", &home)
@@ -707,7 +708,7 @@ fn test_manual_acl_example_denies_the_destructive_module() {
     )
     .unwrap();
 
-    let acl = apexe::governance::AclManager::from_config(&path)
+    let acl = callpact::governance::AclManager::from_config(&path)
         .expect("the manual's example must be a loadable ACL")
         .into_inner();
 
@@ -1160,7 +1161,7 @@ fn test_failed_explicit_source_writes_no_policy_or_bindings() {
         .env_remove("APEXE_BINDINGS_DIR")
         .args(["init", "--overlays", "file:///nonexistent/corpus.tar.gz"]);
     command.assert().failure();
-    let config = home.path().join(".apexe");
+    let config = home.path().join(".callpact");
     assert!(
         !config.join("acl.yaml").exists(),
         "a failed explicit source must not write a policy"
@@ -1284,13 +1285,13 @@ fn test_setup_prepares_rules_and_shims_from_a_reviewed_corpus() {
         String::from_utf8_lossy(&output.stderr)
     );
 
-    let config = home.path().join(".apexe");
+    let config = home.path().join(".callpact");
     assert!(
         config.join("acl.yaml").is_file(),
         "setup must write a policy"
     );
     assert!(
-        config.join("bin/apexe-sh").exists(),
+        config.join("bin/callpact-sh").exists(),
         "setup must install the launcher"
     );
     assert!(
@@ -1342,7 +1343,7 @@ fn test_setup_refresh_preserves_the_selected_shim_policy() {
         .stdout(predicates::str::contains(custom.to_str().unwrap()));
     assert_eq!(std::fs::read_to_string(&custom).unwrap(), rules);
     let manifest: serde_json::Value = serde_json::from_slice(
-        &std::fs::read(home.path().join(".apexe/bin/.apexe-shims.json")).unwrap(),
+        &std::fs::read(home.path().join(".callpact/bin/.apexe-shims.json")).unwrap(),
     )
     .unwrap();
     assert_eq!(manifest["acl"], custom.to_str().unwrap());

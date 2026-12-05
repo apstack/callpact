@@ -3,16 +3,16 @@
 //!
 //! Run with: cargo run --example programmatic
 
-use apexe::adapter::CliToolConverter;
-use apexe::config::ApexeConfig;
-use apexe::mcp::McpServerBuilder;
-use apexe::output::YamlOutput;
-use apexe::scanner::ScanOrchestrator;
+use callpact::adapter::CliToolConverter;
+use callpact::config::CallPactConfig;
+use callpact::mcp::McpServerBuilder;
+use callpact::output::YamlOutput;
+use callpact::scanner::ScanOrchestrator;
 
 fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt().with_env_filter("info").init();
 
-    let config = ApexeConfig::default();
+    let config = CallPactConfig::default();
     config.ensure_dirs()?;
 
     // --- Step 1: Scan a CLI tool ---

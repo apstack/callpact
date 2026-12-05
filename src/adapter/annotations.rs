@@ -251,7 +251,7 @@ pub fn infer(command: &ScannedCommand) -> ModuleAnnotations {
 
 /// [`infer`] with the operator's `annotations:` lists instead of the compiled
 /// defaults. The corpus and any local overlay still win: they describe a
-/// specific tool, while these lists are what apexe falls back to for a command
+/// specific tool, while these lists are what CallPact falls back to for a command
 /// nobody has reviewed.
 pub fn infer_with(command: &ScannedCommand, d: &AnnotationDefaults) -> ModuleAnnotations {
     let name_lower = command.name.to_lowercase();
@@ -398,7 +398,7 @@ mod annotation_defaults_tests {
     /// The config surface parses under the key names the template uses.
     #[test]
     fn test_the_annotations_section_parses_into_the_defaults() {
-        let config: crate::config::ApexeConfig = serde_yaml::from_str(
+        let config: crate::config::CallPactConfig = serde_yaml::from_str(
             "schema_version: 1\nannotations:\n  destructive:\n    command_path_words: [nuke]\n",
         )
         .unwrap();

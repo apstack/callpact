@@ -3,10 +3,23 @@ use std::path::{Path, PathBuf};
 
 pub(crate) const MANIFEST_NAME: &str = ".apexe-shims.json";
 
+pub(crate) fn default_state_dir() -> PathBuf {
+    let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));
+    state_dir(&home)
+}
+
+fn state_dir(home: &Path) -> PathBuf {
+    let preferred = home.join(".callpact");
+    let legacy = home.join(".apexe");
+    if !preferred.exists() && legacy.exists() {
+        legacy
+    } else {
+        preferred
+    }
+}
+
 pub(crate) fn default_shim_dir() -> PathBuf {
-    dirs::home_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join(".apexe/bin")
+    default_state_dir().join("bin")
 }
 
 fn same_directory(left: &Path, right: &Path) -> bool {
@@ -20,6 +33,7 @@ fn same_directory(left: &Path, right: &Path) -> bool {
 
 pub(crate) fn is_shim_directory(path: &Path) -> bool {
     same_directory(path, &default_shim_dir())
+        || dirs::home_dir().is_some_and(|home| same_directory(path, &home.join(".apexe/bin")))
         || crate::environment::SHIM_DIR
             .get_os()
             .is_some_and(|dir| same_directory(path, Path::new(&dir)))
@@ -38,6 +52,18 @@ pub(crate) fn search_path() -> OsString {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_default_state_dir_keeps_existing_legacy_installations() {
+        let home = tempfile::tempdir().unwrap();
+        let preferred = home.path().join(".callpact");
+        let legacy = home.path().join(".apexe");
+        assert_eq!(state_dir(home.path()), preferred);
+        std::fs::create_dir(&legacy).unwrap();
+        assert_eq!(state_dir(home.path()), legacy);
+        std::fs::create_dir(&preferred).unwrap();
+        assert_eq!(state_dir(home.path()), preferred);
+    }
 
     #[test]
     fn test_clean_path_excludes_manifest_directory_and_symlink_alias() {

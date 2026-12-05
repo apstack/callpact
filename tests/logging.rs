@@ -9,8 +9,8 @@ struct Fixture {
 impl Fixture {
     fn new(settings: &str) -> Self {
         let home = tempfile::tempdir().unwrap();
-        std::fs::create_dir(home.path().join(".apexe")).unwrap();
-        std::fs::write(home.path().join(".apexe/config.yaml"), settings).unwrap();
+        std::fs::create_dir(home.path().join(".callpact")).unwrap();
+        std::fs::write(home.path().join(".callpact/config.yaml"), settings).unwrap();
         Self { home }
     }
 
@@ -30,7 +30,7 @@ impl Fixture {
     }
 
     fn log(&self) -> String {
-        std::fs::read_dir(self.home.path().join(".apexe/log"))
+        std::fs::read_dir(self.home.path().join(".callpact/log"))
             .unwrap()
             .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
             .collect()
@@ -166,7 +166,7 @@ fn test_invalid_log_levels_are_rejected_without_changing_config() {
         fixture.command().args(arguments).assert().code(2);
     }
     assert_eq!(
-        std::fs::read_to_string(fixture.home.path().join(".apexe/config.yaml")).unwrap(),
+        std::fs::read_to_string(fixture.home.path().join(".callpact/config.yaml")).unwrap(),
         "log_level: warn\n"
     );
 }

@@ -3,10 +3,10 @@ use clap::{ArgMatches, CommandFactory, FromArgMatches};
 
 mod logging;
 
-use apexe::cli::{Cli, COMMAND_NAME};
-use apexe::errors::{ApexeError, CliErrorEnvelope, ErrorFormat};
+use callpact::cli::{Cli, COMMAND_NAME};
+use callpact::errors::{CallPactError, CliErrorEnvelope, ErrorFormat};
 
-/// Print apexe's man page, when `--man` is present in raw argv.
+/// Print CallPact's man page, when `--man` is present in raw argv.
 ///
 /// Handled before clap parses, because `--man` is not one of its arguments.
 fn print_man_page_if_requested(raw_args: &[String]) -> bool {
@@ -22,7 +22,7 @@ fn print_man_page_if_requested(raw_args: &[String]) -> bool {
     let man = apcore_surfaces::cli::build_program_man_page(
         &cmd,
         COMMAND_NAME,
-        apexe::VERSION,
+        callpact::VERSION,
         Some(env!("CARGO_PKG_DESCRIPTION")),
         apcore_surfaces::cli::get_docs_url().as_deref(),
     );
@@ -33,12 +33,12 @@ fn print_man_page_if_requested(raw_args: &[String]) -> bool {
 /// Render the `Error: ...` / `Suggestion: ...` lines for a failed run.
 ///
 /// The crate's two domain error types reach here at different points in
-/// their journey. `ApexeError` is what the scanner/resolver layer raises,
+/// their journey. `CallPactError` is what the scanner/resolver layer raises,
 /// but every call site downstream today converts or stringifies it before
 /// `main` ever sees it (`ScanOrchestrator::scan` renders it into a `String`
-/// inside `ScanFailure`) — so a bare `ApexeError` is not currently
-/// reachable here. `ModuleError` (e.g. from `ApexeConfig::ensure_dirs`)
-/// reaches here as itself. Checking for both, and converting `ApexeError`
+/// inside `ScanFailure`) — so a bare `CallPactError` is not currently
+/// reachable here. `ModuleError` (e.g. from `CallPactConfig::ensure_dirs`)
+/// reaches here as itself. Checking for both, and converting `CallPactError`
 /// into `ModuleError` before rendering, means this renders correctly
 /// regardless of which one a call site propagates, today or in the future,
 /// rather than depending on one specific error's current path staying
@@ -66,7 +66,7 @@ fn render_error(error: anyhow::Error) -> String {
     if let Some((module_err, context)) = module_error {
         return render_module_error(module_err, context);
     }
-    match error.downcast::<ApexeError>() {
+    match error.downcast::<CallPactError>() {
         Ok(apexe_err) => render_module_error(&apexe_err.into(), &[]),
         Err(error) => format!("Error: {error}"),
     }
@@ -108,7 +108,7 @@ fn report_error(error: anyhow::Error, format: ErrorFormat) {
 fn main() {
     restore_sigpipe();
     let raw: Vec<std::ffi::OsString> = std::env::args_os().collect();
-    let format = if apexe::cli::is_shim_invocation(&raw) {
+    let format = if callpact::cli::is_shim_invocation(&raw) {
         ErrorFormat::Text
     } else {
         error_format_from_args(&raw)
@@ -130,7 +130,7 @@ fn main() {
 /// head` into an `EPIPE` write error; `println!` then panics instead of the
 /// process ending quietly the way a normal Unix filter does. Children already
 /// get the default disposition through `CommandExt::pre_exec`; this covers
-/// apexe's own stdout.
+/// CallPact's own stdout.
 #[cfg(unix)]
 fn restore_sigpipe() {
     // SAFETY: SIG_DFL is a valid disposition and this runs before any other
@@ -147,13 +147,13 @@ fn run(format: ErrorFormat) -> anyhow::Result<i32> {
     apcore_surfaces::cli::set_docs_url(Some(env!("CARGO_PKG_REPOSITORY").to_owned()));
 
     let raw_os_args: Vec<std::ffi::OsString> = std::env::args_os().collect();
-    if apexe::cli::is_entry_invocation(&raw_os_args) {
+    if callpact::cli::is_entry_invocation(&raw_os_args) {
         let _logging_guard = logging::init(None, false, false)?;
-        return run_with_logging(ErrorFormat::Text, || apexe::cli::run_entry(&raw_os_args));
+        return run_with_logging(ErrorFormat::Text, || callpact::cli::run_entry(&raw_os_args));
     }
-    if apexe::cli::is_shim_invocation(&raw_os_args) {
+    if callpact::cli::is_shim_invocation(&raw_os_args) {
         let _logging_guard = logging::init(None, false, false)?;
-        return run_with_logging(ErrorFormat::Text, || apexe::cli::run_shim(&raw_os_args));
+        return run_with_logging(ErrorFormat::Text, || callpact::cli::run_shim(&raw_os_args));
     }
     let raw_args: Vec<String> = raw_os_args
         .iter()
@@ -169,17 +169,17 @@ fn run(format: ErrorFormat) -> anyhow::Result<i32> {
     };
     let mut cli = Cli::from_arg_matches(&matches)?;
     let suppress_sdk_calls = match &cli.command {
-        apexe::cli::Commands::Serve(args) => args.no_logging || args.no_log_arguments,
-        apexe::cli::Commands::A2a(args) => args.no_logging || args.no_log_arguments,
+        callpact::cli::Commands::Serve(args) => args.no_logging || args.no_log_arguments,
+        callpact::cli::Commands::A2a(args) => args.no_logging || args.no_log_arguments,
         _ => false,
     };
     let _logging_guard =
         logging::init(cli.log_level.as_deref(), cli.log_stderr, suppress_sdk_calls)?;
     run_with_logging(cli.error_format, || {
-        let config = apexe::config::load_config(None)?;
+        let config = callpact::config::load_config(None)?;
         if matches!(
             cli.command,
-            apexe::cli::Commands::Scan(_) | apexe::cli::Commands::Verify(_)
+            callpact::cli::Commands::Scan(_) | callpact::cli::Commands::Verify(_)
         ) {
             apply_depth_default(&mut cli, &matches, &config)?;
         }
@@ -225,7 +225,7 @@ fn report_argument_error(error: clap::Error, format: ErrorFormat) -> anyhow::Res
 fn apply_depth_default(
     cli: &mut Cli,
     matches: &ArgMatches,
-    config: &apexe::config::ApexeConfig,
+    config: &callpact::config::CallPactConfig,
 ) -> anyhow::Result<()> {
     let Some((_, arguments)) = matches.subcommand() else {
         return Ok(());
@@ -238,8 +238,8 @@ fn apply_depth_default(
         "Configured scan_depth must be between 1 and 5"
     );
     match &mut cli.command {
-        apexe::cli::Commands::Scan(args) => args.depth = config.scan_depth,
-        apexe::cli::Commands::Verify(args) => args.depth = config.scan_depth,
+        callpact::cli::Commands::Scan(args) => args.depth = config.scan_depth,
+        callpact::cli::Commands::Verify(args) => args.depth = config.scan_depth,
         _ => {}
     }
     Ok(())
@@ -293,7 +293,7 @@ mod tests {
 
     #[test]
     fn test_scan_and_verify_depth_defaults_use_config_and_preserve_explicit_values() {
-        let config = apexe::config::ApexeConfig {
+        let config = callpact::config::CallPactConfig {
             scan_depth: 4,
             ..Default::default()
         };
@@ -307,8 +307,8 @@ mod tests {
                 let mut cli = Cli::from_arg_matches(&matches).unwrap();
                 apply_depth_default(&mut cli, &matches, &config).unwrap();
                 let depth = match cli.command {
-                    apexe::cli::Commands::Scan(args) => args.depth,
-                    apexe::cli::Commands::Verify(args) => args.depth,
+                    callpact::cli::Commands::Scan(args) => args.depth,
+                    callpact::cli::Commands::Verify(args) => args.depth,
                     _ => unreachable!(),
                 };
                 assert_eq!(depth, if explicit { 2 } else { 4 });
@@ -318,7 +318,7 @@ mod tests {
 
     #[test]
     fn test_invalid_depth_config_does_not_override_an_explicit_valid_flag() {
-        let config = apexe::config::ApexeConfig {
+        let config = callpact::config::CallPactConfig {
             scan_depth: 0,
             ..Default::default()
         };
@@ -339,8 +339,8 @@ mod tests {
     #[test]
     fn test_report_error_renders_guidance_for_a_module_error() {
         // Regression: report_error's rich-rendering branch only matched
-        // downcast::<ApexeError>(), but no production path ever propagates a
-        // bare ApexeError to main() -- ApexeConfig::ensure_dirs, for one,
+        // downcast::<CallPactError>(), but no production path ever propagates a
+        // bare CallPactError to main() -- CallPactConfig::ensure_dirs, for one,
         // already converts to ModuleError before returning. The guidance
         // every ModuleError carries was never shown, and the fallback
         // branch's Display impl leaked the internal error-code tag instead.
@@ -369,7 +369,7 @@ mod tests {
 
     #[test]
     fn test_report_error_converts_an_apexe_error_to_module_error_for_rendering() {
-        let error: anyhow::Error = ApexeError::ToolNotFound {
+        let error: anyhow::Error = CallPactError::ToolNotFound {
             tool_name: "zzz".to_string(),
         }
         .into();

@@ -70,7 +70,7 @@ impl Fixture {
     }
 
     fn bindings(&self) -> PathBuf {
-        self.home.path().join(".apexe/bindings")
+        self.home.path().join(".callpact/bindings")
     }
 
     fn write_cases(&self, mode: &str, output: &str) {
@@ -175,7 +175,7 @@ fn test_recorded_confidence_is_earned_and_invalidated_by_binding_and_binary_chan
     }
     assert_eq!(report["behavioral"][0]["status"], "passed", "{report}");
     assert_eq!(report["drift"][0]["status"], "unchanged", "{report}");
-    let load = || apexe::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
+    let load = || callpact::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
     let mut modules = load();
     assert_eq!(modules[0].metadata["confidence"], "verified");
     assert_eq!(
@@ -184,7 +184,7 @@ fn test_recorded_confidence_is_earned_and_invalidated_by_binding_and_binary_chan
     );
     assert!(modules[0].annotations.as_ref().unwrap().requires_approval);
     modules[0].input_schema["description"] = json!("Changed contract");
-    apexe::output::YamlOutput::without_verification()
+    callpact::output::YamlOutput::without_verification()
         .write(&modules, &fixture.bindings(), false)
         .unwrap();
     assert_ne!(load()[0].metadata["confidence"], "verified");
@@ -218,7 +218,7 @@ fn test_a_failed_case_replaces_previous_successful_evidence() {
         fixture.verify(&["--allow-dry-run", "--record"])["behavioral"][0]["status"],
         "failed"
     );
-    let modules = apexe::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
+    let modules = callpact::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
     assert_ne!(modules[0].metadata["confidence"], "verified");
 }
 
@@ -296,9 +296,9 @@ fn test_no_case_input_or_open_world_annotation_can_bypass_admission() {
         "unverifiable"
     );
     fixture.write_cases("isolated", "dry-run\n");
-    let mut modules = apexe::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
+    let mut modules = callpact::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
     modules[0].annotations.as_mut().unwrap().open_world = true;
-    apexe::output::YamlOutput::without_verification()
+    callpact::output::YamlOutput::without_verification()
         .write(&modules, &fixture.bindings(), false)
         .unwrap();
     assert_eq!(
@@ -322,17 +322,17 @@ fn test_record_and_dry_run_options_require_explicit_cases() {
 #[test]
 fn test_author_written_verified_metadata_is_never_earned_evidence() {
     let fixture = Fixture::new("printf 'dry-run\\n'", false);
-    let mut modules = apexe::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
+    let mut modules = callpact::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
     modules[0]
         .metadata
         .insert("confidence".into(), json!("verified"));
     modules[0]
         .metadata
         .insert("verification".into(), json!({"scope":"all_commands"}));
-    apexe::output::YamlOutput::without_verification()
+    callpact::output::YamlOutput::without_verification()
         .write(&modules, &fixture.bindings(), false)
         .unwrap();
-    let loaded = apexe::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
+    let loaded = callpact::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
     assert_ne!(loaded[0].metadata["confidence"], "verified");
     assert!(!loaded[0].metadata.contains_key("verification"));
 }
@@ -345,7 +345,7 @@ fn test_case_file_changes_and_executor_metadata_invalidate_evidence() {
         return;
     }
     fixture.edit_cases(|cases| cases["cases"][0]["expected_files"]["input"] = json!("different"));
-    let load = || apexe::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
+    let load = || callpact::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
     assert_ne!(load()[0].metadata["confidence"], "verified");
     fixture.write_cases("dry_run", "dry-run\n");
     fixture.verify(&["--allow-dry-run", "--record"]);
@@ -354,7 +354,7 @@ fn test_case_file_changes_and_executor_metadata_invalidate_evidence() {
     modules[0]
         .metadata
         .insert("json_flag".into(), json!("--json"));
-    apexe::output::YamlOutput::without_verification()
+    callpact::output::YamlOutput::without_verification()
         .write(&modules, &fixture.bindings(), false)
         .unwrap();
     assert_ne!(load()[0].metadata["confidence"], "verified");
@@ -367,12 +367,12 @@ fn test_corrupt_or_symlinked_records_fail_closed() {
     fixture.verify(&["--allow-dry-run", "--record"]);
     let record = fixture.bindings().join(".apexe-verification/evidence.json");
     std::fs::write(&record, "{invalid json}").unwrap();
-    assert!(apexe::output::load_modules_from_dir(&fixture.bindings(), None).is_err());
+    assert!(callpact::output::load_modules_from_dir(&fixture.bindings(), None).is_err());
     let sentinel = fixture.home.path().join("sentinel");
     std::fs::write(&sentinel, "preserved").unwrap();
     std::fs::remove_file(&record).unwrap();
     symlink(&sentinel, &record).unwrap();
-    assert!(apexe::output::load_modules_from_dir(&fixture.bindings(), None).is_err());
+    assert!(callpact::output::load_modules_from_dir(&fixture.bindings(), None).is_err());
     assert_eq!(std::fs::read_to_string(&sentinel).unwrap(), "preserved");
 }
 
@@ -390,7 +390,7 @@ fn test_mixed_passed_and_failed_cases_cannot_promote_module_confidence() {
     }
     assert_eq!(report["behavioral"][0]["status"], "passed");
     assert_eq!(report["behavioral"][1]["status"], "failed");
-    let loaded = apexe::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
+    let loaded = callpact::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
     assert_ne!(loaded[0].metadata["confidence"], "verified");
 }
 
@@ -458,6 +458,6 @@ fn test_verifier_identity_changes_invalidate_previous_evidence() {
     let mut record: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
     record["verifier"]["path"] = json!(fixture.home.path().join("missing-verifier"));
     std::fs::write(&path, record.to_string()).unwrap();
-    let loaded = apexe::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
+    let loaded = callpact::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
     assert_ne!(loaded[0].metadata["confidence"], "verified");
 }

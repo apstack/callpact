@@ -317,7 +317,7 @@ impl A2aServerBuilder {
     /// Normally left unset: `None` reaches apcore-toolkit's loader, which
     /// applies apcore's canonical `bindings.pattern` default itself. Set this
     /// only to honour a configuration that *declares* the key -- see
-    /// `ApexeConfig::bindings_pattern`.
+    /// `CallPactConfig::bindings_pattern`.
     #[must_use]
     pub fn bindings_pattern(mut self, pattern: impl Into<String>) -> Self {
         self.bindings_pattern = Some(pattern.into());
@@ -417,7 +417,7 @@ impl A2aServerBuilder {
     ///
     /// The executor is only half the assembly: since apcore-a2a 0.6 the
     /// refusal-disclosure policy lives on the *config*, so a test that builds
-    /// its own config exercises a server apexe would never serve. Exposed for
+    /// its own config exercises a server CallPact would never serve. Exposed for
     /// the same reason [`executor`](Self::executor) is — to pin the wiring
     /// without binding a port.
     #[allow(clippy::result_large_err)] // ModuleError is the crate-wide domain error
@@ -596,7 +596,7 @@ impl A2aServerBuilder {
     ) -> Result<(), ModuleError> {
         // Both loggers use "logging". Clear the SDK registrations, then restore
         // the original instance with its priority and configured payload flags.
-        // This executor is newly prepared by apexe and has no active calls.
+        // This executor is newly prepared by CallPact and has no active calls.
         while executor.remove_middleware("logging") {}
         if let Some(logging) = logging {
             executor.use_middleware_shared(logging)?;
@@ -667,7 +667,7 @@ impl A2aServerBuilder {
             description: format!("CallPact A2A agent '{}'", self.name),
             // The agent card's `version` describes THIS agent, not the
             // framework serving it. The default is apcore-a2a's package
-            // version, so override it with apexe's package version.
+            // version, so override it with CallPact's package version.
             version: crate::VERSION.to_string(),
             url: self.url.clone(),
             execution_timeout: self.execution_timeout,
@@ -793,7 +793,7 @@ mod tests {
     fn test_a2a_prepare_sets_apexe_version_on_the_agent_card() {
         // #35 item 4: the card reported apcore-a2a's `VERSION` constant
         // ("0.4.1", itself stale on apcore-a2a 0.4.4) because `config.version`
-        // was never set. `prepare` must stamp apexe's own version.
+        // was never set. `prepare` must stamp CallPact's own version.
         let builder = A2aServerBuilder::new();
         let (_executor, config) = builder.prepare().expect("prepare should succeed");
         assert_eq!(config.version, crate::VERSION);
@@ -802,13 +802,13 @@ mod tests {
         // There used to be an `assert_ne!` against
         // `APCoreA2AConfig::default().version` here, on the reasoning that the
         // card must not carry the framework's constant. It was removed when
-        // apexe 0.7.0 met apcore-a2a 0.7.0: two independently versioned crates
+        // CallPact 0.7.0 met apcore-a2a 0.7.0: two independently versioned crates
         // are free to collide, and on that day the guard failed while the
         // behaviour it guards was correct. It could not have caught the
         // regression then either -- if `prepare` had forgotten to set
         // `config.version`, the fallback would have been "0.7.0" and the
         // assertion would have passed. The equality assertions above are the
-        // load-bearing ones: they pin the value to apexe's own version
+        // load-bearing ones: they pin the value to CallPact's own version
         // whatever the framework's happens to be.
     }
 

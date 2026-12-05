@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Install the shared CallPact Agent Skill fallback from a source checkout.
 
-Use this only when the host cannot be configured with apexe-sh, PATH shims or a
+Use this only when the host cannot be configured with callpact-sh, PATH shims or a
 PreToolUse hook. Host integration is configured with `callpact agent`.
 """
 
@@ -11,16 +11,16 @@ import tempfile
 
 
 AGENT_DIRECTORIES = {
-    "claude": Path(".claude/skills/apexe"),
-    "codex": Path(".agents/skills/apexe"),
-    "pi": Path(".agents/skills/apexe"),
-    "antigravity": Path(".agents/skills/apexe"),
+    "claude": Path(".claude/skills/callpact"),
+    "codex": Path(".agents/skills/callpact"),
+    "pi": Path(".agents/skills/callpact"),
+    "antigravity": Path(".agents/skills/callpact"),
 }
 USER_AGENT_DIRECTORIES = {
     **AGENT_DIRECTORIES,
-    "antigravity": Path(".gemini/config/skills/apexe"),
+    "antigravity": Path(".gemini/config/skills/callpact"),
 }
-SKILL_SOURCE = Path(__file__).resolve().parents[1] / "skills/apexe/SKILL.md"
+SKILL_SOURCE = Path(__file__).resolve().parents[1] / "skills/callpact/SKILL.md"
 
 
 def plan_installation(base: Path, agent: str, content: bytes,
@@ -74,7 +74,7 @@ def main() -> None:
         "--agent",
         choices=[*AGENT_DIRECTORIES, "all"],
         default="all",
-        help="Target agent; Codex, pi and Antigravity (project scope) share .agents/skills/apexe",
+        help="Target agent; Codex, pi and Antigravity (project scope) share .agents/skills/callpact",
     )
     parser.add_argument("--scope", choices=["project", "user"], default="project",
                         help="Install for one project (default) or the current user")

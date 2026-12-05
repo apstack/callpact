@@ -2,7 +2,7 @@ use super::agent::{detected_host_status, host_name, AgentArgs, AgentHost, AgentS
 use super::env::EnvArgs;
 use super::init::InitArgs;
 use super::sh::CheckFormat;
-use crate::config::ApexeConfig;
+use crate::config::CallPactConfig;
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 
@@ -57,7 +57,7 @@ struct HostPlan {
 }
 
 impl SetupArgs {
-    pub fn execute(self, config: &ApexeConfig) -> anyhow::Result<()> {
+    pub fn execute(self, config: &CallPactConfig) -> anyhow::Result<()> {
         let shim_dir = super::sh::shim_directory(config);
         let hosts = plan_hosts(&shim_dir, self.no_hosts);
         if self.dry_run {
@@ -84,7 +84,7 @@ impl SetupArgs {
         Ok(())
     }
 
-    fn install_rules(&self, config: &ApexeConfig) -> anyhow::Result<()> {
+    fn install_rules(&self, config: &CallPactConfig) -> anyhow::Result<()> {
         InitArgs {
             overlays: self.overlays.clone(),
             reference: self.reference.clone(),
@@ -103,7 +103,7 @@ impl SetupArgs {
     /// right trade for a host that only reads its own shell, not the right
     /// default for a machine-wide install, so `setup` leaves startup alone and
     /// lets the host integration carry governance.
-    fn install_shims(&self, config: &ApexeConfig, directory: &Path) -> anyhow::Result<PathBuf> {
+    fn install_shims(&self, config: &CallPactConfig, directory: &Path) -> anyhow::Result<PathBuf> {
         let installed = directory
             .join(crate::runtime_path::MANIFEST_NAME)
             .try_exists()?;
@@ -125,7 +125,11 @@ impl SetupArgs {
         Ok(acl)
     }
 
-    fn configure_hosts(&self, hosts: &[HostPlan], config: &ApexeConfig) -> anyhow::Result<usize> {
+    fn configure_hosts(
+        &self,
+        hosts: &[HostPlan],
+        config: &CallPactConfig,
+    ) -> anyhow::Result<usize> {
         let mut failures = 0;
         println!();
         println!("Agent hosts:");

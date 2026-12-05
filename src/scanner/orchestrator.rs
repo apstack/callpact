@@ -12,7 +12,7 @@ use super::pipeline::ParserPipeline;
 use super::resolver::ToolResolver;
 use super::variant;
 use crate::adapter::overlay::{apply_overlay, MatchContext, ProbeOutcome};
-use crate::config::ApexeConfig;
+use crate::config::CallPactConfig;
 use crate::models::{FlagSource, HelpFormat, ScannedCLITool, ScannedFlag, ToolVariant};
 
 /// Minimum description length treated as informative enough to keep as-is.
@@ -27,7 +27,7 @@ struct DetectedVariant {
 /// One tool in a batch that could not be scanned, and why.
 ///
 /// The reason is kept as a rendered string rather than the source error: the
-/// causes are heterogeneous (`ApexeError::ScanPermission`, `ScanTimeout`, a
+/// causes are heterogeneous (`CallPactError::ScanPermission`, `ScanTimeout`, a
 /// resolver miss, an `io::Error`) and every consumer either prints it or
 /// serializes it, so keeping them typed would buy nothing and make the batch
 /// result harder to move across a boundary.
@@ -72,7 +72,7 @@ impl ScanOutcome {
 
 /// Top-level coordinator for the scanning process.
 pub struct ScanOrchestrator {
-    config: ApexeConfig,
+    config: CallPactConfig,
     resolver: ToolResolver,
     pipeline: ParserPipeline,
     cache: Option<ScanCache>,
@@ -82,7 +82,7 @@ pub struct ScanOrchestrator {
 }
 
 impl ScanOrchestrator {
-    pub fn new(config: ApexeConfig) -> Self {
+    pub fn new(config: CallPactConfig) -> Self {
         let cache = ScanCache::new(config.cache_dir.clone());
         Self::build(config, ParserPipeline::new(None), Some(cache))
     }
@@ -92,7 +92,7 @@ impl ScanOrchestrator {
     /// Custom parsers have no stable cache identity. With plugins installed,
     /// scan results are never read from or written to the built-in cache.
     pub fn with_plugins(
-        config: ApexeConfig,
+        config: CallPactConfig,
         plugins: Vec<Box<dyn super::protocol::CliParser>>,
     ) -> Self {
         if plugins.is_empty() {
@@ -101,13 +101,13 @@ impl ScanOrchestrator {
         Self::build(config, ParserPipeline::new(Some(plugins)), None)
     }
 
-    fn build(config: ApexeConfig, pipeline: ParserPipeline, cache: Option<ScanCache>) -> Self {
+    fn build(config: CallPactConfig, pipeline: ParserPipeline, cache: Option<ScanCache>) -> Self {
         let mut overlays = OverlayStore::empty();
         // A packaged corpus first, then configured ones, then the operator's own
         // directory: on a tie
         // `OverlayStore::select` keeps the last equally-ranked entry, so load
         // order is what makes a hand-written local file shadow a distributed
-        // one. See `ApexeConfig::overlay_dirs`.
+        // one. See `CallPactConfig::overlay_dirs`.
         for dir in super::overlay_store::packaged_overlay_dirs() {
             // Absence is the normal case for a packaged path nobody installed,
             // unlike a path an operator typed, so this one is silent.
@@ -472,11 +472,13 @@ impl ScanOrchestrator {
             super::exec::run_with_timeout(tool_name, &["--help"], timeout).map_err(|e| match e
                 .kind()
             {
-                std::io::ErrorKind::PermissionDenied => crate::errors::ApexeError::ScanPermission {
-                    command: tool_name.to_string(),
+                std::io::ErrorKind::PermissionDenied => {
+                    crate::errors::CallPactError::ScanPermission {
+                        command: tool_name.to_string(),
+                    }
+                    .into()
                 }
-                .into(),
-                std::io::ErrorKind::TimedOut => crate::errors::ApexeError::ScanTimeout {
+                std::io::ErrorKind::TimedOut => crate::errors::CallPactError::ScanTimeout {
                     command: format!("{tool_name} --help"),
                     timeout: self.config.default_timeout,
                 }
@@ -825,7 +827,7 @@ mod tests {
         // the platform, because that is the whole point: a Homebrew GNU `ls` on
         // macOS must get the GNU overlay, not the BSD one.
         let tmp = TempDir::new().unwrap();
-        // apexe ships no overlays, so the corpus has to be pointed at. This is
+        // CallPact ships no overlays, so the corpus has to be pointed at. This is
         // also what a user does: install cli-permissions, then name it in
         // `overlay_dirs` or drop it where `packaged_overlay_dirs` looks.
         let Some(corpus) = corpus_dir() else { return };
@@ -1125,8 +1127,8 @@ mod tests {
         );
     }
 
-    fn test_config(tmp: &TempDir) -> ApexeConfig {
-        ApexeConfig {
+    fn test_config(tmp: &TempDir) -> CallPactConfig {
+        CallPactConfig {
             bindings_dir: tmp.path().join("modules"),
             cache_dir: tmp.path().join("cache"),
             config_dir: tmp.path().to_path_buf(),
@@ -1135,7 +1137,7 @@ mod tests {
             default_timeout: 10,
             scan_depth: 2,
             json_output_preference: true,
-            ..ApexeConfig::default()
+            ..CallPactConfig::default()
         }
     }
 
@@ -1326,7 +1328,7 @@ mod tests {
         let mut config = test_config(&tmp);
         config.overlay_dirs = vec![tmp.path().join("nope"), tmp.path().join("also-nope")];
         // Construction must succeed. An empty store is the correct outcome:
-        // apexe carries no overlays of its own and both directories are missing.
+        // CallPact carries no overlays of its own and both directories are missing.
         let orchestrator = ScanOrchestrator::new(config);
         assert!(orchestrator.overlays.is_empty());
     }

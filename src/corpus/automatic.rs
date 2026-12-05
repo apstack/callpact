@@ -1,5 +1,5 @@
 use super::{bootstrap, catalog, CorpusError, CorpusStore, InstalledCorpus};
-use crate::config::ApexeConfig;
+use crate::config::CallPactConfig;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
@@ -18,7 +18,7 @@ enum DefaultCorpus {
     Offline,
 }
 
-pub(crate) fn prepare_default(config: &ApexeConfig, download: bool) {
+pub(crate) fn prepare_default(config: &CallPactConfig, download: bool) {
     let result = resolve_default(config, download, |store| {
         store.install(
             &config.default_overlay_repository,
@@ -46,7 +46,7 @@ pub(crate) fn prepare_default(config: &ApexeConfig, download: bool) {
 }
 
 fn resolve_default(
-    config: &ApexeConfig,
+    config: &CallPactConfig,
     download: bool,
     fetch: impl FnOnce(&CorpusStore) -> Result<InstalledCorpus, CorpusError>,
 ) -> Result<DefaultCorpus, CorpusError> {
@@ -102,10 +102,10 @@ mod tests {
     use crate::corpus::SourceKind;
     use std::path::PathBuf;
 
-    fn config(root: &std::path::Path) -> ApexeConfig {
-        ApexeConfig {
+    fn config(root: &std::path::Path) -> CallPactConfig {
+        CallPactConfig {
             config_dir: root.to_path_buf(),
-            ..ApexeConfig::default()
+            ..CallPactConfig::default()
         }
     }
 
@@ -124,7 +124,7 @@ mod tests {
         }
     }
 
-    fn cache(config: &ApexeConfig, name: &str) -> (InstalledCorpus, PathBuf) {
+    fn cache(config: &CallPactConfig, name: &str) -> (InstalledCorpus, PathBuf) {
         let store = CorpusStore::new(config);
         let corpus = corpus(name);
         let package = catalog::package_path(&store.root, name);

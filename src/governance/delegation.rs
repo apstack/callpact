@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use crate::config::ApexeConfig;
+use crate::config::CallPactConfig;
 
 use crate::environment::DELEGATION;
 
@@ -224,7 +224,7 @@ impl Drop for DelegationHandle {
     }
 }
 
-fn directory(config: &ApexeConfig) -> PathBuf {
+fn directory(config: &CallPactConfig) -> PathBuf {
     config.config_dir.join("delegation")
 }
 
@@ -272,7 +272,7 @@ fn create(
 }
 
 /// Load the grant named by the environment, if it is still valid.
-pub(crate) fn active_from_env(config: &ApexeConfig) -> anyhow::Result<Option<Delegation>> {
+pub(crate) fn active_from_env(config: &CallPactConfig) -> anyhow::Result<Option<Delegation>> {
     let Some(id) = DELEGATION.get_os() else {
         return Ok(None);
     };
@@ -285,7 +285,7 @@ pub(crate) fn active_from_env(config: &ApexeConfig) -> anyhow::Result<Option<Del
         })
 }
 
-fn load(config: &ApexeConfig, id: &str) -> Option<Delegation> {
+fn load(config: &CallPactConfig, id: &str) -> Option<Delegation> {
     if id.len() != 32 || !id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return None;
     }
@@ -352,7 +352,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
 
         let temp = tempfile::tempdir().unwrap();
-        let config = crate::config::ApexeConfig {
+        let config = crate::config::CallPactConfig {
             config_dir: temp.path().join("apexe"),
             audit_log: temp.path().join("audit.jsonl"),
             ..Default::default()

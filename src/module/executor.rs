@@ -372,7 +372,7 @@ pub(crate) fn is_effective(value: &Value) -> bool {
 
 /// Refuse a call that fills a parameter whose value the wrapped tool executes.
 ///
-/// apexe's central guarantee is that argv reaches `execve` with no shell on the
+/// CallPact's central guarantee is that argv reaches `execve` with no shell on the
 /// path, so a metacharacter is an inert byte rather than something to blacklist.
 /// A parameter marked `x-apexe-exec` hands that guarantee back: the wrapped tool
 /// takes the string and spawns a command with it, and nothing in a JSON Schema
@@ -384,7 +384,7 @@ pub(crate) fn is_effective(value: &Value) -> bool {
 /// predict what an arbitrary string will do, which is the judgement least likely
 /// to be made correctly under a stream of prompts. There is no per-parameter
 /// carve-out yet — an operator who needs one of these runs the tool outside
-/// apexe, which is at least a visible decision rather than a quiet one.
+/// CallPact, which is at least a visible decision rather than a quiet one.
 ///
 /// Only *effective* values count, by the same rule the rest of argv building
 /// uses: `{"upload_pack": false}` renders no flag, so it is not sending one.
@@ -926,7 +926,7 @@ async fn read_up_to<R: tokio::io::AsyncRead + Unpin>(
 /// Base environment variables passed through to a wrapped CLI subprocess.
 ///
 /// A wrapped tool is invoked by an external agent over MCP/A2A, so it must not
-/// inherit apexe's *full* process environment — that could hold secrets (API
+/// inherit CallPact's *full* process environment — that could hold secrets (API
 /// tokens, cloud credentials) the agent should never see. The subprocess env is
 /// scrubbed to this allowlist plus any `LC_*` locale variable; file-based
 /// credentials under `$HOME` still work. (Passing tool-specific credential env
@@ -965,7 +965,7 @@ fn execute_error(binary_path: &str, doing: &str, cause: impl std::fmt::Display) 
 /// Spawn `binary_path` with a scrubbed environment and piped streams.
 ///
 /// The environment is cleared and rebuilt from [`ENV_ALLOWLIST`], so secrets in
-/// apexe's own environment do not leak to — or get surfaced by — the wrapped
+/// CallPact's own environment do not leak to — or get surfaced by — the wrapped
 /// tool. `stdin` is `/dev/null` so a tool that waits for input fails fast
 /// instead of hanging, and `kill_on_drop` is what makes the caller's timeout
 /// actually kill the process rather than leave an orphan.
@@ -1171,7 +1171,7 @@ mod tests {
         })
     }
 
-    /// The escape hatch apexe's whole premise depends on closing: argv reaches
+    /// The escape hatch CallPact's whole premise depends on closing: argv reaches
     /// `execve` with no shell, and then the wrapped tool spawns one anyway with
     /// a string the caller chose.
     #[test]
@@ -2430,7 +2430,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_execute_subprocess_scrubs_environment() {
-        // A wrapped subprocess must NOT inherit apexe's full environment (which
+        // A wrapped subprocess must NOT inherit CallPact's full environment (which
         // may hold secrets). Only allowlisted vars (plus a few sh injects) reach
         // it; PATH must survive so tools can still run.
         let out = execute_subprocess(

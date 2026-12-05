@@ -17,7 +17,7 @@ impl Fixture {
         }
     }
     fn bindings(&self) -> PathBuf {
-        self.home.path().join(".apexe/bindings")
+        self.home.path().join(".callpact/bindings")
     }
     fn command(&self) -> Command {
         let mut command = Command::cargo_bin("callpact").unwrap();
@@ -35,7 +35,7 @@ impl Fixture {
                 "PATH",
                 std::env::join_paths(
                     std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
-                        .filter(|entry| !entry.to_string_lossy().contains("/.apexe/")),
+                        .filter(|entry| !entry.to_string_lossy().contains("/.callpact/")),
                 )
                 .unwrap_or_default(),
             )
@@ -71,7 +71,7 @@ impl Fixture {
         module.input_schema["x-apexe-streaming-stdin-safe"] = json!(streaming);
         module.input_schema["x-apexe-short-flag-bundling"] = json!(true);
         module.input_schema["x-apexe-cross-flag-ordering"] = json!(false);
-        apexe::output::YamlOutput::without_verification()
+        callpact::output::YamlOutput::without_verification()
             .write(&[module], &self.bindings(), false)
             .unwrap();
     }
@@ -83,11 +83,11 @@ impl Fixture {
         path
     }
     fn acl(&self, policy: &str) {
-        std::fs::create_dir_all(self.home.path().join(".apexe")).unwrap();
-        std::fs::write(self.home.path().join(".apexe/acl.yaml"), policy).unwrap();
+        std::fs::create_dir_all(self.home.path().join(".callpact")).unwrap();
+        std::fs::write(self.home.path().join(".callpact/acl.yaml"), policy).unwrap();
     }
     fn audit(&self) -> String {
-        std::fs::read_to_string(self.home.path().join(".apexe/audit.jsonl")).unwrap()
+        std::fs::read_to_string(self.home.path().join(".callpact/audit.jsonl")).unwrap()
     }
 }
 
@@ -126,7 +126,7 @@ fn test_exec_native_without_shim_installation_streams_and_audits() {
     assert!(!fixture
         .home
         .path()
-        .join(".apexe/bin/.apexe-shims.json")
+        .join(".callpact/bin/.apexe-shims.json")
         .exists());
 }
 
@@ -250,10 +250,10 @@ fn test_exec_native_missing_contract_cannot_be_raw() {
         json!({"type":"object","properties":{},"additionalProperties":false}),
         false,
     );
-    let mut modules = apexe::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
+    let mut modules = callpact::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
     modules[0].metadata.remove("shim_contract");
     modules[0].metadata.remove("command_path");
-    apexe::output::YamlOutput::without_verification()
+    callpact::output::YamlOutput::without_verification()
         .write(&modules, &fixture.bindings(), false)
         .unwrap();
     fixture
@@ -479,11 +479,11 @@ fn test_exec_native_ignores_json_flag_in_execution_and_plan() {
         json!({"type":"object","properties":{},"additionalProperties":false}),
         false,
     );
-    let mut modules = apexe::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
+    let mut modules = callpact::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
     modules[0]
         .metadata
         .insert("json_flag".into(), json!("--json"));
-    apexe::output::YamlOutput::without_verification()
+    callpact::output::YamlOutput::without_verification()
         .write(&modules, &fixture.bindings(), false)
         .unwrap();
     fixture
@@ -516,7 +516,7 @@ fn test_exec_native_routes_subcommands_without_acl_fallback_to_root() {
     let binary = fixture.script("toy", "touch started");
     fixture.module("toy", binary.to_str().unwrap(),
         json!({"type":"object","properties":{"args":{"type":"array","items":{"type":"string"},"x-apexe-positional":0}},"additionalProperties":false}), false);
-    let mut modules = apexe::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
+    let mut modules = callpact::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
     let mut child = modules[0].clone();
     child.module_id = "cli.toy.show".into();
     child.target.push_str(" show");
@@ -525,7 +525,7 @@ fn test_exec_native_routes_subcommands_without_acl_fallback_to_root() {
         .insert("command_path".into(), json!(["toy", "show"]));
     child.input_schema["properties"] = json!({});
     modules.push(child);
-    apexe::output::YamlOutput::without_verification()
+    callpact::output::YamlOutput::without_verification()
         .write(&modules, &fixture.bindings(), false)
         .unwrap();
     fixture.acl("rules:\n- callers: ['local']\n  targets: ['cli.toy']\n  effect: allow\ndefault_effect: deny\n");
@@ -559,7 +559,7 @@ fn test_exec_leading_option_discovers_child_in_mixed_layout() {
         }),
         false,
     );
-    let mut child = apexe::output::load_modules_from_dir(&fixture.bindings(), None)
+    let mut child = callpact::output::load_modules_from_dir(&fixture.bindings(), None)
         .unwrap()
         .remove(0);
     child.module_id = "cli.toy.show".into();
@@ -569,7 +569,7 @@ fn test_exec_leading_option_discovers_child_in_mixed_layout() {
         .insert("command_path".into(), json!(["toy", "show"]));
     child.input_schema["properties"]["verbose"]["x-apexe-flag-position"] =
         json!("before-subcommand");
-    apexe::output::YamlOutput::without_verification()
+    callpact::output::YamlOutput::without_verification()
         .write(&[child], &fixture.bindings(), false)
         .unwrap();
     std::fs::rename(
@@ -586,7 +586,7 @@ fn test_exec_leading_option_discovers_child_in_mixed_layout() {
         command.args(["--", binary.to_str().unwrap(), "--verbose", "show"]);
         command
     };
-    let config = fixture.home.path().join(".apexe/apcore.yaml");
+    let config = fixture.home.path().join(".callpact/apcore.yaml");
     let full_discovery =
         "version: \"1.0\"\nproject: {name: fixture}\nbindings: {pattern: \"*.binding.ya?l\"}\n";
     std::fs::write(&config, full_discovery).unwrap();
@@ -632,7 +632,7 @@ fn test_exec_opaque_bundle_keeps_root_acl() {
         }}),
         false,
     );
-    let mut modules = apexe::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
+    let mut modules = callpact::output::load_modules_from_dir(&fixture.bindings(), None).unwrap();
     let mut child = modules[0].clone();
     child.module_id = "cli.toy.show".into();
     child.target.push_str(" show");
@@ -640,7 +640,7 @@ fn test_exec_opaque_bundle_keeps_root_acl() {
         .metadata
         .insert("command_path".into(), json!(["toy", "show"]));
     modules.push(child);
-    apexe::output::YamlOutput::without_verification()
+    callpact::output::YamlOutput::without_verification()
         .write(&modules, &fixture.bindings(), false)
         .unwrap();
     fixture.acl("rules:\n- callers: ['local']\n  targets: ['cli.toy.show']\n  effect: allow\ndefault_effect: deny\n");
@@ -783,7 +783,7 @@ fn test_exec_native_installed_shim_path_is_skipped_and_removed_route_stays_refus
         .args(["env", "--enable", "--shell", "sh"])
         .assert()
         .success();
-    let shims = fixture.home.path().join(".apexe/bin");
+    let shims = fixture.home.path().join(".callpact/bin");
     fixture
         .command()
         .env("PATH", format!("{}:/usr/bin:/bin", shims.display()))

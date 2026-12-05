@@ -10,7 +10,7 @@ import unittest
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 INSTALLER = REPOSITORY / "scripts/install_agent_skill.py"
-SOURCE = REPOSITORY / "skills/apexe/SKILL.md"
+SOURCE = REPOSITORY / "skills/callpact/SKILL.md"
 
 
 class InstallationTests(unittest.TestCase):
@@ -48,8 +48,8 @@ class InstallationTests(unittest.TestCase):
         files = sorted(self.project.rglob("SKILL.md"))
         self.assertEqual(len(files), 2)
         self.assertEqual({file.read_bytes() for file in files}, {expected})
-        self.assertTrue((self.project / ".claude/skills/apexe/SKILL.md").is_file())
-        self.assertTrue((self.project / ".agents/skills/apexe/SKILL.md").is_file())
+        self.assertTrue((self.project / ".claude/skills/callpact/SKILL.md").is_file())
+        self.assertTrue((self.project / ".agents/skills/callpact/SKILL.md").is_file())
         self.assert_no_user_scope_install()
 
     def test_individual_agent_installation_does_not_install_other_hosts(self) -> None:
@@ -60,14 +60,14 @@ class InstallationTests(unittest.TestCase):
                 result = self.run_installer("--agent", agent, "--project-dir", str(project))
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(len(list(project.rglob("SKILL.md"))), 1)
-                self.assertEqual((project / directory / "skills/apexe/SKILL.md").read_bytes(),
+                self.assertEqual((project / directory / "skills/callpact/SKILL.md").read_bytes(),
                                  SOURCE.read_bytes())
 
     def test_user_scope_writes_only_the_isolated_home(self) -> None:
         result = self.run_installer("--scope", "user")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(list(self.home.rglob("SKILL.md"))), 3)
-        self.assertTrue((self.home / ".gemini/config/skills/apexe/SKILL.md").is_file())
+        self.assertTrue((self.home / ".gemini/config/skills/callpact/SKILL.md").is_file())
         self.assertEqual(list(self.project.iterdir()), [])
 
     def test_identical_reinstallation_does_not_touch_installed_files(self) -> None:
@@ -79,7 +79,7 @@ class InstallationTests(unittest.TestCase):
         self.assertEqual(timestamps, {file: file.stat().st_mtime_ns for file in files})
 
     def test_conflict_prevents_writes_to_every_planned_destination(self) -> None:
-        existing = self.project / ".agents/skills/apexe/SKILL.md"
+        existing = self.project / ".agents/skills/callpact/SKILL.md"
         existing.parent.mkdir(parents=True)
         existing.write_text("User-maintained skill", encoding="utf-8")
         result = self.run_installer()
@@ -89,7 +89,7 @@ class InstallationTests(unittest.TestCase):
         self.assertFalse((self.project / ".claude").exists())
 
     def test_explicit_replacement_preserves_other_skill_files(self) -> None:
-        directory = self.project / ".agents/skills/apexe"
+        directory = self.project / ".agents/skills/callpact"
         directory.mkdir(parents=True)
         (directory / "SKILL.md").write_text("Old skill", encoding="utf-8")
         reference = directory / "notes.md"
@@ -116,7 +116,7 @@ class InstallationTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertEqual(list(outside.iterdir()), [])
         link.unlink()
-        directory = self.project / ".agents/skills/apexe"
+        directory = self.project / ".agents/skills/callpact"
         directory.mkdir(parents=True)
         original = outside / "original.md"
         original.write_text("Original", encoding="utf-8")

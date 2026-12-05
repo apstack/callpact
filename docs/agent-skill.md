@@ -1,12 +1,12 @@
 # Connect a terminal agent with the CallPact Skill (fallback)
 
-Use this Skill when the host cannot be configured with `apexe-sh`, PATH shims,
+Use this Skill when the host cannot be configured with `callpact-sh`, PATH shims,
 or a `PreToolUse` hook. For host-level integration — OpenCode and pi with
-`apexe-sh`, Codex through login-shell PATH shims, and Claude Code through a
+`callpact-sh`, Codex through login-shell PATH shims, and Claude Code through a
 `PreToolUse` hook — start with [Shell Integration](agent-shell.md).
 
 In a project without host integration, the same
-[CallPact Skill](../skills/apexe/SKILL.md) routes ordinary CLI requests through
+[CallPact Skill](../skills/callpact/SKILL.md) routes ordinary CLI requests through
 `callpact exec -- <command> <arguments>` using the agent's existing terminal tool.
 No MCP server or shell activation is required for that fallback.
 
@@ -28,7 +28,7 @@ callpact init --format json
 callpact list --verbose --format json
 ```
 
-Review the generated bindings and `~/.apexe/acl.yaml` before execution. If this
+Review the generated bindings and `~/.callpact/acl.yaml` before execution. If this
 environment is already prepared, use its existing configuration. CallPact loads
 the configured default ACL automatically, so routine commands omit `--acl`.
 An absent ACL leaves access control inactive.
@@ -67,14 +67,14 @@ Replace the example project path. The default installer writes both directories:
 
 | Agent | User-level file | Project-level file | Explicit selection |
 | --- | --- | --- | --- |
-| Claude Code | `~/.claude/skills/apexe/SKILL.md` | `.claude/skills/apexe/SKILL.md` | `/apexe` |
-| Antigravity | `~/.gemini/config/skills/apexe/SKILL.md` | `.agents/skills/apexe/SKILL.md` | Ask it to load the `apexe` Skill |
-| Codex | `~/.agents/skills/apexe/SKILL.md` | `.agents/skills/apexe/SKILL.md` | `$apexe` |
-| pi | `~/.agents/skills/apexe/SKILL.md` | `.agents/skills/apexe/SKILL.md` | `/skill:apexe` |
-| OpenCode | `~/.agents/skills/apexe/SKILL.md` | `.agents/skills/apexe/SKILL.md` | Ask it to load the `apexe` Skill |
+| Claude Code | `~/.claude/skills/callpact/SKILL.md` | `.claude/skills/callpact/SKILL.md` | `/apexe` |
+| Antigravity | `~/.gemini/config/skills/callpact/SKILL.md` | `.agents/skills/callpact/SKILL.md` | Ask it to load the `callpact` Skill |
+| Codex | `~/.agents/skills/callpact/SKILL.md` | `.agents/skills/callpact/SKILL.md` | `$apexe` |
+| pi | `~/.agents/skills/callpact/SKILL.md` | `.agents/skills/callpact/SKILL.md` | `/skill:apexe` |
+| OpenCode | `~/.agents/skills/callpact/SKILL.md` | `.agents/skills/callpact/SKILL.md` | Ask it to load the `callpact` Skill |
 
 Codex and pi share one copy. OpenCode also discovers Claude-compatible copies;
-keep every discovered `apexe` copy identical. See the official
+keep every discovered `callpact` copy identical. See the official
 [Claude Code](https://code.claude.com/docs/en/skills),
 [Codex](https://learn.chatgpt.com/docs/build-skills#where-codex-loads-local-skills),
 [pi](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/skills.md)
@@ -97,7 +97,7 @@ default configuration; use it only after completing step 1.
 
 ```markdown
 This project uses CallPact-governed external CLI execution, with the project
-working directory and reviewed default bindings and ACL under ~/.apexe.
+working directory and reviewed default bindings and ACL under ~/.callpact.
 Before the first task CLI call, read this entire instruction file and the
 complete installed CallPact Skill. Use the host's Skill loader/file reader;
 if only a terminal is available, use shell builtins and input redirection.

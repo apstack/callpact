@@ -34,12 +34,12 @@ pub fn audit_caller_id<T>(ctx: &apcore::Context<T>) -> Option<&str> {
 
 /// One line of `audit.jsonl`, whichever kind of event produced it.
 ///
-/// # Why apexe writes this instead of delegating
+/// # Why CallPact writes this instead of delegating
 ///
 /// The execution half used to come from `apcore_surfaces::cli::AuditLogger`, whose record
 /// is `{timestamp, user, module_id, input_hash, status, exit_code, duration_ms}`.
 /// Three of those fields did not survive scrutiny, and the shape as a whole
-/// could not be joined to the ACL decisions apexe writes into the same file:
+/// could not be joined to the ACL decisions CallPact writes into the same file:
 ///
 /// * **No `trace_id`.** The ACL entry carries one and the execution record did
 ///   not, so "which execution did this allow-decision permit?" had no answer —
@@ -131,9 +131,9 @@ pub(crate) struct ExecutionRecord<'a> {
 
 /// Appends governance events to a JSONL audit log.
 ///
-/// Both kinds of record — apcore's ACL decisions and apexe's own execution and
+/// Both kinds of record — apcore's ACL decisions and CallPact's own execution and
 /// refusal records — go to one file in one shape family; see
-/// [`ExecutionRecord`] for why apexe writes the latter itself.
+/// [`ExecutionRecord`] for why CallPact writes the latter itself.
 #[derive(Debug)]
 pub struct AuditManager {
     path: PathBuf,

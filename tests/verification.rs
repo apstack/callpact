@@ -35,7 +35,7 @@ fn test_verify_detects_removed_source_flag_without_replacing_baseline() {
         .success();
     let binding = home
         .path()
-        .join(".apexe/bindings/cli.drift_fixture.binding.yaml");
+        .join(".callpact/bindings/cli.drift_fixture.binding.yaml");
     let baseline = std::fs::read(&binding).unwrap();
     command(&home).args(["verify"]).assert().success();
     script(&home, "after");
@@ -62,10 +62,10 @@ fn test_verify_missing_baseline_is_unverifiable_not_unchanged() {
         .args(["scan", binary.to_str().unwrap(), "--no-cache"])
         .assert()
         .success();
-    let dir = home.path().join(".apexe/bindings");
-    let mut modules = apexe::output::load_modules_from_dir(&dir, None).unwrap();
+    let dir = home.path().join(".callpact/bindings");
+    let mut modules = callpact::output::load_modules_from_dir(&dir, None).unwrap();
     modules[0].metadata.remove("source_contract");
-    apexe::output::YamlOutput::without_verification()
+    callpact::output::YamlOutput::without_verification()
         .write(&modules, &dir, false)
         .unwrap();
     let output = command(&home)
@@ -85,8 +85,8 @@ fn test_verify_earns_case_result_and_refuses_networked_or_real_paths() {
         .args(["scan", "cat", "--no-cache"])
         .assert()
         .success();
-    let dir = home.path().join(".apexe/bindings");
-    let mut modules = apexe::output::load_modules_from_dir(&dir, None).unwrap();
+    let dir = home.path().join(".callpact/bindings");
+    let mut modules = callpact::output::load_modules_from_dir(&dir, None).unwrap();
     // The test asserts only the reviewed cat invocation, independent of platform parsers.
     modules[0].input_schema = json!({"type":"object","properties":{"file":{"type":"array","items":{"type":"string","x-apexe-path":true},"x-apexe-positional":0}}});
     modules[0].annotations.as_mut().unwrap().readonly = true;
@@ -94,7 +94,7 @@ fn test_verify_earns_case_result_and_refuses_networked_or_real_paths() {
     modules[0].annotations.as_mut().unwrap().destructive = false;
     modules[0].annotations.as_mut().unwrap().requires_approval = false;
     modules[0].annotations.as_mut().unwrap().open_world = false;
-    apexe::output::YamlOutput::without_verification()
+    callpact::output::YamlOutput::without_verification()
         .write(&modules, &dir, false)
         .unwrap();
     let cases = home.path().join("cases.json");
@@ -119,7 +119,7 @@ fn test_verify_earns_case_result_and_refuses_networked_or_real_paths() {
     let report: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(report["behavioral"][0]["status"], "failed");
     modules[0].annotations.as_mut().unwrap().open_world = true;
-    apexe::output::YamlOutput::without_verification()
+    callpact::output::YamlOutput::without_verification()
         .write(&modules, &dir, false)
         .unwrap();
     let output = command(&home)
@@ -173,8 +173,8 @@ fn test_verify_refuses_unmarked_string_operands_and_fake_json_output_flags() {
         .args(["scan", "cat", "--no-cache"])
         .assert()
         .success();
-    let dir = home.path().join(".apexe/bindings");
-    let mut modules = apexe::output::load_modules_from_dir(&dir, None).unwrap();
+    let dir = home.path().join(".callpact/bindings");
+    let mut modules = callpact::output::load_modules_from_dir(&dir, None).unwrap();
     modules[0].input_schema = json!({"type":"object","properties":{
         "file":{"type":"array","items":{"type":"string","x-apexe-path":true},"x-apexe-positional":1},
         "unmarked":{"type":"string","x-apexe-positional":0}}});
@@ -184,7 +184,7 @@ fn test_verify_refuses_unmarked_string_operands_and_fake_json_output_flags() {
     annotation.destructive = false;
     annotation.requires_approval = false;
     annotation.open_world = false;
-    apexe::output::YamlOutput::without_verification()
+    callpact::output::YamlOutput::without_verification()
         .write(&modules, &dir, false)
         .unwrap();
     let cases = home.path().join("cases.json");
@@ -200,7 +200,7 @@ fn test_verify_refuses_unmarked_string_operands_and_fake_json_output_flags() {
     modules[0]
         .metadata
         .insert("json_flag".into(), json!("/etc/passwd"));
-    apexe::output::YamlOutput::without_verification()
+    callpact::output::YamlOutput::without_verification()
         .write(&modules, &dir, false)
         .unwrap();
     let output = command(&home)
@@ -223,7 +223,7 @@ fn test_verify_report_cannot_overwrite_a_binding_baseline() {
         .success();
     let binding = home
         .path()
-        .join(".apexe/bindings/cli.drift_fixture.binding.yaml");
+        .join(".callpact/bindings/cli.drift_fixture.binding.yaml");
     let before = std::fs::read(&binding).unwrap();
     command(&home)
         .args(["verify", "--report", binding.to_str().unwrap()])

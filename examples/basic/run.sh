@@ -4,7 +4,7 @@ set -euo pipefail
 
 OUTPUT_DIR="./output"
 BINDINGS_DIR="$OUTPUT_DIR/modules"
-ACL_PATH="${HOME}/.apexe/acl.yaml"
+ACL_PATH="${HOME}/.callpact/acl.yaml"
 PORT="${CALLPACT_EXAMPLE_PORT-${APEXE_EXAMPLE_PORT-}}"
 PORT="${PORT:-8000}"
 

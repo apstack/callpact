@@ -58,7 +58,7 @@ a convenience; it is the precondition for the control being used at all.
 
 ### 2.2 What the shim buys
 
-With eligible cat/head/ls bindings installed and `~/.apexe/bin` prepended to
+With eligible cat/head/ls bindings installed and `~/.callpact/bin` prepended to
 PATH, `cat file | head -n1` becomes two governed calls. The user's shell handles
 pipes and composition; each shim handles only its own command and argv. Each
 stage has its own ACL decision, path checks and audit record. Commands absent
@@ -268,11 +268,11 @@ The default directory is `<config_dir>/bin`. Unix entries are symbolic links to
 the CallPact binary; Windows entries are hard links. A versioned `.apexe-shims.json`
 manifest stores the binding source, filter, explicit ACL override and command
 routes, plus the owned compatibility helper contents and persistent helper
-directory. Namespaced `apexe-activate.sh` and `apexe-deactivate.sh` files are
+directory. Namespaced `callpact-activate.sh` and `callpact-deactivate.sh` files are
 installed directly in `<shim-dir>` (default `<config_dir>/bin`), together with
 a bounded versioned ownership record. Enable/reload prints their full paths.
 They remain installed after disable. `activate`, `deactivate`,
-`apexe-activate.sh`, `apexe-deactivate.sh` and `.apexe-source-scripts.json` are
+`callpact-activate.sh`, `callpact-deactivate.sh` and `.apexe-source-scripts.json` are
 reserved shim-directory names. Files are staged before
 publication; temporary files are removed by RAII.
 `--disable` verifies ownership before removing links, the manifest and owned
@@ -286,11 +286,11 @@ links or startup blocks are removed.
 CALLPACT_OVERLAY_DIRS=/path/to/cli-permissions/overlays callpact scan cat head ls --no-cache
 # Install the helpers once, then source in bash or zsh; no checkout is needed.
 callpact env --enable
-source ~/.apexe/bin/apexe-activate.sh
+source ~/.callpact/bin/callpact-activate.sh
 callpact env --check
 printf 'one\ntwo\n' | cat | head -n1
 ls -la
-source ~/.apexe/bin/apexe-deactivate.sh
+source ~/.callpact/bin/callpact-deactivate.sh
 ```
 
 `callpact env` prints activation for an existing installation. `--shell sh` serves
@@ -467,8 +467,8 @@ error as governance success.
 
 ```bash
 cargo build --all-features
-python3 examples/local_execution/demo.py --apexe target/debug/callpact
-python3 examples/local_execution/demo.py --apexe target/debug/callpact \
+python3 examples/local_execution/demo.py --callpact target/debug/callpact
+python3 examples/local_execution/demo.py --callpact target/debug/callpact \
   --corpus ../cli-permissions/overlays --shims
 ```
 
@@ -510,7 +510,7 @@ Reproduce with the isolated-home pilot script:
 
 ```bash
 cargo build --release --all-features
-python3 scripts/benchmark_shims.py --apexe target/release/callpact \
+python3 scripts/benchmark_shims.py --callpact target/release/callpact \
   --corpus ../cli-permissions/overlays --samples 25
 ```
 

@@ -13,7 +13,7 @@ fn test_env_rejects_removed_parameters() {
             if let Some(operation) = operation {
                 arguments.push(operation);
             }
-            let error = apexe::cli::Cli::try_parse_from(arguments).unwrap_err();
+            let error = callpact::cli::Cli::try_parse_from(arguments).unwrap_err();
             assert_eq!(
                 error.kind(),
                 clap::error::ErrorKind::UnknownArgument,
@@ -64,8 +64,8 @@ impl Fixture {
             json!({"authoritative":true,"variant":"unknown",
             "short_flag_bundling":false,"streaming_stdin_safe":false,"cross_flag_ordering":false}),
         );
-        apexe::output::YamlOutput::without_verification()
-            .write(&[module], &self.path(".apexe/bindings"), false)
+        callpact::output::YamlOutput::without_verification()
+            .write(&[module], &self.path(".callpact/bindings"), false)
             .unwrap();
     }
 
@@ -122,9 +122,9 @@ fn test_enable_detects_zsh_and_is_idempotent() {
     assert_eq!(fixture.read(".zshrc"), first);
     assert!(first.starts_with("export CUSTOM_SETTING=retained\n"));
     assert_eq!(first.matches("# >>> apexe shims").count(), 1);
-    assert!(fixture.path(".apexe/bin/.apexe-shims.json").exists());
-    assert!(fixture.path(".apexe/bin/cat").exists());
-    std::fs::remove_file(fixture.path(".apexe/bin/.apexe-shims.json")).unwrap();
+    assert!(fixture.path(".callpact/bin/.apexe-shims.json").exists());
+    assert!(fixture.path(".callpact/bin/cat").exists());
+    std::fs::remove_file(fixture.path(".callpact/bin/.apexe-shims.json")).unwrap();
     // A missing manifest makes the startup guard silent and preserves PATH.
     Command::new("/bin/sh")
         .env("PATH", "/usr/bin:/bin")
@@ -187,9 +187,9 @@ fn test_reload_zsh_upgrades_interactive_only_startup_and_preserves_policy() {
         .assert()
         .success();
     let original_manifest: serde_json::Value =
-        serde_json::from_str(&fixture.read(".apexe/bin/.apexe-shims.json")).unwrap();
+        serde_json::from_str(&fixture.read(".callpact/bin/.apexe-shims.json")).unwrap();
     let interactive = fixture.read(".zshrc");
-    let state_path = fixture.path(".apexe/bin/.apexe-shell-init.json");
+    let state_path = fixture.path(".callpact/bin/.apexe-shell-init.json");
     let mut state: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&state_path).unwrap()).unwrap();
     state["files"]
@@ -206,7 +206,7 @@ fn test_reload_zsh_upgrades_interactive_only_startup_and_preserves_policy() {
     assert!(fixture.read(".zprofile").contains("# >>> apexe shims"));
     assert_eq!(fixture.read(".zshrc"), interactive);
     let manifest: serde_json::Value =
-        serde_json::from_str(&fixture.read(".apexe/bin/.apexe-shims.json")).unwrap();
+        serde_json::from_str(&fixture.read(".callpact/bin/.apexe-shims.json")).unwrap();
     assert_eq!(manifest["acl"], original_manifest["acl"]);
     fixture
         .command()
@@ -234,7 +234,7 @@ fn test_disable_zsh_refuses_modified_login_block_before_removing_shims() {
         .assert()
         .failure()
         .stderr(contains("was modified"));
-    assert!(fixture.path(".apexe/bin/cat").exists());
+    assert!(fixture.path(".callpact/bin/cat").exists());
     assert!(fixture.read(".zshrc").contains("# >>> apexe shims"));
     assert_eq!(fixture.read(".zprofile"), modified);
 }
@@ -259,9 +259,9 @@ fn test_enable_zsh_noninteractive_login_routes_commands_after_profile_path_reset
         .args(["-lc", "command -v cat; cat"])
         .assert()
         .success()
-        .stdout(format!("{}/cat\n", fixture.path(".apexe/bin").display()))
+        .stdout(format!("{}/cat\n", fixture.path(".callpact/bin").display()))
         .stderr("");
-    let audit = fixture.read(".apexe/audit.jsonl");
+    let audit = fixture.read(".callpact/audit.jsonl");
     assert!(audit.contains("\"module_id\":\"cli.cat\""));
     assert!(audit.contains("\"status\":\"success\""));
 }
@@ -453,7 +453,9 @@ fn test_enable_preserves_symlinks_permissions_and_unrelated_edits_on_uninstall()
             & 0o777,
         0o640
     );
-    assert!(!fixture.path(".apexe/bin/.apexe-shell-init.json").exists());
+    assert!(!fixture
+        .path(".callpact/bin/.apexe-shell-init.json")
+        .exists());
 }
 
 #[test]
@@ -513,7 +515,7 @@ fn test_enable_refuses_unowned_managed_block_without_changing_startup() {
         .assert()
         .success();
     let original = fixture.read(".zshrc");
-    std::fs::remove_file(fixture.path(".apexe/bin/.apexe-shell-init.json")).unwrap();
+    std::fs::remove_file(fixture.path(".callpact/bin/.apexe-shell-init.json")).unwrap();
     fixture
         .command()
         .args(["env", "--enable"])
@@ -535,9 +537,12 @@ fn test_enable_replace_unowned_recovers_after_lost_installation_record() {
         .args(["env", "--enable"])
         .assert()
         .success();
-    std::fs::remove_file(fixture.path(".apexe/bin/.apexe-shims.json")).unwrap();
-    std::fs::remove_file(fixture.path(".apexe/bin/apexe-sh")).unwrap();
-    fixture.write(".apexe/bin/apexe-sh", "#!/bin/sh\nexec /bin/zsh \"$@\"\n");
+    std::fs::remove_file(fixture.path(".callpact/bin/.apexe-shims.json")).unwrap();
+    std::fs::remove_file(fixture.path(".callpact/bin/callpact-sh")).unwrap();
+    fixture.write(
+        ".callpact/bin/callpact-sh",
+        "#!/bin/sh\nexec /bin/zsh \"$@\"\n",
+    );
 
     fixture
         .command()
@@ -552,7 +557,7 @@ fn test_enable_replace_unowned_recovers_after_lost_installation_record() {
         .assert()
         .success();
 
-    let entry = fixture.path(".apexe/bin/apexe-sh");
+    let entry = fixture.path(".callpact/bin/callpact-sh");
     assert!(
         std::fs::symlink_metadata(&entry)
             .unwrap()
@@ -560,9 +565,9 @@ fn test_enable_replace_unowned_recovers_after_lost_installation_record() {
             .is_symlink(),
         "the recovered entry point must be the launcher link again"
     );
-    assert!(fixture.path(".apexe/bin/.apexe-shims.json").exists());
+    assert!(fixture.path(".callpact/bin/.apexe-shims.json").exists());
     assert!(
-        std::fs::symlink_metadata(fixture.path(".apexe/bin/cat"))
+        std::fs::symlink_metadata(fixture.path(".callpact/bin/cat"))
             .unwrap()
             .file_type()
             .is_symlink(),
@@ -585,8 +590,8 @@ fn test_enable_replace_unowned_never_replaces_command_shims() {
         .args(["env", "--enable"])
         .assert()
         .success();
-    std::fs::remove_file(fixture.path(".apexe/bin/.apexe-shims.json")).unwrap();
-    let shim = fixture.path(".apexe/bin/cat");
+    std::fs::remove_file(fixture.path(".callpact/bin/.apexe-shims.json")).unwrap();
+    let shim = fixture.path(".callpact/bin/cat");
     assert!(shim.exists(), "the fixture installs a `cat` shim");
     std::fs::remove_file(&shim).unwrap();
     std::fs::write(&shim, "#!/bin/sh\nexec /bin/cat \"$@\"\n").unwrap();
@@ -612,7 +617,9 @@ fn test_enable_validates_all_startup_files_before_writing_any() {
         .assert()
         .failure();
     assert_eq!(fixture.read(".bashrc"), "# Keep me\n");
-    assert!(!fixture.path(".apexe/bin/.apexe-shell-init.json").exists());
+    assert!(!fixture
+        .path(".callpact/bin/.apexe-shell-init.json")
+        .exists());
 }
 
 #[test]
@@ -718,12 +725,12 @@ fn test_enable_refuses_startup_files_inside_managed_directory() {
             "env",
             "--enable",
             "--rc-file",
-            ".apexe/bin/.apexe-shims.json",
+            ".callpact/bin/.apexe-shims.json",
         ])
         .assert()
         .failure()
         .stderr(contains("outside the shim directory"));
-    assert!(!fixture.path(".apexe/bin/.apexe-shims.json").exists());
+    assert!(!fixture.path(".callpact/bin/.apexe-shims.json").exists());
 }
 
 #[test]
@@ -742,7 +749,7 @@ fn test_enable_reinstall_restores_user_removed_block_and_rejects_corrupt_state()
         .success();
     assert!(fixture.read(".zshrc").starts_with("# User configuration\n"));
     let original = fixture.read(".zshrc");
-    fixture.write(".apexe/bin/.apexe-shell-init.json", "{not json}");
+    fixture.write(".callpact/bin/.apexe-shell-init.json", "{not json}");
     fixture
         .command()
         .args(["env", "--enable"])
@@ -797,7 +804,7 @@ fn test_enable_cli_rejects_conflicting_operations() {
 #[test]
 fn test_enable_without_eligible_modules_does_not_configure_shell() {
     let fixture = Fixture::new();
-    std::fs::remove_dir_all(fixture.path(".apexe/bindings")).unwrap();
+    std::fs::remove_dir_all(fixture.path(".callpact/bindings")).unwrap();
     for flag in ["--enable", "--reload"] {
         fixture
             .command()
@@ -807,7 +814,9 @@ fn test_enable_without_eligible_modules_does_not_configure_shell() {
             .stderr(contains("No shim-eligible modules"));
     }
     assert!(!fixture.path(".zshrc").exists());
-    assert!(!fixture.path(".apexe/bin/.apexe-shell-init.json").exists());
+    assert!(!fixture
+        .path(".callpact/bin/.apexe-shell-init.json")
+        .exists());
 }
 
 #[test]
@@ -826,8 +835,8 @@ fn test_disable_is_idempotent_and_removes_legacy_initialization() {
         .assert()
         .success();
     // Simulate historical startup-only state without accepting the removed CLI option.
-    std::fs::remove_file(fixture.path(".apexe/bin/cat")).unwrap();
-    std::fs::remove_file(fixture.path(".apexe/bin/.apexe-shims.json")).unwrap();
+    std::fs::remove_file(fixture.path(".callpact/bin/cat")).unwrap();
+    std::fs::remove_file(fixture.path(".callpact/bin/.apexe-shims.json")).unwrap();
     fixture
         .command()
         .args(["env", "--disable"])

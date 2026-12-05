@@ -61,7 +61,7 @@ fn test_all_cli_parameters_have_passing_runtime_scenarios() {
         .map(PathBuf::from)
         .unwrap_or_else(|| repository.join("target/runtime-validation"));
     std::fs::create_dir_all(&output).unwrap();
-    let mut command = apexe::cli::Cli::command();
+    let mut command = callpact::cli::Cli::command();
     command.build();
     let mut commands = Vec::new();
     interface_commands(&command, "", &mut commands);
@@ -75,7 +75,7 @@ fn test_all_cli_parameters_have_passing_runtime_scenarios() {
     let mut check = assert_cmd::Command::new(python);
     check
         .arg(repository.join("scripts/validate_cli.py"))
-        .args(["--apexe", env!("CARGO_BIN_EXE_callpact"), "--manifest"])
+        .args(["--callpact", env!("CARGO_BIN_EXE_callpact"), "--manifest"])
         .arg(manifest)
         .arg("--report")
         .arg(output.join("cli.json"))

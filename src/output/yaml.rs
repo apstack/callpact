@@ -3,7 +3,7 @@ use std::path::Path;
 use apcore::{ErrorCode, ModuleError};
 use apcore_surfaces::toolkit::{ScannedModule, Verifier, WriteResult, YAMLVerifier, YAMLWriter};
 
-/// Version of apexe's argv and governance schema contract.
+/// Version of CallPact's argv and governance schema contract.
 pub(crate) const SCAN_FORMAT_VERSION: u64 = 3;
 
 pub(crate) fn has_current_scan_format(module: &ScannedModule) -> bool {

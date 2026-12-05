@@ -37,7 +37,7 @@ def refusal_pilot(binaries, home, environment, work):
     rows = []
     for tool, arguments, category in samples:
         native, _ = invoke([binaries[tool], *arguments], environment, work)
-        shim, _ = invoke([str(home / ".apexe/bin" / tool), *arguments], environment, work)
+        shim, _ = invoke([str(home / ".callpact/bin" / tool), *arguments], environment, work)
         row = {"tool":tool, "argv":arguments, "category":category, "native_exit":native.returncode,
                "shim_exit":shim.returncode, "refused":native.returncode == 0 and shim.returncode != 0}
         if native.returncode == 0 and shim.returncode == 0 and native.stdout != shim.stdout:
@@ -53,7 +53,7 @@ def refusal_pilot(binaries, home, environment, work):
 
 
 def measure(apexe, corpus, repetitions):
-    with tempfile.TemporaryDirectory(prefix="apexe-shim-pilot-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="callpact-shim-pilot-") as temporary:
         root = Path(temporary)
         home, work = root / "home", root / "work"
         home.mkdir()
@@ -67,8 +67,8 @@ def measure(apexe, corpus, repetitions):
             result, _ = invoke(command, environment, work)
             if result.returncode:
                 raise RuntimeError(result.stderr.decode("utf-8", errors="replace"))
-        manifest = json.loads((home / ".apexe/bin/.apexe-shims.json").read_text())
-        bindings = home / ".apexe/bindings"
+        manifest = json.loads((home / ".callpact/bin/.apexe-shims.json").read_text())
+        bindings = home / ".callpact/bindings"
         scan, _ = invoke([apexe, "scan", "cat", "head", "ls", "--format", "json"], environment, work)
         binaries = {tool["name"]: tool["binary_path"] for tool in json.loads(scan.stdout)["tools"]}
         cases = [
@@ -86,7 +86,7 @@ def measure(apexe, corpus, repetitions):
             native, governed = [], []
             for iteration in range(repetitions + 2):
                 direct, direct_ms = invoke([binaries[tool], *arguments], environment, work, stdin)
-                shim, shim_ms = invoke([str(home / ".apexe/bin" / tool), *arguments], environment, work, stdin)
+                shim, shim_ms = invoke([str(home / ".callpact/bin" / tool), *arguments], environment, work, stdin)
                 if (direct.returncode, direct.stdout) != (shim.returncode, shim.stdout):
                     raise RuntimeError(f"{label} differs: native={direct.returncode}, shim={shim.returncode}: {shim.stderr!r}")
                 if iteration >= 2:
@@ -98,7 +98,7 @@ def measure(apexe, corpus, repetitions):
                 "shim_median_ms": round(statistics.median(governed), 3),
                 "shim_p95_ms": round(percentile(governed, 0.95), 3),
             })
-        refused, _ = invoke([str(home / ".apexe/bin/cat"), "--apexe-undeclared"], environment, work)
+        refused, _ = invoke([str(home / ".callpact/bin/cat"), "--callpact-undeclared"], environment, work)
         if refused.returncode == 0:
             raise RuntimeError("Undeclared flags must be refused")
         return {
@@ -113,7 +113,7 @@ def measure(apexe, corpus, repetitions):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--apexe", type=Path, required=True)
+    parser.add_argument("--callpact", "--apexe", dest="apexe", type=Path, required=True)
     parser.add_argument("--corpus", type=Path, required=True)
     parser.add_argument("--samples", type=int, default=25)
     arguments = parser.parse_args()

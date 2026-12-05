@@ -57,7 +57,7 @@ receipt records observed models separately. OpenCode is restricted to an
 Use `--agents claude`, `--agents codex,pi,opencode` or another subset to launch
 hosts separately. Select the same subset during `prepare` if only those hosts
 will be verified. Each scenario defaults to a 1,200-second timeout; `run
---timeout SECONDS` changes it. Bindings default to `~/.apexe/bindings`;
+--timeout SECONDS` changes it. Bindings default to `~/.callpact/bindings`;
 `--bindings-dir PATH` during preparation selects another reviewed directory.
 The selected directory is an explicit override on every Agent exec stage,
 so a host's different default configuration cannot silently replace it.
@@ -116,7 +116,7 @@ model services or prove new model compliance.
 
 ## 1. Record prerequisites and isolate the candidate
 
-Record the source `skills/apexe/SKILL.md` content and SHA-256, host version,
+Record the source `skills/callpact/SKILL.md` content and SHA-256, host version,
 CallPact version, actual provider/model, working directory, bindings and ACL paths.
 Keep the existing user installation unchanged while testing a candidate in a
 disposable project. Record its content too, so a stale loaded copy can be detected.
@@ -328,8 +328,8 @@ installer to update the user copies:
 python3 scripts/install_agent_skill.py --scope user --force
 ```
 
-Confirm source and installed contents match in both `~/.agents/skills/apexe`
-and `~/.claude/skills/apexe`. Remove candidate-only paths/environment settings,
+Confirm source and installed contents match in both `~/.agents/skills/callpact`
+and `~/.claude/skills/callpact`. Remove candidate-only paths/environment settings,
 start fresh sessions, and test discovery through each host's normal launch.
 Repeat the three scenarios against the installed Skill when claiming full
 verification of that host. A listing-only smoke test verifies only that case.
@@ -377,8 +377,8 @@ revision identifier, separate from the CallPact package version:
 - Skill SHA-256: `b67b51d5f133a3efdc3be79c4fda13df2865e29f04b24a63f6ea1b2086c284d2`.
 - Skill source commit: `de5754671bed11e646f87257ec654ef56179faed`.
 - Tested quick-guide SHA-256: `22b419fef80e051bc12400f5e420e477024048cfb773f420eb8c6eac696e04ac`.
-- Source, `~/.claude/skills/apexe/SKILL.md` and
-  `~/.agents/skills/apexe/SKILL.md` matched exactly. Installed runs contained
+- Source, `~/.claude/skills/callpact/SKILL.md` and
+  `~/.agents/skills/callpact/SKILL.md` matched exactly. Installed runs contained
   no project Skill copies or candidate discovery overrides.
 
 | Agent | Agent version | Observed runtime model | Allowed listing + pipeline | Listing ACL refusal | Pipeline ACL refusal |

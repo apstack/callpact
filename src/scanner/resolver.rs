@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use crate::errors::ApexeError;
+use crate::errors::CallPactError;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
@@ -19,13 +19,17 @@ impl ToolResolver {
     /// Resolve a tool name to its binary path and version.
     ///
     /// Returns `Err(ToolNotFound)` if tool is not on PATH.
-    pub fn resolve(&self, tool_name: &str, timeout: Duration) -> Result<ResolvedTool, ApexeError> {
+    pub fn resolve(
+        &self,
+        tool_name: &str,
+        timeout: Duration,
+    ) -> Result<ResolvedTool, CallPactError> {
         let binary_path = which::which_in(
             tool_name,
             Some(crate::runtime_path::search_path()),
             std::env::current_dir().unwrap_or_default(),
         )
-        .map_err(|_| ApexeError::ToolNotFound {
+        .map_err(|_| CallPactError::ToolNotFound {
             tool_name: tool_name.to_string(),
         })?
         .to_string_lossy()
@@ -34,7 +38,7 @@ impl ToolResolver {
             .parent()
             .is_some_and(crate::runtime_path::is_shim_directory)
         {
-            return Err(ApexeError::ToolNotFound {
+            return Err(CallPactError::ToolNotFound {
                 tool_name: tool_name.into(),
             });
         }
@@ -158,7 +162,7 @@ mod tests {
         let result = resolver.resolve("zzz_no_such_tool_xyz", std::time::Duration::from_secs(5));
         assert!(result.is_err());
         match result.unwrap_err() {
-            ApexeError::ToolNotFound { tool_name } => {
+            CallPactError::ToolNotFound { tool_name } => {
                 assert_eq!(tool_name, "zzz_no_such_tool_xyz");
             }
             other => panic!("Expected ToolNotFound, got: {other:?}"),
@@ -217,7 +221,7 @@ mod tests {
 
     #[test]
     fn test_binary_is_reachable_for_existing_absolute_path() {
-        // /bin/sh exists on every Unix apexe targets; this is the scan-time
+        // /bin/sh exists on every Unix CallPact targets; this is the scan-time
         // snapshot format binding files actually store.
         assert!(binary_is_reachable("/bin/sh"));
     }

@@ -53,7 +53,7 @@ guard; `file-write-unlink`/`file-write-create` for the move bypass.
 
 **Reject:** the credential masking, MCP sandbox, Windows/UNC and network-proxy
 machinery in the first filesystem release. They are real features, but a
-different layer from apexe's `paths:` contract.
+different layer from CallPact's `paths:` contract.
 
 ### 1.2 Linux bwrap details worth copying at the argv level
 
@@ -92,7 +92,7 @@ a mount point; that is more fail-closed.
   TOCTOU window (`:155`).
 - `:889` — `NetworkMode` is `Blocked`, `AllowAll`, `ProxyOnly`. `IpcMode` and
   `SignalMode` exist as separate scopes. These are later capabilities; the
-  first apexe release can keep `paths:` filesystem-only.
+  first CallPact release can keep `paths:` filesystem-only.
 - `:1489, 1552, 1566` — directory capabilities are preserved so platform deny
   rules can still be generated; `Write`/`ReadWrite` are treated as write. This
   is the source of the "a grant plus a deny" model.
@@ -117,7 +117,7 @@ per-path `process-exec*`/`file-map-executable` on macOS; dual spelling;
 
 **Reject / do not assume:** `nono`'s `Profile`/`Group`/`Source` policy model,
 agent tool profiles, keychain/Mach exceptions, and credentials/proxy layers are
-its product, not apexe's. Do not depend on the private `sandbox_init` API as the
+its product, not CallPact's. Do not depend on the private `sandbox_init` API as the
 only macOS path; keep the VM/container fallback and the deprecation risk visible.
 
 ### 2.2 `systemd-run --user` is not a path backend
@@ -133,7 +133,7 @@ uses `bwrap`; `systemd-run` is system/root only.
 
 `nono`'s sensitive-path policy allows `file-read-metadata` (stat/readdir) and
 denies `file-read-data` (content). That is a reasonable UX policy, but it is
-**not** `NoAccess`: apexe's `no_access` means neither read nor write, and a
+**not** `NoAccess`: CallPact's `no_access` means neither read nor write, and a
 caller that can `stat`/list a directory has read metadata. The contract must
 keep the two distinct:
 
@@ -194,7 +194,7 @@ partial and should not be treated as a complete implementation review.
 - `codex-rs/execpolicy/src/` — command policy / sandbox migration. It is
   agent-facing policy, not a reuse candidate for `paths:`.
 - `codex-rs/core/src/windows_sandbox*.rs` — Windows-specific; out of scope for
-  apexe (Unix-only).
+  CallPact (Unix-only).
 - `codex-rs/cli/src/sandbox_setup.rs` / `sandbox_uninstall.rs` — setup and
   uninstall are explicit, not hidden in the wrapper.
 
@@ -224,7 +224,7 @@ adopt the agent-specific policy and approval model.
 
 **Adopt:** the dual-spelling emission, bwrap flag set, and the explicit
 selection/fallback surface. **Do not** copy the hardcoded governance file list
-(`.git`, `.gitignore`, ...) into apexe: that is a policy decision, not the path
+(`.git`, `.gitignore`, ...) into CallPact: that is a policy decision, not the path
 policy. It belongs in `config.yaml`/an overlay, not in the backend translator.
 
 ## 5. `bubblewrap`

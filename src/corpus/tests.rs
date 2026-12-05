@@ -1,4 +1,4 @@
-use crate as apexe;
+use crate as callpact;
 use assert_cmd::Command;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -49,16 +49,19 @@ fn find_binary_upwards(start: &Path) -> Option<PathBuf> {
     }
 }
 
-/// `PATH` with any apexe shim directory removed.
+/// `PATH` with any CallPact shim directory removed.
 ///
 /// The suite is routinely run from an apexe-governed shell, where `PATH` starts
-/// with `~/.apexe/bin`. Every external tool a fixture spawns -- `git` above all
+/// with `~/.callpact/bin`. Every external tool a fixture spawns -- `git` above all
 /// -- would then hit a shim, be refused for having no route, and fail tests that
-/// are about apexe's own behaviour rather than about the ambient installation.
+/// are about CallPact's own behaviour rather than about the ambient installation.
 fn without_shim_dir() -> std::ffi::OsString {
     let path = std::env::var_os("PATH").unwrap_or_default();
     let kept: Vec<std::path::PathBuf> = std::env::split_paths(&path)
-        .filter(|directory| !directory.to_string_lossy().contains("/.apexe/"))
+        .filter(|directory| {
+            !directory.to_string_lossy().contains("/.callpact/")
+                && !directory.to_string_lossy().contains("/.apexe/")
+        })
         .collect();
     std::env::join_paths(kept).unwrap_or(path)
 }
@@ -161,8 +164,8 @@ impl Fixture {
     }
 
     fn store(&self) -> super::CorpusStore {
-        super::CorpusStore::new(&crate::config::ApexeConfig {
-            config_dir: self.home.join(".apexe"),
+        super::CorpusStore::new(&crate::config::CallPactConfig {
+            config_dir: self.home.join(".callpact"),
             ..Default::default()
         })
     }
@@ -193,7 +196,7 @@ impl Fixture {
         serde_json::to_value(self.store().update("fixture-corpus", reference).unwrap()).unwrap()
     }
     fn root(&self) -> PathBuf {
-        self.home.join(".apexe/corpora")
+        self.home.join(".callpact/corpora")
     }
 
     /// Package the fixture corpus the way a release is published: one tar.gz
@@ -501,7 +504,7 @@ fn test_installed_corpus_is_discovered_and_governs_a_nonbuiltin_cli() {
         .args(["env", "--enable", "--shell", "bash"])
         .assert()
         .success();
-    Command::new(fixture.home.join(".apexe/bin/fixture"))
+    Command::new(fixture.home.join(".callpact/bin/fixture"))
         .env("HOME", &fixture.home)
         .arg("--ready")
         .assert()
@@ -577,7 +580,8 @@ fn test_scan_automatically_installs_default_corpus_and_generates_acl() {
     assert_eq!(installed[0]["name"], "cli-permissions");
     assert_eq!(installed[0]["commit"], fixture.git(&["rev-parse", "HEAD"]));
     let policy =
-        apexe::governance::AclManager::from_config(&fixture.home.join(".apexe/acl.yaml")).unwrap();
+        callpact::governance::AclManager::from_config(&fixture.home.join(".callpact/acl.yaml"))
+            .unwrap();
     assert_eq!(policy.explain_external("cli.fixture").effect, "allow");
     assert_eq!(policy.explain_external("cli.unscanned").effect, "deny");
 }
@@ -616,7 +620,8 @@ fn test_scan_unavailable_default_corpus_falls_back_and_denies_unknown_module() {
         .stderr(predicates::str::contains("built-in classification"));
     assert_eq!(fixture.list(), json!([]));
     let policy =
-        apexe::governance::AclManager::from_config(&fixture.home.join(".apexe/acl.yaml")).unwrap();
+        callpact::governance::AclManager::from_config(&fixture.home.join(".callpact/acl.yaml"))
+            .unwrap();
     assert_eq!(policy.explain_external("cli.fixture").effect, "deny");
 }
 
@@ -627,7 +632,8 @@ fn test_scan_offline_without_cache_does_not_install_corpus() {
     fixture.automatic_scan().arg("--offline").assert().success();
     assert!(!fixture.root().exists());
     let policy =
-        apexe::governance::AclManager::from_config(&fixture.home.join(".apexe/acl.yaml")).unwrap();
+        callpact::governance::AclManager::from_config(&fixture.home.join(".callpact/acl.yaml"))
+            .unwrap();
     assert_eq!(policy.explain_external("cli.fixture").effect, "deny");
 }
 
@@ -654,7 +660,8 @@ fn test_scan_configured_local_corpus_skips_download_and_supplies_annotations() {
         .success();
     assert!(!fixture.root().exists());
     let policy =
-        apexe::governance::AclManager::from_config(&fixture.home.join(".apexe/acl.yaml")).unwrap();
+        callpact::governance::AclManager::from_config(&fixture.home.join(".callpact/acl.yaml"))
+            .unwrap();
     assert_eq!(policy.explain_external("cli.fixture").effect, "allow");
 }
 
@@ -662,15 +669,16 @@ fn test_scan_configured_local_corpus_skips_download_and_supplies_annotations() {
 #[test]
 fn test_scan_automatic_corpus_preserves_operator_default_allow() {
     let fixture = Fixture::new();
-    std::fs::create_dir_all(fixture.home.join(".apexe")).unwrap();
+    std::fs::create_dir_all(fixture.home.join(".callpact")).unwrap();
     std::fs::write(
-        fixture.home.join(".apexe/acl.yaml"),
+        fixture.home.join(".callpact/acl.yaml"),
         "default_effect: allow\nrules: []\n",
     )
     .unwrap();
     fixture.automatic_scan().assert().success();
     let policy =
-        apexe::governance::AclManager::from_config(&fixture.home.join(".apexe/acl.yaml")).unwrap();
+        callpact::governance::AclManager::from_config(&fixture.home.join(".callpact/acl.yaml"))
+            .unwrap();
     assert_eq!(policy.default_effect(), "allow");
 }
 
@@ -695,7 +703,7 @@ fn test_scan_automatic_corpus_respects_platform_and_variant() {
         fixture.commit();
         fixture.automatic_scan().assert().success();
         let policy =
-            apexe::governance::AclManager::from_config(&fixture.home.join(".apexe/acl.yaml"))
+            callpact::governance::AclManager::from_config(&fixture.home.join(".callpact/acl.yaml"))
                 .unwrap();
         assert_eq!(
             policy.explain_external("cli.fixture").effect,
@@ -709,15 +717,16 @@ fn test_scan_automatic_corpus_respects_platform_and_variant() {
 #[test]
 fn test_scan_automatic_corpus_preserves_manual_rules_and_default_effect() {
     let fixture = Fixture::new();
-    std::fs::create_dir_all(fixture.home.join(".apexe")).unwrap();
-    std::fs::write(fixture.home.join(".apexe/acl.yaml"), "default_effect: deny\nrules:\n  - callers: ['*']\n    targets: ['cli.fixture']\n    effect: deny\n    description: Operator restriction\n").unwrap();
+    std::fs::create_dir_all(fixture.home.join(".callpact")).unwrap();
+    std::fs::write(fixture.home.join(".callpact/acl.yaml"), "default_effect: deny\nrules:\n  - callers: ['*']\n    targets: ['cli.fixture']\n    effect: deny\n    description: Operator restriction\n").unwrap();
     fixture.automatic_scan().assert().success();
     let policy =
-        apexe::governance::AclManager::from_config(&fixture.home.join(".apexe/acl.yaml")).unwrap();
+        callpact::governance::AclManager::from_config(&fixture.home.join(".callpact/acl.yaml"))
+            .unwrap();
     assert_eq!(policy.explain_external("cli.fixture").effect, "deny");
     assert_eq!(policy.explain_external("cli.unscanned").effect, "deny");
     assert!(
-        std::fs::read_to_string(fixture.home.join(".apexe/acl.yaml"))
+        std::fs::read_to_string(fixture.home.join(".callpact/acl.yaml"))
             .unwrap()
             .contains("Operator restriction")
     );
@@ -776,7 +785,8 @@ fn test_scan_does_not_acquire_the_default_when_a_corpus_is_installed() {
         .assert()
         .success();
     let policy =
-        apexe::governance::AclManager::from_config(&fixture.home.join(".apexe/acl.yaml")).unwrap();
+        callpact::governance::AclManager::from_config(&fixture.home.join(".callpact/acl.yaml"))
+            .unwrap();
     assert_eq!(policy.explain_external("cli.fixture").effect, "deny");
     // Isolation: the operator chose this source, so a scan must not add the
     // configured default behind their back. Adding it is an explicit `init`.
@@ -807,7 +817,8 @@ fn test_scan_automatic_corpus_rejects_invalid_downloaded_rules() {
         .stderr(predicates::str::contains("built-in classification"));
     assert_eq!(fixture.list(), json!([]));
     let policy =
-        apexe::governance::AclManager::from_config(&fixture.home.join(".apexe/acl.yaml")).unwrap();
+        callpact::governance::AclManager::from_config(&fixture.home.join(".callpact/acl.yaml"))
+            .unwrap();
     assert_eq!(policy.explain_external("cli.fixture").effect, "deny");
 }
 

@@ -4,7 +4,7 @@ set -euo pipefail
 CLI_PERMISSIONS_DIR="${CLI_PERMISSIONS_DIR:-}"
 OUTPUT_DIR="./output/cli-permissions"
 BINDINGS_DIR="$OUTPUT_DIR/modules"
-ACL_PATH="${HOME}/.apexe/acl.yaml"
+ACL_PATH="${HOME}/.callpact/acl.yaml"
 
 if [ -z "$CLI_PERMISSIONS_DIR" ]; then
     echo "Set CLI_PERMISSIONS_DIR to a cli-permissions checkout." >&2

@@ -191,7 +191,7 @@ pub struct OverlayFlag {
     ///
     /// Covers both kinds of incompatibility, deliberately: the pair the binary
     /// rejects outright, and the pair it silently resolves last-one-wins. They
-    /// are one case for a caller, because apexe's input is a JSON object and an
+    /// are one case for a caller, because CallPact's input is a JSON object and an
     /// object has no ordering — for an override group, *which* flag wins is
     /// decided by the order the caller happened to write the keys in. Listing
     /// such a pair as combinable would tell an agent it may send both, when the
@@ -418,7 +418,7 @@ pub struct ToolOverlay {
     /// definition, which is a hard thing to explain to anyone told the schema
     /// is the contract.
     ///
-    /// Read by tooling, never by apexe: the loader neither fetches it nor
+    /// Read by tooling, never by CallPact: the loader neither fetches it nor
     /// validates against it (`validate_overlay` is hand-written Rust, not a
     /// JSON Schema check), and a file naming some other schema is still loaded
     /// as an overlay. It round-trips so a rewritten file keeps the line.
@@ -1641,7 +1641,7 @@ mod tests {
         assert!(!match_glob("/bin/ls", "/usr/bin/ls"));
         assert!(!match_glob("/bin/l?", "/bin/lsx"));
 
-        // What delegating to A25 fixed. apexe used to hand-roll this matcher
+        // What delegating to A25 fixed. CallPact used to hand-roll this matcher
         // and checked literal equality before the wildcard branch, so a `*` in
         // the *value* was consumed as a literal: `*` failed to match any path
         // containing one. A differential run over 87 million pattern/value
@@ -2067,8 +2067,8 @@ mod tests {
 
     /// The `-N` count shorthand is declared per flag and must survive the
     /// loader: `OverlayFlag` denies unknown fields, so a corpus overlay that
-    /// uses the keyword before apexe understands it fails to load -- which is
-    /// why apexe ships support first (issue #46).
+    /// uses the keyword before CallPact understands it fails to load -- which is
+    /// why CallPact ships support first (issue #46).
     #[test]
     fn test_overlay_flag_digit_value_reaches_the_schema_marker() {
         let mut overlay = overlay(OverlayMode::Authoritative);

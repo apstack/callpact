@@ -110,7 +110,7 @@ curl -fsSL https://raw.githubusercontent.com/apstack/callpact/main/scripts/insta
 callpact setup                        # the same preparation without reinstalling
 callpact list --verbose               # inspect modules and generated policy
 callpact exec cli.ls                  # execute the module with JSON input defaults
-callpact serve --acl ~/.apexe/acl.yaml # optionally serve with the reviewed ACL
+callpact serve --acl ~/.callpact/acl.yaml # optionally serve with the reviewed ACL
 ```
 
 `callpact setup` is a convenience, not a second configuration path: it calls
@@ -135,7 +135,7 @@ callpact scan <TOOLS>... [OPTIONS]
 | Argument / Option | Default | Description |
 |-------------------|---------|-------------|
 | `<TOOLS>...` | (required) | CLI tool names to scan (must be on `$PATH`) |
-| `--output-dir <DIR>` | `~/.apexe/bindings/` | Directory to write binding files |
+| `--output-dir <DIR>` | `~/.callpact/bindings/` | Directory to write binding files |
 | `--depth <N>` | configured `scan_depth` (normally `2`) | Subcommand recursion depth (1-5). Explicit flags override configuration; `git remote add` = depth 2 |
 | `--no-cache` | off | Force fresh tool scan; does not update the cached overlay corpus |
 | `--offline` | off | Skip automatic corpus download; use installed/local overlays and built-in classification. Also settable with `CALLPACT_OFFLINE=true` |
@@ -171,7 +171,7 @@ callpact scan git --depth 3               # deeper subcommand discovery
 callpact scan git --no-cache              # force re-scan
 callpact scan git --format json           # JSON output
 callpact scan git --skills-dir ./out      # also write .claude/skills/cli.git.*/SKILL.md
-callpact scan ls --overlay ~/.apexe/overlays/ls-gnu.json  # apply a curated overlay
+callpact scan ls --overlay ~/.callpact/overlays/ls-gnu.json  # apply a curated overlay
 ```
 
 Scanning writes bindings only. The access policy is a separate document:
@@ -198,7 +198,7 @@ callpact serve [OPTIONS]
 | `--host <HOST>` | `127.0.0.1` | Host for HTTP/SSE transports |
 | `--port <PORT>` | `8000` | Port for HTTP/SSE transports (1-65535) |
 | `--explorer` | off | Enable the browser-based Tool Explorer UI. HTTP/SSE only — on stdio it warns and mounts nothing, since there is no HTTP surface to serve it on |
-| `--bindings-dir <DIR>` | `~/.apexe/bindings/` | Directory containing binding files |
+| `--bindings-dir <DIR>` | `~/.callpact/bindings/` | Directory containing binding files |
 | `--name <NAME>` | `callpact` | MCP server name |
 | `--show-config <TARGET>` | - | Print an integration snippet for `claude-desktop` or `cursor` and exit — see [§12](#12-integrating-with-ai-agents). Any other value is an error on stderr with a non-zero exit |
 | `--prefix <PREFIX>` | - | Serve only modules whose id starts with `<PREFIX>` — excluded modules are not callable either |
@@ -236,7 +236,7 @@ callpact a2a [OPTIONS]
 | Option | Default | Description |
 |--------|---------|-------------|
 | `--url <URL>` | `http://127.0.0.1:8000` | Base URL to bind the A2A server to |
-| `--bindings-dir <DIR>` | `~/.apexe/bindings/` | Directory containing binding files |
+| `--bindings-dir <DIR>` | `~/.callpact/bindings/` | Directory containing binding files |
 | `--name <NAME>` | `callpact` | A2A agent name |
 | `--explorer` | off | Enable browser-based Explorer UI |
 | `--acl <PATH>` | - | Path to ACL policy YAML file |
@@ -271,7 +271,7 @@ callpact a2a                                       # http://127.0.0.1:8000
 callpact a2a --url http://127.0.0.1:9000 --explorer  # custom port + browser UI
 # A public unauthenticated bind requires both explicit opt-outs:
 callpact a2a --url http://0.0.0.0:9000 --auth none --allow-unauthenticated-bind
-callpact a2a --acl ~/.apexe/acl.yaml               # governed by an ACL policy
+callpact a2a --acl ~/.callpact/acl.yaml               # governed by an ACL policy
 callpact a2a --prefix cli.git.                     # serve only the git modules
 callpact a2a --tags readonly                       # serve only readonly modules
 ```
@@ -287,7 +287,7 @@ callpact list [OPTIONS]
 | Option | Default | Description |
 |--------|---------|-------------|
 | `--format <FMT>` | `table` | Output format: `table` or `json` |
-| `--bindings-dir <DIR>` | `~/.apexe/bindings/` | Directory to read binding files from |
+| `--bindings-dir <DIR>` | `~/.callpact/bindings/` | Directory to read binding files from |
 | `--verbose` | off | Print each module's behavioral annotations and, with `--acl`, the ACL decision for the `--caller` identity |
 | `--acl <PATH>` | `<config_dir>/acl.yaml` if present | ACL policy file to evaluate against in `--verbose` output, and to check for targets that match no loaded module in `--diagnostics`. Read-only report — does not enable enforcement anywhere |
 | `--caller <ID>` | `local` | Caller identity the `--verbose` ACL decision is evaluated as. `local` is what a shim and `callpact exec` run as on this machine; pass `@external` for the server-facing answer an unauthenticated `callpact serve` / `callpact a2a` client would get. The result is echoed as `x-acl-caller`, so a report always states which surface it describes |
@@ -349,7 +349,7 @@ callpact config [OPTIONS]
 | Option | Description |
 |--------|-------------|
 | `--show` | Print resolved configuration as YAML |
-| `--init` | Create default config at `~/.apexe/config.yaml` |
+| `--init` | Create default config at `~/.callpact/config.yaml` |
 
 ### 4.6 `callpact paths`
 
@@ -357,7 +357,7 @@ Prints the filesystem access boundary every wrapped tool is checked against, or
 checks one path against it. This is the only way to inspect the path guard
 (§9.7) without standing up a server and driving it with a client.
 
-The policy itself lives in `~/.apexe/config.yaml` under `paths:`. That file is
+The policy itself lives in `~/.callpact/config.yaml` under `paths:`. That file is
 the reference — read it (or the template below), not this page, for the field
 list. The template describes only what the current release enforces: `paths:` and
 `annotations:`, both read by this release.
@@ -531,18 +531,18 @@ Use the installed CallPact binary in bash or zsh; no repository checkout is requ
 
 ```bash
 callpact scan cat head ls --no-cache
-# Write a starter policy once (skip this if ~/.apexe/acl.yaml already exists).
+# Write a starter policy once (skip this if ~/.callpact/acl.yaml already exists).
 callpact acl init
-# Review ~/.apexe/acl.yaml, then install the shell helpers once.
+# Review ~/.callpact/acl.yaml, then install the shell helpers once.
 callpact env --enable
-source ~/.apexe/bin/apexe-activate.sh
+source ~/.callpact/bin/callpact-activate.sh
 callpact env --check
 printf 'one\ntwo\n' | cat | head -n1
 ls -la
 # Remove owned shims/startup blocks and restore the current terminal.
-source ~/.apexe/bin/apexe-deactivate.sh
+source ~/.callpact/bin/callpact-deactivate.sh
 # Automatically re-enable and activate using the same installed helper.
-source ~/.apexe/bin/apexe-activate.sh
+source ~/.callpact/bin/callpact-activate.sh
 ```
 
 POSIX sh uses `.` instead of `source`. Source the files in the terminal you want
@@ -557,7 +557,7 @@ use the shell-specific setup below.
 | `--disable` | off | Remove owned shims and managed startup blocks; retain namespaced shell helpers; succeeds when already disabled |
 | `--check` | off | Diagnose installed shims, current PATH resolution, bindings and ACL without executing commands |
 | `--rc-file <PATH>` | detected startup file | Configure an explicit startup file with `--enable` or `--reload` |
-| `--no-rc` | off | Install shims without touching shell startup files, and remove blocks a previous installation left behind. Use it when the host selects `apexe-sh` (`callpact agent <host> --write`), so only the agent's shell is governed |
+| `--no-rc` | off | Install shims without touching shell startup files, and remove blocks a previous installation left behind. Use it when the host selects `callpact-sh` (`callpact agent <host> --write`), so only the agent's shell is governed |
 | `--shim-dir <DIR>` | `<config_dir>/bin` | Directory for command links and their routing manifest |
 | `--bindings-dir <DIR>` | configured directory | Binding snapshot to install from |
 | `--acl <PATH>` | default ACL when present | Explicit policy path to store in the manifest |
@@ -580,7 +580,7 @@ ungoverned. Login-time tooling (pyenv, nvm, brew) shells out to `rm`, `ln`,
 directory on `PATH` at that point, those calls resolve through the policy and
 fail wherever a rule denies one — a `pyenv rehash` interrupted this way leaves
 its prototype behind and every later login reports it. A host that selects
-`apexe-sh` reaches the shims without any startup block, so `--no-rc` is the
+`callpact-sh` reaches the shims without any startup block, so `--no-rc` is the
 setting to use when the governance boundary is the agent rather than the human
 shell.
 
@@ -669,23 +669,23 @@ upgrades installations that previously configured only `.zshrc`, retaining
 the installed bindings, ACL and filters. Codex's ordinary `/bin/zsh -lc`
 calls then activate shims through `.zprofile`, after system PATH setup;
 commands need no per-call wrapper. Use `--shim-dir` for a custom installation.
-Setting `SHELL=apexe-sh` alone does not select Codex's shell. This integration
+Setting `SHELL=callpact-sh` alone does not select Codex's shell. This integration
 was checked with Codex CLI 0.145.0 on macOS, with shell snapshots both enabled
 and disabled; later user startup code can still change PATH.
 
 New terminals calculate activation using their current PATH. An CallPact subprocess
 cannot modify the parent shell, so source a helper to change an existing terminal.
 `--enable` and `--reload` install two namespaced files in `<shim-dir>`
-(default `~/.apexe/bin`), even when CallPact itself is installed in `~/.cargo/bin`:
+(default `~/.callpact/bin`), even when CallPact itself is installed in `~/.cargo/bin`:
 
 ```bash
-source ~/.apexe/bin/apexe-activate.sh
+source ~/.callpact/bin/callpact-activate.sh
 callpact env --check
-source ~/.apexe/bin/apexe-deactivate.sh
+source ~/.callpact/bin/callpact-deactivate.sh
 ```
 
-`apexe-activate.sh` reloads the installed settings, automatically enabling when
-absent, then activates the current terminal. `apexe-deactivate.sh` — and the
+`callpact-activate.sh` reloads the installed settings, automatically enabling when
+absent, then activates the current terminal. `callpact-deactivate.sh` — and the
 `deactivate` alias beside it — removes the shim directory from the current PATH
 and restores the previous values of `CALLPACT_SHIM_DIR` and `APEXE_SHIM_DIR`,
 leaving the installation and any PATH entries
@@ -704,12 +704,12 @@ without a checkout. For an older installation, run `callpact env --reload` once
 to generate the current helper paths in `bin`; previously installed helpers
 outside the shim directory are left untouched.
 
-If the installation record itself is lost while `apexe-sh` or the activation
+If the installation record itself is lost while `callpact-sh` or the activation
 helpers remain on disk, nothing proves which of those files CallPact wrote, and
 `callpact env --enable` refuses to touch them. `--reload` and `--disable` read the
 same record and fail the same way, so the installation cannot be repaired
 without deleting files by hand. The `--replace-unowned` flag states that those
-reserved names (`apexe-sh`, `apexe-activate.sh`, `apexe-deactivate.sh`) may be
+reserved names (`callpact-sh`, `callpact-activate.sh`, `callpact-deactivate.sh`) may be
 regenerated in that state:
 
 ```bash
@@ -729,9 +729,9 @@ then deactivate CallPact before the venv so the saved PATH is restored in order:
 
 ```bash
 source .venv/bin/activate
-source ~/.apexe/bin/apexe-activate.sh
+source ~/.callpact/bin/callpact-activate.sh
 # Use commands in the combined environment.
-source ~/.apexe/bin/apexe-deactivate.sh
+source ~/.callpact/bin/callpact-deactivate.sh
 deactivate
 ```
 
@@ -741,7 +741,7 @@ modified files, symlinks or invalid records are refused before reload. Enable
 and reload regenerate missing owned helpers. For compatibility, they also
 create `<shim-dir>/activate` and `<shim-dir>/deactivate`, recorded in the shim
 manifest; disable removes these compatibility files. `activate`, `deactivate`,
-`apexe-activate.sh`, `apexe-deactivate.sh` and `.apexe-source-scripts.json` are
+`callpact-activate.sh`, `callpact-deactivate.sh` and `.apexe-source-scripts.json` are
 reserved names in the shim directory. Repository
 `scripts/activate.sh` and `scripts/deactivate.sh` are optional development
 conveniences, requiring CallPact on PATH.
@@ -750,10 +750,10 @@ For custom shim directories, both scripts and their ownership record are
 installed directly in that directory. Enable/reload prints their full paths:
 
 ```bash
-callpact env --enable --shell zsh --shim-dir "$HOME/.apexe/custom-bin"
-source "$HOME/.apexe/custom-bin/apexe-activate.sh"
-callpact env --check --shim-dir "$HOME/.apexe/custom-bin"
-source "$HOME/.apexe/custom-bin/apexe-deactivate.sh"
+callpact env --enable --shell zsh --shim-dir "$HOME/.callpact/custom-bin"
+source "$HOME/.callpact/custom-bin/callpact-activate.sh"
+callpact env --check --shim-dir "$HOME/.callpact/custom-bin"
+source "$HOME/.callpact/custom-bin/callpact-deactivate.sh"
 ```
 
 The helper selects its recorded shim directory even before CALLPACT_SHIM_DIR is
@@ -771,9 +771,9 @@ existing environments; reopen them to load the cleaned startup configuration.
 `--enable` and `--reload` write diagnostics to the log files without printing
 activation scripts; use `--log-stderr` to mirror those diagnostics. A direct
 `--disable` call cannot restore the parent shell; source
-`~/.apexe/bin/apexe-deactivate.sh` (or the printed custom helper) to restore
+`~/.callpact/bin/callpact-deactivate.sh` (or the printed custom helper) to restore
 its saved environment, even after uninstall.
-`--disable` also warns when OpenCode or pi still points at the `apexe-sh` entry
+`--disable` also warns when OpenCode or pi still points at the `callpact-sh` entry
 point it just removed; those hosts start every command through that path, so
 they will fail until `callpact env --enable` restores it or the host setting is
 removed.
@@ -875,9 +875,9 @@ uses a temporary HOME and working directory. From the repository root:
 
 ```bash
 cargo build --all-features
-python3 examples/local_execution/demo.py --apexe target/debug/callpact
+python3 examples/local_execution/demo.py --callpact target/debug/callpact
 # On macOS, with the reviewed companion corpus available:
-python3 examples/local_execution/demo.py --apexe target/debug/callpact \
+python3 examples/local_execution/demo.py --callpact target/debug/callpact \
   --corpus ../cli-permissions/overlays --shims
 ```
 
@@ -940,7 +940,7 @@ behavioral `unverifiable`, without failing the drift-only command.
 ```bash
 callpact verify --cases ./readonly-cases.json --record --report ./verification.json
 callpact verify --cases ./dry-run-cases.json --allow-dry-run --isolation required --record
-python3 examples/verification/demo.py --apexe target/debug/callpact
+python3 examples/verification/demo.py --callpact target/debug/callpact
 ```
 
 `readonly` is the default case mode. `dry_run` additionally requires an exact
@@ -989,8 +989,8 @@ repository root:
 
 ```bash
 cargo build --all-features
-python3 examples/openapi_import/demo.py --apexe target/debug/callpact
-python3 examples/openapi_import/demo.py --apexe target/debug/callpact --remote-spec
+python3 examples/openapi_import/demo.py --callpact target/debug/callpact
+python3 examples/openapi_import/demo.py --callpact target/debug/callpact --remote-spec
 ```
 
 The demo checks path/query parameters, JSON bodies, ACL denial and independent
@@ -1039,14 +1039,14 @@ The old `overlays` subcommand has been removed.
 ```bash
 callpact init
 callpact list --verbose
-# Review ~/.apexe/acl.yaml before execution.
+# Review ~/.callpact/acl.yaml before execution.
 callpact exec cli.ls
 # Optional native argv and shims: require modules in native_ready.
 callpact exec --dry-run -- ls -la
 # Optional shell integration or MCP service.
 callpact env --enable
-source ~/.apexe/bin/apexe-activate.sh
-callpact serve --acl ~/.apexe/acl.yaml
+source ~/.callpact/bin/callpact-activate.sh
+callpact serve --acl ~/.callpact/acl.yaml
 ```
 
 | Option | Default | Behavior |
@@ -1139,13 +1139,13 @@ a shell executable. `callpact sh` prepares `PATH` and the CallPact environment
 variables, then replaces itself with the real shell through `exec`. It does not
 parse `-c` strings, proxy output, or remain in the process tree.
 
-`callpact env --enable` also installs `apexe-sh` in the shim directory. Hosts that
-only accept a shell path can use that absolute path. `apexe-sh` forwards every
+`callpact env --enable` also installs `callpact-sh` in the shim directory. Hosts that
+only accept a shell path can use that absolute path. `callpact-sh` forwards every
 argument to the real shell and does not accept CallPact options.
 
 | Option | Default | Behavior |
 |---|---|---|
-| `--shell <PATH>` | `CALLPACT_REAL_SHELL`, then `SHELL` when it is not `apexe-sh`, then `/bin/bash` or `/bin/sh` | Real shell to execute |
+| `--shell <PATH>` | `CALLPACT_REAL_SHELL`, then `SHELL` when it is not `callpact-sh`, then `/bin/bash` or `/bin/sh` | Real shell to execute |
 | `--check` | off | Print launcher, entry-point, manifest, ACL, environment-policy and coverage diagnostics, then exit |
 | `--format <text\|json>` | `text` | Diagnostic format; requires `--check` |
 | `--locked` | off | Restrict `PATH` to the shim directory plus `--allow-path` entries. Reduces accidental discovery of ungoverned binaries; not a sandbox |
@@ -1183,7 +1183,7 @@ it through LaunchServices (`open -a`), or exclude the command from shims. See
 `--locked` is a restricted command search path, not a guarantee. Absolute
 paths, shell builtins, functions, `sudo` and interpreters can still run
 commands outside it. `CALLPACT_SHELL_LOCKED=1` and `CALLPACT_SHELL_ALLOW_PATH` provide
-the same setting to `apexe-sh`, which forwards all arguments to the shell.
+the same setting to `callpact-sh`, which forwards all arguments to the shell.
 
 `--check` reports a failure when the entry point or manifest is missing. A
 missing ACL is a warning: shim-routed commands run without access control. It
@@ -1197,20 +1197,20 @@ Host configuration snippets are printed for OpenCode (`shell`), pi
 
 ```json
 // opencode.json
-{ "$schema": "https://opencode.ai/config.json", "shell": "/home/me/.apexe/bin/apexe-sh" }
+{ "$schema": "https://opencode.ai/config.json", "shell": "/home/me/.callpact/bin/callpact-sh" }
 ```
 
 ```json
 // pi settings.json
-{ "shellPath": "/home/me/.apexe/bin/apexe-sh" }
+{ "shellPath": "/home/me/.callpact/bin/callpact-sh" }
 ```
 
 ```bash
 # Claude Code: start it with the shim directory already on PATH
-PATH="$HOME/.apexe/bin:$PATH" claude
+PATH="$HOME/.callpact/bin:$PATH" claude
 ```
 
-Claude Code 2.1.318 rejects `apexe-sh` as `SHELL` or `CLAUDE_CODE_SHELL` and
+Claude Code 2.1.318 rejects `callpact-sh` as `SHELL` or `CLAUDE_CODE_SHELL` and
 falls back to `/bin/zsh`. Its shell snapshot copies the launch environment's
 `PATH`, so startup-file edits alone are not enough: activate shims in the
 launching terminal or set `PATH` explicitly.
@@ -1258,7 +1258,7 @@ For Claude Code, configure it as a `PreToolUse` hook matching `Bash`. A simple
 external command is rewritten to `callpact sh -c '<command>'` with
 `permissionDecision: "allow"`; Claude Code still evaluates its own deny/ask
 rules against the rewritten command. The original `tool_input` fields are
-preserved. A command that is already routed through `callpact`, the legacy `apexe` executable or `apexe-sh` is left
+preserved. A command that is already routed through `callpact`, the legacy `apexe` executable or `callpact-sh` is left
 unchanged, so the hook does not recurse.
 
 Shell builtins that change session state (`cd`, `export`, `set`, `alias`, …),
@@ -1312,7 +1312,7 @@ nobody reviewed, and a newly scanned readonly module does not become a grant.
 
 Print the supported host configuration, or check the launcher and host
 configuration without changing any files. This is the quickest way to copy the
-correct `apexe-sh` path into OpenCode or pi, and to see the PATH/hook guidance
+correct `callpact-sh` path into OpenCode or pi, and to see the PATH/hook guidance
 for Codex, Claude Code and Antigravity.
 
 | Argument / option | Default | Behavior |
@@ -1340,7 +1340,7 @@ callpact agent antigravity --mcp-only --write --scope user
 `--write` is atomic and merges into existing JSON. It refuses to overwrite a
 file that is not valid JSON, and OpenCode refuses when an `opencode.jsonc`
 already exists. For OpenCode and pi it also refuses when the installed
-`apexe-sh` entry point is missing, because both start every command through
+`callpact-sh` entry point is missing, because both start every command through
 that path. Codex has no shell file to write: `agent codex --write` runs
 `callpact env --reload --shell zsh` instead. Claude Code project scope writes
 `.claude/settings.json`; MCP-only also writes `.mcp.json` at the project root
@@ -1436,7 +1436,7 @@ The steps, in order:
 1. Resolve the configured rules source and write bindings through `init`. Fresh
    setup uses the `strict` starter ACL profile and preserves existing policy
    choices.
-2. Install `apexe-sh` and the command shims through `env --enable --no-rc`, or
+2. Install `callpact-sh` and the command shims through `env --enable --no-rc`, or
    refresh an existing installation through `env --reload`. The manifest
    records the selected ACL. Existing shim settings and startup files are
    preserved when refreshing.
@@ -1508,7 +1508,7 @@ CLI flags  >  Environment variables  >  Config file  >  Defaults
 apcore's canonical key for the directory holding `.binding.yaml` files
 (PROTOCOL_SPEC §9.1.1). CallPact used to carry a second name for the same
 location, which is the kind of duplication that ends with the two disagreeing,
-so where an `~/.apexe/apcore.yaml` **declares** `bindings.dir`, that value beats
+so where an `~/.callpact/apcore.yaml` **declares** `bindings.dir`, that value beats
 CallPact's own `config.yaml`:
 
 ```
@@ -1545,12 +1545,12 @@ changes.
 
 ### Config file
 
-Located at `~/.apexe/config.yaml`. Create with `callpact config --init`.
+Located at `~/.callpact/config.yaml`. Create with `callpact config --init`.
 
 ```yaml
-bindings_dir: ~/.apexe/bindings
-cache_dir: ~/.apexe/cache
-audit_log: ~/.apexe/audit.jsonl
+bindings_dir: ~/.callpact/bindings
+cache_dir: ~/.callpact/cache
+audit_log: ~/.callpact/audit.jsonl
 log_level: warn
 default_timeout: 30
 local_timeout: 0
@@ -1558,7 +1558,7 @@ scan_depth: 2
 json_output_preference: true
 
 # Read reviewed command facts from an external overlay corpus. Paths are loaded
-# in order; a local ~/.apexe/overlays entry still takes precedence.
+# in order; a local ~/.callpact/overlays entry still takes precedence.
 overlay_dirs:
   - /opt/cli-permissions/overlays
 
@@ -1578,9 +1578,9 @@ child_exec:
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `bindings_dir` | path | `~/.apexe/bindings` | Binding file storage |
-| `cache_dir` | path | `~/.apexe/cache` | Scan result cache |
-| `audit_log` | path | `~/.apexe/audit.jsonl` | Audit trail file |
+| `bindings_dir` | path | `~/.callpact/bindings` | Binding file storage |
+| `cache_dir` | path | `~/.callpact/cache` | Scan result cache |
+| `audit_log` | path | `~/.callpact/audit.jsonl` | Audit trail file |
 | `log_level` | string | `warn` | Diagnostic file log level: off, error, warn, info, debug, trace |
 | `default_timeout` | integer | `30` | Captured-execution timeout (seconds): `serve`, MCP, A2A and module-mode `exec`. `0` disables the bound |
 | `local_timeout` | integer | `0` | Local passthrough timeout (seconds) for shims, `callpact exec` native argv and `callpact sh`. `0` (the default) means no bound — a terminal, an editor or an agent session is the stop signal |
@@ -1697,6 +1697,19 @@ baseline in force, and nothing else in the run would tell you.
 An unrecognised key does **not** stop CallPact or discard the rest of the file —
 the remaining keys still apply.
 
+### Upgrading from apexe
+
+New installations use `~/.callpact`. If that directory does not exist,
+CallPact continues using an existing `~/.apexe` directory, including its ACL,
+bindings, and audit trail. The old `apexe-sh`, `apexe-activate.sh`, and
+`apexe-deactivate.sh` names remain available after reloading the installation.
+Existing binding keys such as `x-apexe-flag` retain their spelling.
+
+Rust consumers should update imports to `callpact`. To keep existing
+`use apexe::…` statements while upgrading Cargo dependencies, declare
+`apexe = { package = "callpact", version = "0.17" }` in the consumer's
+`Cargo.toml`.
+
 ### Environment variables
 
 Use the `CALLPACT_` prefix for new configuration. For each setting, CallPact
@@ -1776,7 +1789,7 @@ git remote --help   → discovers: add, remove, show, ...
 
 ### Caching
 
-Scan results are cached in `~/.apexe/cache/`. Cache entries are keyed by tool name + **variant** + version (`<name>@<variant>_<version>.scan.json`), so a machine with both BSD `/bin/ls` and Homebrew's GNU `ls` caches them separately instead of one overwriting the other. Use `--no-cache` to force a fresh scan.
+Scan results are cached in `~/.callpact/cache/`. Cache entries are keyed by tool name + **variant** + version (`<name>@<variant>_<version>.scan.json`), so a machine with both BSD `/bin/ls` and Homebrew's GNU `ls` caches them separately instead of one overwriting the other. Use `--no-cache` to force a fresh scan.
 
 ### 6.4 Tool Variant Detection
 
@@ -1806,7 +1819,7 @@ The default corpus needs no separate install step, but automatic acquisition nev
 changes the set of installed corpora: if any managed corpus is installed, a scan
 uses it and does not also fetch the configured default. Adopting a new default
 is an explicit `callpact init`. Install another managed corpus
-with `callpact init --overlays <REPOSITORY>`, load one explicit overlay with `callpact scan <tool> --overlay <PATH>` (JSON or YAML), add a corpus directory through `overlay_dirs` or `CALLPACT_OVERLAY_DIRS`, or place a local correction under `~/.apexe/overlays/`. The format is defined by [`tool-overlay.schema.json`](https://github.com/aiperceivable/cli-permissions/blob/main/schemas/tool-overlay.schema.json), which ships with
+with `callpact init --overlays <REPOSITORY>`, load one explicit overlay with `callpact scan <tool> --overlay <PATH>` (JSON or YAML), add a corpus directory through `overlay_dirs` or `CALLPACT_OVERLAY_DIRS`, or place a local correction under `~/.callpact/overlays/`. The format is defined by [`tool-overlay.schema.json`](https://github.com/aiperceivable/cli-permissions/blob/main/schemas/tool-overlay.schema.json), which ships with
 the corpus rather than with CallPact. That schema still pins `1.0`/`1.1`; the
 `commands[]`/`global_flags` 2.0 surface is a preview accepted by this build
 only. See the [cli-permissions example](../examples/cli_permissions/README.md) for an operator walkthrough, [`docs/overlay-consumers.md`](overlay-consumers.md) for reading overlays from
@@ -2008,7 +2021,7 @@ Risk is derived from annotations plus an `open_world` signal — the executable 
 
 ### 9.1 Access Control (ACL)
 
-`callpact acl init` writes `~/.apexe/acl.yaml` once, from the scanned modules and a
+`callpact acl init` writes `~/.callpact/acl.yaml` once, from the scanned modules and a
 named profile, using a **default-deny** model. `callpact scan` does not write it:
 a scan produces an inventory (which routes exist, what each does), while the
 policy decides who may run them, and only `callpact acl` writes the policy.
@@ -2096,15 +2109,15 @@ callpact scan git
 callpact acl init
 
 # Show modules and the decision the ACL makes for the served anonymous caller.
-callpact list --verbose --acl ~/.apexe/acl.yaml
+callpact list --verbose --acl ~/.callpact/acl.yaml
 
 # Review and edit the policy before relying on it.
-${EDITOR:-vi} ~/.apexe/acl.yaml
+${EDITOR:-vi} ~/.callpact/acl.yaml
 
 # Serve the same bindings through MCP or A2A with ACL enforcement enabled.
-callpact serve --acl ~/.apexe/acl.yaml
+callpact serve --acl ~/.callpact/acl.yaml
 # Or:
-callpact a2a --acl ~/.apexe/acl.yaml
+callpact a2a --acl ~/.callpact/acl.yaml
 ```
 
 The generated policy is a starting point, not an authorization decision made
@@ -2157,7 +2170,7 @@ be emulated with `sh -c`.
 > WARN apcore::acl: Unknown ACL condition 'require_approval' — treated as unsatisfied
 > ```
 >
-> The `~/.apexe/acl.yaml` that CallPact generates has always been correct; only the
+> The `~/.callpact/acl.yaml` that CallPact generates has always been correct; only the
 > manual was wrong. There is **no ACL condition that means "ask a human
 > first"** — approval is a separate layer (§9.6), not an ACL condition.
 
@@ -2206,7 +2219,7 @@ saw — the response now agrees with it instead of pointing elsewhere.
 
 ### 9.2 Audit Trail
 
-`~/.apexe/audit.jsonl` records both the calls that ran and the calls that were
+`~/.callpact/audit.jsonl` records both the calls that ran and the calls that were
 refused. Discriminate on `event`; `trace_id` joins a record to the corresponding
 `tracing` line and to the ACL entries below.
 
@@ -2417,9 +2430,9 @@ Three gates decide whether a wrapped call runs, in this order:
 
 | Gate | Answers | Lives in | Inspect with |
 |---|---|---|---|
-| Coverage | can this route be expressed at all? | `~/.apexe/bindings/` | `callpact list --verbose` |
-| Permission | may this caller run this command? | `~/.apexe/acl.yaml` | `callpact acl explain <module-id>` |
-| Access | may it touch this location? | `~/.apexe/config.yaml` → `paths:` | `callpact paths --path <p> --mode write` |
+| Coverage | can this route be expressed at all? | `~/.callpact/bindings/` | `callpact list --verbose` |
+| Permission | may this caller run this command? | `~/.callpact/acl.yaml` | `callpact acl explain <module-id>` |
+| Access | may it touch this location? | `~/.callpact/config.yaml` → `paths:` | `callpact paths --path <p> --mode write` |
 
 A refusal names the gate that decided, because the fix differs per gate: a
 coverage refusal is a rescan, a permission refusal is an ACL rule, an access
@@ -2468,7 +2481,7 @@ a call comes from the module's `readonly` annotation (§8):
 |------|-----------|-------------|
 | `read_only` | `/bin` `/boot` `/dev` `/etc` `/lib` `/lib32` `/lib64` `/proc` `/run` `/sbin` `/sys` `/usr` `/var` — plus `/System` `/Library` `/Applications` `/private/etc` `/private/var` on macOS | writes refused; editable in `config.yaml` |
 | Credential | `~/.ssh` `~/.aws` `~/.gnupg` `~/.kube` `~/.docker` `~/.config/gh` `~/.config/gcloud` `~/.config/apcore` `~/.git-credentials` `~/.netrc` | read and write |
-| CallPact's own state | `~/.apexe` (policy, audit trail, security evidence) | **write only** — legible, so an operator or an agent can see what is enforced; refused to writers, so a tool cannot govern itself |
+| CallPact's own state | `~/.callpact` (policy, audit trail, security evidence) | **write only** — legible, so an operator or an agent can see what is enforced; refused to writers, so a tool cannot govern itself |
 
 `cat /etc/hosts` and `ls /usr/bin` are ordinary work, so a `readonly` module may
 name a system path — refusing it protected nothing, since the file is
@@ -2476,7 +2489,7 @@ world-readable and an agent's own file tools reach it regardless. Credential
 paths are refused to readers as well: deleting a private key announces itself
 the next time the key is used, while copying one into a model context leaves no
 trace, so the stricter treatment goes to the risk that is harder to notice.
-`~/.apexe` is on that list because it holds the ACL and audit trail governing
+`~/.callpact` is on that list because it holds the ACL and audit trail governing
 the call being made.
 
 A module with no `readonly` annotation is treated as a writer. Note that §9.1's
@@ -2607,7 +2620,7 @@ operator can change without a release. Reach for code last.
 | Allow or deny a module | `acl.yaml` rules — first match wins, so rule *order* is the policy | — |
 | Require approval for a module | `approval: required` on an `acl.yaml` rule | It can only **add** approval. An approval demanded by the module's annotation cannot be cancelled here; `apcore` unions the two sources |
 | Let a command write into a system directory | name the subtree under `paths.read_write` | The deepest matching entry wins, so the subtree is opened without editing the `read_only` entry. A reader is not held to the write list at all |
-| Grammar: flags, operands, where validation stops | A local overlay in `~/.apexe/overlays/` | It must match at least as strongly as the corpus file it amends, and it replaces that file wholesale |
+| Grammar: flags, operands, where validation stops | A local overlay in `~/.callpact/overlays/` | It must match at least as strongly as the corpus file it amends, and it replaces that file wholesale |
 | Classification: `destructive`, `open_world`, `requires_approval`, `risk` | The same overlay's `annotations` | Same two limits |
 | What a *fresh* `callpact init` writes for everyone | `EXEC_WRAPPER_TOOLS` and the other lists in `src/adapter/annotations.rs` | This is the last resort: it changes a default, and every machine that has written its own data already outranks it |
 
@@ -2728,7 +2741,7 @@ forever.
 > bindings already on disk. Check with
 >
 > ```bash
-> grep -L x-sensitive ~/.apexe/bindings/*.yaml
+> grep -L x-sensitive ~/.callpact/bindings/*.yaml
 > ```
 >
 > — every file listed still logs credentials verbatim. Re-scan those tools
@@ -2818,7 +2831,7 @@ An excluded module logs a warning naming the `module_id` and the target that
 could not be resolved:
 
 ```
-WARN apexe::module::registry: Binary not reachable on this machine; excluding
+WARN callpact::module::registry: Binary not reachable on this machine; excluding
 from the registered tool surface module_id="cli.ghost" target="exec:///..."
 ```
 
@@ -2860,7 +2873,7 @@ Export tool definitions in OpenAI function calling format (programmatic API):
 
 ```rust
 let tools = McpServerBuilder::new()
-    .bindings_dir("~/.apexe/bindings")
+    .bindings_dir("~/.callpact/bindings")
     .export_openai_tools()?;
 ```
 
@@ -2871,7 +2884,7 @@ let tools = McpServerBuilder::new()
 `callpact a2a` exposes the same scanned modules as an A2A agent via
 [apcore-a2a](https://github.com/aiperceivable/apcore-a2a-rust), instead of
 (or alongside) MCP. It shares governance with `callpact serve` — both build
-their `Executor` through the same `apexe::module::build_executor()`, so an
+their `Executor` through the same `callpact::module::build_executor()`, so an
 `--acl` policy, the logging middleware, the audit trail, and the always-on
 subprocess isolation behave identically regardless of which transport a caller
 uses. **Approval** is the one exception: `callpact serve` offers
@@ -2891,7 +2904,7 @@ callpact a2a                                       # http://127.0.0.1:8000
 callpact a2a --url http://127.0.0.1:9000 --explorer  # custom port + browser UI
 # A public unauthenticated bind requires both explicit opt-outs:
 callpact a2a --url http://0.0.0.0:9000 --auth none --allow-unauthenticated-bind
-callpact a2a --acl ~/.apexe/acl.yaml               # governed by an ACL policy
+callpact a2a --acl ~/.callpact/acl.yaml               # governed by an ACL policy
 ```
 
 ### Calling a skill: send a DataPart, not prose
@@ -3024,7 +3037,7 @@ callpact serve --show-config claude-desktop \
 ```json
 {
   "mcpServers": {
-    "apexe": {
+    "CallPact": {
       "command": "callpact",
       "args": ["serve", "--transport", "stdio",
                "--bindings-dir", "/srv/apexe/modules",
@@ -3038,7 +3051,7 @@ callpact serve --show-config claude-desktop \
 `--bindings-dir`, `--tags`, `--prefix`, `--acl`, `--name`, `--enable-approval`,
 `--no-logging`, `--no-log-arguments`, `--no-circuit-breaker` and `--no-retry`
 are all carried through. `--bindings-dir` matters most: a client launching
-`callpact serve` without it reads the default `~/.apexe/bindings`, so anyone who
+`callpact serve` without it reads the default `~/.callpact/bindings`, so anyone who
 scanned elsewhere would get a server with **no tools at all**.
 
 **Paths are made absolute.** A relative `--bindings-dir ./modules` is written
@@ -3063,7 +3076,7 @@ error message into the config file.
 
 ```bash
 callpact scan git curl grep
-callpact serve --show-config claude-desktop --acl ~/.apexe/acl.yaml
+callpact serve --show-config claude-desktop --acl ~/.callpact/acl.yaml
 ```
 
 Copy the JSON output into:
@@ -3075,7 +3088,7 @@ Restart Claude Desktop. Scanned tools appear as MCP tools.
 ### Cursor
 
 ```bash
-callpact serve --show-config cursor --acl ~/.apexe/acl.yaml
+callpact serve --show-config cursor --acl ~/.callpact/acl.yaml
 ```
 
 Add the JSON to Cursor's MCP settings. `cursor` honours `--transport`: with
@@ -3084,8 +3097,8 @@ Add the JSON to Cursor's MCP settings. `cursor` honours `--transport`: with
 ### HTTP Mode (Remote Agents)
 
 ```bash
-callpact serve --transport http --host 0.0.0.0 --port 8000 --acl ~/.apexe/acl.yaml
-callpact serve --show-config claude-desktop --transport http --port 8000 --acl ~/.apexe/acl.yaml
+callpact serve --transport http --host 0.0.0.0 --port 8000 --acl ~/.callpact/acl.yaml
+callpact serve --show-config claude-desktop --transport http --port 8000 --acl ~/.callpact/acl.yaml
 ```
 
 The MCP endpoint is at `POST /mcp` (the deprecated SSE transport is served at
@@ -3164,7 +3177,7 @@ positions, not the input body. Inline `--input` and its default `{}` are preserv
 > are the three rows above plus NUL and the five line terminators, which are
 > rejected because they would corrupt the audit trail's framing. An agent that
 > escapes metacharacters in response to a refusal is solving the wrong problem.
-> `ApexeError::CommandInjection` still exists, but it is a tamper signal for a
+> `CallPactError::CommandInjection` still exists, but it is a tamper signal for a
 > hand-edited `.binding.yaml` (`BINDING_INJECTION_CHARS`), never a response to
 > caller input.
 
@@ -3280,27 +3293,27 @@ the command run", not "did it succeed".
 
 | Path | Purpose | Created by |
 |------|---------|------------|
-| `~/.apexe/config.yaml` | Configuration | `callpact config --init` or `config set` |
-| `~/.apexe/bindings/*.binding.yaml` | Tool binding files | `callpact init` or `scan` |
-| `~/.apexe/cache/` | Scan result cache | `callpact init` or `scan` |
-| `~/.apexe/acl.yaml` | Access control rules | `callpact init` or `callpact acl init` |
-| `~/.apexe/corpora/` | Validated rules snapshots and ownership catalog | `callpact init` or automatic scan acquisition |
-| `~/.apexe/log/apexe.log.YYYY-MM-DD` | Rotating diagnostic logs | Commands and governed shims |
-| `~/.apexe/bin/.apexe-shims.json` | Owned shim routes | `callpact env --enable` |
-| `~/.apexe/bin/.apexe-shell-init.json` | Owned shell startup blocks | `callpact env --enable` |
-| `~/.apexe/bin/apexe-activate.sh` | Persistent activation helper for sh/bash/zsh | `callpact env --enable` or `--reload` |
-| `~/.apexe/bin/apexe-deactivate.sh` | Persistent uninstall and environment restoration helper | `callpact env --enable` or `--reload` |
-| `~/.apexe/bin/.apexe-source-scripts.json` | Ownership record retained after disable | `callpact env --enable` or `--reload` |
-| `~/.apexe/bin/activate`, `~/.apexe/bin/deactivate` | Compatibility helpers removed by disable | `callpact env --enable` or `--reload` |
-| `~/.apexe/audit.jsonl` | Audit trail | MCP/A2A and local governed execution |
-| `~/.apexe/apcore.yaml` | apcore ecosystem config (optional) | Manual |
+| `~/.callpact/config.yaml` | Configuration | `callpact config --init` or `config set` |
+| `~/.callpact/bindings/*.binding.yaml` | Tool binding files | `callpact init` or `scan` |
+| `~/.callpact/cache/` | Scan result cache | `callpact init` or `scan` |
+| `~/.callpact/acl.yaml` | Access control rules | `callpact init` or `callpact acl init` |
+| `~/.callpact/corpora/` | Validated rules snapshots and ownership catalog | `callpact init` or automatic scan acquisition |
+| `~/.callpact/log/callpact.log.YYYY-MM-DD` | Rotating diagnostic logs | Commands and governed shims |
+| `~/.callpact/bin/.apexe-shims.json` | Owned shim routes | `callpact env --enable` |
+| `~/.callpact/bin/.apexe-shell-init.json` | Owned shell startup blocks | `callpact env --enable` |
+| `~/.callpact/bin/callpact-activate.sh` | Persistent activation helper for sh/bash/zsh | `callpact env --enable` or `--reload` |
+| `~/.callpact/bin/callpact-deactivate.sh` | Persistent uninstall and environment restoration helper | `callpact env --enable` or `--reload` |
+| `~/.callpact/bin/.apexe-source-scripts.json` | Ownership record retained after disable | `callpact env --enable` or `--reload` |
+| `~/.callpact/bin/activate`, `~/.callpact/bin/deactivate` | Compatibility helpers removed by disable | `callpact env --enable` or `--reload` |
+| `~/.callpact/audit.jsonl` | Audit trail | MCP/A2A and local governed execution |
+| `~/.callpact/apcore.yaml` | apcore ecosystem config (optional) | Manual |
 
 These are default paths; configured directories and `--shim-dir` can override
 them. The namespaced shell helpers and their ownership record remain after
 disable; compatibility helpers in the shim directory are removed.
 Commands create their required directories automatically; `env --check` is
 read-only for installation state; it may create or append diagnostic logs in
-`~/.apexe/log/`.
+`~/.callpact/log/`.
 
 ---
 
@@ -3322,7 +3335,7 @@ callpact scan ffmpeg --timeout 120     # identical; both positions parse
 ```
 
 All commands and governed shims use structured logging via `tracing`.
-Diagnostics go to `~/.apexe/log/apexe.log.YYYY-MM-DD`, with daily UTC rotation
+Diagnostics go to `~/.callpact/log/callpact.log.YYYY-MM-DD`, with daily UTC rotation
 and retention of the latest 14 files. The terminal does not show diagnostic
 logs unless `--log-stderr` is supplied. Command results, failures, child process
 output and necessary operator notices still appear normally. The governance
@@ -3381,17 +3394,17 @@ which <tool>
 ### "No eligible shim modules" when enabling
 
 Check `callpact list` first. Zero registered modules means there are no callable
-bindings in the configured directory. The default is `~/.apexe/bindings`;
-pre-0.8.0 bindings in `~/.apexe/modules` are not loaded there. Regenerate current
+bindings in the configured directory. The default is `~/.callpact/bindings`;
+pre-0.8.0 bindings in `~/.callpact/modules` are not loaded there. Regenerate current
 bindings with reviewed overlays rather than copying stale files:
 
 ```bash
 callpact scan cat head ls --no-cache
-# Write a starter policy once; skip if ~/.apexe/acl.yaml already exists.
+# Write a starter policy once; skip if ~/.callpact/acl.yaml already exists.
 callpact acl init
-# Review ~/.apexe/acl.yaml, then install and activate.
+# Review ~/.callpact/acl.yaml, then install and activate.
 callpact env --enable
-source ~/.apexe/bin/apexe-activate.sh
+source ~/.callpact/bin/callpact-activate.sh
 callpact env --check
 ```
 
@@ -3415,8 +3428,8 @@ callpact env --check
 ```
 
 For the default installation, the resolved paths should be
-`~/.apexe/bin/cat` and `~/.apexe/bin/head`. Source the installed
-`~/.apexe/bin/apexe-activate.sh` helper (or the printed custom helper) to
+`~/.callpact/bin/cat` and `~/.callpact/bin/head`. Source the installed
+`~/.callpact/bin/callpact-activate.sh` helper (or the printed custom helper) to
 activate this terminal. Aliases and functions can take precedence over PATH; absolute
 binary paths bypass shims. Inspect these with `type -a`; a separate `rehash`
 is not normally required after sourcing the helper.
@@ -3447,7 +3460,7 @@ Fix, in order of preference:
    again:
 
    ```bash
-   source ~/.apexe/bin/apexe-deactivate.sh
+   source ~/.callpact/bin/callpact-deactivate.sh
    code .
    ```
 
@@ -3483,7 +3496,7 @@ the updated checkout. After updating the binary:
 command -v callpact
 callpact env --help
 callpact env --enable
-source ~/.apexe/bin/apexe-activate.sh
+source ~/.callpact/bin/callpact-activate.sh
 callpact env --check
 ```
 
@@ -3495,7 +3508,7 @@ Stdio mode reads JSON-RPC from stdin and writes to stdout. It is launched by AI 
 
 The starter ACL denies destructive and network-reaching commands to every
 caller. Its `developer` profile also lets the local shell run `cli.*` above
-those denials; `strict` grants nothing implicitly. Edit `~/.apexe/acl.yaml`:
+those denials; `strict` grants nothing implicitly. Edit `~/.callpact/acl.yaml`:
 
 ```yaml
 rules:
@@ -3509,7 +3522,7 @@ rules:
 ```bash
 callpact scan <tool> --no-cache
 # Or clear cache entirely:
-rm -rf ~/.apexe/cache/
+rm -rf ~/.callpact/cache/
 ```
 
 ### Known Limitations

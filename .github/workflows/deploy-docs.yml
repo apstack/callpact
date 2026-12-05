@@ -10,7 +10,7 @@ on:
       - "README.md"
       - "CHANGELOG.md"
       - "examples/**"
-      - "apexe-logo.svg"
+      - "callpact-logo.svg"
       - "scripts/prepare_docs.py"
       - ".github/workflows/deploy-docs.yml"
 

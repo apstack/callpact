@@ -95,7 +95,7 @@ impl PolicyProfile {
 /// lets `cli.cp` through — the broad `allow` wins because it comes first. This
 /// is the opposite of the "most specific rule wins" convention that firewall-
 /// and IAM-style rule lists usually follow, and it is deliberate on apcore's
-/// side (documented as "first-match-wins evaluation"), so apexe does not
+/// side (documented as "first-match-wins evaluation"), so CallPact does not
 /// reorder or re-rank the rules it loads. Write exceptions *above* the broad
 /// rule they carve out of.
 pub struct AclManager {
@@ -104,7 +104,7 @@ pub struct AclManager {
     default_effect: String,
     /// The comment block written above the rules, carried so a rewrite keeps the
     /// model statement the file starts with. `None` for a policy that never had
-    /// one: apexe writes a header only for a policy it generated, and never
+    /// one: CallPact writes a header only for a policy it generated, and never
     /// invents one for a document the operator wrote.
     header: Option<String>,
 }
@@ -117,7 +117,7 @@ impl AclManager {
             // `GeneralInvalidInput`, not `GeneralInternalError`: every way
             // `ACL::load` fails is a problem with the file the operator pointed
             // `--acl` at, not a fault inside apexe. Since apcore 0.29 that
-            // includes the pattern-arity refusals (apcore#112) apexe used to
+            // includes the pattern-arity refusals (apcore#112) CallPact used to
             // catch itself in `validate_acl_rules`, which reported them as
             // invalid input -- so mapping apcore's own refusal to an internal
             // error would have *downgraded* the diagnosis for exactly the
@@ -535,7 +535,7 @@ impl AclManager {
     }
 
     /// Destructive commands are denied outright here rather than gated on a
-    /// human, which is deliberate for a *generated* default: apexe cannot know
+    /// human, which is deliberate for a *generated* default: CallPact cannot know
     /// at scan time which caller should be trusted to confirm.
     ///
     /// Since apcore 0.28 the ACL layer *can* ask rather than only refuse — a
@@ -783,7 +783,7 @@ impl AclManager {
     /// model statement at the top of a generated policy — the one part of the
     /// file that explains *why* its rules are ordered as they are. Reading it
     /// back as text keeps an operator's edits to that statement, and keeps
-    /// apexe from inventing a header for a document that never had one.
+    /// CallPact from inventing a header for a document that never had one.
     fn read_header(path: &Path) -> Option<String> {
         let text = std::fs::read_to_string(path).ok()?;
         let mut header = String::new();
@@ -1752,9 +1752,9 @@ mod tests {
         assert!(!report.is_fatal());
     }
 
-    /// The inert shapes apexe used to detect are refused by apcore itself now.
+    /// The inert shapes CallPact used to detect are refused by apcore itself now.
     ///
-    /// apexe carried a `never_matches` detector for a `callers`/`targets` list
+    /// CallPact carried a `never_matches` detector for a `callers`/`targets` list
     /// apcore's matcher could never satisfy — `[]`, a bare `$or`, a bare `$not`.
     /// apcore 0.29 closed that shape at every door (apcore#112), so the detector
     /// became unreachable and was removed rather than kept as a belt over a
@@ -1762,7 +1762,7 @@ mod tests {
     ///
     /// This test replaces it by pinning the guarantee where it now lives: both
     /// doors, both directions. Without it, an upstream regression would silently
-    /// reopen the hole apexe used to cover, and nothing here would notice.
+    /// reopen the hole CallPact used to cover, and nothing here would notice.
     #[test]
     fn test_apcore_refuses_an_inert_pattern_list_at_every_door() {
         for (label, callers, targets) in [

@@ -38,7 +38,7 @@ use std::path::PathBuf;
 use clap::{Parser, Subcommand};
 use tracing::info;
 
-use crate::config::{load_config, ApexeConfig};
+use crate::config::{load_config, CallPactConfig};
 
 pub const COMMAND_NAME: &str = env!("CARGO_PKG_NAME");
 
@@ -81,7 +81,7 @@ pub fn run_shim(raw: &[std::ffi::OsString]) -> anyhow::Result<i32> {
     name = COMMAND_NAME, version,
     about = env!("CARGO_PKG_DESCRIPTION"),
     long_about = None,
-    after_help = "Getting started:\n  callpact init                         Prepare bindings and a starter ACL\n  callpact list --verbose               Inspect schemas and access rules\n  callpact exec --dry-run -- ls -la      Preview a reviewed native command\n\nNative execution requires matching reviewed rules. To expose tools to an AI client:\n  callpact serve --acl ~/.apexe/acl.yaml\n\nUse 'apexe <command> --help' for command-specific options."
+    after_help = "Getting started:\n  callpact init                         Prepare bindings and a starter ACL\n  callpact list --verbose               Inspect schemas and access rules\n  callpact exec --dry-run -- ls -la      Preview a reviewed native command\n\nNative execution requires matching reviewed rules. To expose tools to an AI client:\n  callpact serve --acl ~/.callpact/acl.yaml\n\nUse 'callpact <command> --help' for command-specific options."
 )]
 pub struct Cli {
     /// Failure output on stderr: text (default) or a versioned JSON envelope.
@@ -146,7 +146,7 @@ pub enum Commands {
     /// Execute governed CLI commands with native argv or module JSON input.
     #[command(display_order = 30)]
     Exec(ExecArgs),
-    /// Run a shell with the apexe shim environment, or check launcher readiness.
+    /// Run a shell with the CallPact shim environment, or check launcher readiness.
     #[command(display_order = 35)]
     Sh(ShArgs),
     /// Translate a host hook event into a governed execution request.
@@ -173,7 +173,7 @@ pub enum Commands {
     /// List or remove installed rule corpora.
     #[command(display_order = 25)]
     Corpus(CorpusArgs),
-    /// Show, initialize or update apexe configuration.
+    /// Show, initialize or update CallPact configuration.
     #[command(display_order = 100)]
     Config(ConfigArgs),
     /// Inspect the sandbox delegation configuration and selected backend.
@@ -206,7 +206,7 @@ impl Cli {
     }
 
     /// Execute with an already resolved configuration, applying CLI overrides.
-    pub fn run_with_config(self, config: ApexeConfig) -> anyhow::Result<i32> {
+    pub fn run_with_config(self, config: CallPactConfig) -> anyhow::Result<i32> {
         let config = config.with_timeout_override(self.timeout);
         if !matches!(&self.command, Commands::Env(args) if args.check)
             && !matches!(&self.command, Commands::Sh(_))
@@ -249,7 +249,7 @@ impl Cli {
 /// credential list (refused both ways) and `read_write` joins the carve-outs,
 /// which is exactly what those two guard lists mean.
 fn path_policy_lists(
-    config: &crate::config::ApexeConfig,
+    config: &crate::config::CallPactConfig,
 ) -> (Vec<std::path::PathBuf>, Vec<std::path::PathBuf>) {
     let mut denied: Vec<std::path::PathBuf> = config.additional_denied_paths.clone();
     let mut allowed: Vec<std::path::PathBuf> = config.allowed_paths.clone();
@@ -265,7 +265,7 @@ fn path_policy_lists(
 /// Called before any subcommand runs, so every path a wrapped tool receives is
 /// checked whichever surface delivered it. The guard is not optional and there
 /// is no flag to disable it: `config.yaml` can only lengthen the denied list
-/// (see [`ApexeConfig::additional_denied_paths`]), and skipping this call would
+/// (see [`CallPactConfig::additional_denied_paths`]), and skipping this call would
 /// leave the compiled-in baseline in force rather than nothing at all.
 ///
 /// A refused installation — something already read the guard and pinned the
@@ -275,7 +275,7 @@ fn path_policy_lists(
 /// of safety §5.3 of the threat model warns about. With no extra paths
 /// configured the compiled-in baseline is identical either way, so there is
 /// nothing to refuse over.
-fn install_path_guard(config: &crate::config::ApexeConfig) -> anyhow::Result<()> {
+fn install_path_guard(config: &crate::config::CallPactConfig) -> anyhow::Result<()> {
     let (denied, allowed) = path_policy_lists(config);
     let policy = config.paths.as_ref();
     let guard_config = crate::governance::GuardConfig {
@@ -312,7 +312,7 @@ pub struct ScanArgs {
     #[arg(required = true)]
     pub tools: Vec<String>,
 
-    /// Output directory for binding files (default: ~/.apexe/bindings/)
+    /// Output directory for binding files (default: ~/.callpact/bindings/)
     #[arg(long)]
     pub output_dir: Option<PathBuf>,
 
@@ -339,7 +339,7 @@ pub struct ScanArgs {
 
     /// Curated tool overlay to apply, overriding the heuristic scan result.
     ///
-    /// Outranks the built-in and `~/.apexe/overlays/` overlays, and skips the
+    /// Outranks the built-in and `~/.callpact/overlays/` overlays, and skips the
     /// variant, platform and probe conditions the file declares: naming the
     /// file is the operator's own assertion that it applies. The command name
     /// must still agree.
@@ -362,7 +362,7 @@ pub struct ScanArgs {
     /// `scan` never removed anything, so a route an overlay no longer declares
     /// kept its binding file and stayed in `callpact list` — the declared surface
     /// was true at scan time and false on disk. Only files this build generated
-    /// (`metadata.generated_by` starts with `apexe `) and that belong to a tool
+    /// (`metadata.generated_by` starts with `callpact ` or `apexe `) and that belong to a tool
     /// scanned in this run are considered, so a hand-authored binding is never
     /// touched.
     #[arg(long)]
@@ -395,7 +395,7 @@ pub struct ScanArgs {
 /// surface rather than one route (`acl init`, `acl sync`, `list`).
 #[allow(clippy::result_large_err)] // ModuleError is 184 bytes; acceptable at crate boundary
 pub(crate) fn load_all_modules(
-    config: &ApexeConfig,
+    config: &CallPactConfig,
 ) -> anyhow::Result<Vec<apcore_surfaces::toolkit::ScannedModule>> {
     Ok(crate::output::load_modules_from_dir(
         &config.bindings_dir,
@@ -404,7 +404,7 @@ pub(crate) fn load_all_modules(
 }
 
 impl ScanArgs {
-    pub fn execute(self, config: &ApexeConfig) -> anyhow::Result<()> {
+    pub fn execute(self, config: &CallPactConfig) -> anyhow::Result<()> {
         if !self.dry_run && self.overlay.is_none() {
             crate::corpus::prepare_default(config, !self.offline);
         }
@@ -505,7 +505,7 @@ impl ScanArgs {
     /// `scan` never removed anything, so a route a curated overlay no longer
     /// declares kept its binding file: the declared surface was true at scan
     /// time and false on disk. Only files this build generated
-    /// (`metadata.generated_by` starts with `apexe `) and that belong to a tool
+    /// (`metadata.generated_by` starts with `callpact ` or `apexe `) and that belong to a tool
     /// scanned in this run are considered, so a hand-authored binding survives.
     fn prune_stale_bindings(
         &self,
@@ -551,7 +551,9 @@ impl ScanArgs {
                 .metadata
                 .get("generated_by")
                 .and_then(serde_json::Value::as_str)
-                .is_some_and(|producer| producer.starts_with("apexe "));
+                .is_some_and(|producer| {
+                    producer.starts_with("callpact ") || producer.starts_with("apexe ")
+                });
             if !generated_here {
                 tracing::warn!(
                     module_id = %module.module_id,
@@ -660,7 +662,7 @@ impl ScanArgs {
     pub(super) fn write_acl(
         &self,
         modules: &[apcore_surfaces::toolkit::ScannedModule],
-        config: &ApexeConfig,
+        config: &CallPactConfig,
     ) -> anyhow::Result<()> {
         let acl_path = config.config_dir.join("acl.yaml");
         if !self.write_acl {
@@ -884,7 +886,7 @@ pub struct ServeArgs {
     pub metrics: bool,
     // Note: no `--skip-validation` flag. It advertised "skip input validation
     // against tool schemas" and skipped nothing: every schema check runs in
-    // apcore's `input_validation` pipeline step, which apexe never removes,
+    // apcore's `input_validation` pipeline step, which CallPact never removes,
     // while the flag toggled apcore-mcp's separate pre-dispatch validation --
     // a hook that only fires if the executor adapter implements
     // `McpExecutor::validate`, and `ApcoreExecutorAdapter` does not. Removing
@@ -895,7 +897,7 @@ pub struct ServeArgs {
 }
 
 impl ServeArgs {
-    pub fn execute(self, config: &ApexeConfig) -> anyhow::Result<()> {
+    pub fn execute(self, config: &CallPactConfig) -> anyhow::Result<()> {
         if let Some(ref format) = self.show_config {
             let snippet = config_gen::generate_config(format, &self.invocation())?;
             println!("{snippet}");
@@ -936,7 +938,7 @@ impl ServeArgs {
 
     fn build_server(
         &self,
-        config: &ApexeConfig,
+        config: &CallPactConfig,
     ) -> anyhow::Result<apcore_surfaces::mcp::APCoreMCP> {
         let bindings_dir = self
             .bindings_dir
@@ -1185,7 +1187,7 @@ pub struct A2aArgs {
 }
 
 impl A2aArgs {
-    pub fn execute(self, config: &ApexeConfig) -> anyhow::Result<()> {
+    pub fn execute(self, config: &CallPactConfig) -> anyhow::Result<()> {
         let server = self.build_server(config)?;
         let runtime = tokio::runtime::Runtime::new()?;
         let openapi = self.openapi.options()?;
@@ -1199,7 +1201,10 @@ impl A2aArgs {
             .map_err(Into::into)
     }
 
-    fn build_server(&self, config: &ApexeConfig) -> anyhow::Result<crate::a2a::A2aServerBuilder> {
+    fn build_server(
+        &self,
+        config: &CallPactConfig,
+    ) -> anyhow::Result<crate::a2a::A2aServerBuilder> {
         validate_cors_origins(&self.cors_origin)?;
         let bindings_dir = self
             .bindings_dir
@@ -1331,7 +1336,7 @@ pub struct ListArgs {
 }
 
 impl ListArgs {
-    pub fn execute(self, config: &ApexeConfig) -> anyhow::Result<()> {
+    pub fn execute(self, config: &CallPactConfig) -> anyhow::Result<()> {
         let bindings_dir = self.bindings_dir.as_ref().unwrap_or(&config.bindings_dir);
 
         let mut modules = self.load_modules(bindings_dir, config.bindings_pattern.as_deref())?;
@@ -1387,7 +1392,7 @@ impl ListArgs {
     fn print_path_census(
         &self,
         modules: &[apcore_surfaces::toolkit::ScannedModule],
-        config: &ApexeConfig,
+        config: &CallPactConfig,
     ) -> anyhow::Result<()> {
         let directories = census::census_directories(&std::env::var_os("PATH").unwrap_or_default());
         let acl = match local::acl_path(self.acl.as_deref(), config)? {
@@ -1411,13 +1416,13 @@ impl ListArgs {
     /// can be done, and nothing said so.
     ///
     /// Diagnostics can only report it: the set is "every granted command that is
-    /// not readonly", because apexe cannot know which of them compute paths
+    /// not readonly", because CallPact cannot know which of them compute paths
     /// internally. The list is short on a normal install and the explanation
     /// beside it is the point.
     fn advisory_modules(
         &self,
         modules: &[apcore_surfaces::toolkit::ScannedModule],
-        config: &ApexeConfig,
+        config: &CallPactConfig,
     ) -> anyhow::Result<Vec<String>> {
         let Some(path) = local::acl_path(self.acl.as_deref(), config)? else {
             return Ok(Vec::new());
@@ -1465,7 +1470,7 @@ impl ListArgs {
     fn print_diagnostics(
         &self,
         modules: &[apcore_surfaces::toolkit::ScannedModule],
-        config: &ApexeConfig,
+        config: &CallPactConfig,
     ) -> anyhow::Result<()> {
         let closed = Self::closed_routes(modules);
         let acl = self.unmatched_acl_targets(modules, config)?;
@@ -1549,7 +1554,7 @@ impl ListArgs {
     fn unmatched_acl_targets(
         &self,
         modules: &[apcore_surfaces::toolkit::ScannedModule],
-        config: &ApexeConfig,
+        config: &CallPactConfig,
     ) -> anyhow::Result<Option<Vec<crate::governance::UnmatchedTarget>>> {
         let Some(path) = self.resolve_acl_path(config) else {
             return Ok(None);
@@ -1584,7 +1589,7 @@ impl ListArgs {
         }
     }
 
-    fn print_empty(&self, config: &ApexeConfig, message: &str) -> anyhow::Result<()> {
+    fn print_empty(&self, config: &CallPactConfig, message: &str) -> anyhow::Result<()> {
         if self.format == "json" {
             if self.verbose {
                 return self.print_verbose(&[], config);
@@ -1618,7 +1623,7 @@ impl ListArgs {
     /// `--acl`, or `<config_dir>/acl.yaml` when `--acl` is absent and that
     /// file exists. Neither is required: without one, `--verbose` still
     /// prints annotations, just no ACL decision.
-    fn resolve_acl_path(&self, config: &ApexeConfig) -> Option<PathBuf> {
+    fn resolve_acl_path(&self, config: &CallPactConfig) -> Option<PathBuf> {
         if let Some(path) = &self.acl {
             return Some(path.clone());
         }
@@ -1629,7 +1634,7 @@ impl ListArgs {
     fn print_verbose(
         &self,
         modules: &[apcore_surfaces::toolkit::ScannedModule],
-        config: &ApexeConfig,
+        config: &CallPactConfig,
     ) -> anyhow::Result<()> {
         let acl_path = self.resolve_acl_path(config);
         let acl_manager = match &acl_path {
@@ -1772,7 +1777,7 @@ impl ListArgs {
     }
 }
 
-/// Show, initialize or update apexe configuration.
+/// Show, initialize or update CallPact configuration.
 #[derive(Debug, clap::Args)]
 #[command(args_conflicts_with_subcommands = true)]
 pub struct ConfigArgs {
@@ -1789,7 +1794,7 @@ pub struct ConfigArgs {
 }
 
 impl ConfigArgs {
-    pub fn execute(self, config: &ApexeConfig) -> anyhow::Result<()> {
+    pub fn execute(self, config: &CallPactConfig) -> anyhow::Result<()> {
         if let Some(action) = self.action {
             return action.execute(config);
         }
@@ -1847,7 +1852,7 @@ pub struct PathsArgs {
 }
 
 impl PathsArgs {
-    pub fn execute(self, config: &ApexeConfig) -> anyhow::Result<()> {
+    pub fn execute(self, config: &CallPactConfig) -> anyhow::Result<()> {
         // Built from this configuration rather than read from the installed
         // one: the command exists to report *what the file says*, and an
         // already-installed global guard would answer for whatever config
@@ -2112,7 +2117,7 @@ mod tests {
     fn test_scan_execute_reports_unreadable_overlay() {
         // A named overlay that cannot be read must fail the scan, not silently
         // fall back to heuristics under an authoritative-looking banner.
-        let config = ApexeConfig::default();
+        let config = CallPactConfig::default();
         let args = ScanArgs {
             offline: true,
             verify: false,
@@ -2288,7 +2293,7 @@ mod tests {
     #[test]
     fn test_serve_rejects_removed_skip_validation_flag() {
         // `--skip-validation` skipped nothing: schema validation lives in
-        // apcore's `input_validation` pipeline step, which apexe never
+        // apcore's `input_validation` pipeline step, which CallPact never
         // removes. Failing at parse is louder than accepting a no-op that
         // reads as "validation is off".
         let result = Cli::try_parse_from(["apexe", "serve", "--skip-validation"]);
@@ -2332,7 +2337,7 @@ mod tests {
         let Commands::Serve(args) = cli.command else {
             panic!("expected Commands::Serve");
         };
-        let err = match args.build_server(&ApexeConfig::default()) {
+        let err = match args.build_server(&CallPactConfig::default()) {
             Err(err) => err,
             Ok(_) => panic!("a trailing comma must not produce a toolless server"),
         };
@@ -2403,7 +2408,7 @@ mod tests {
         let Commands::A2a(args) = cli.command else {
             panic!("expected A2A command");
         };
-        let builder = args.build_server(&ApexeConfig::default()).unwrap();
+        let builder = args.build_server(&CallPactConfig::default()).unwrap();
         let auth = builder.transport_auth().unwrap().unwrap();
         let headers = std::collections::HashMap::from([(
             "authorization".into(),
@@ -2441,7 +2446,7 @@ mod tests {
             panic!("expected Commands::A2a");
         };
         let builder = args
-            .build_server(&ApexeConfig::default())
+            .build_server(&CallPactConfig::default())
             .expect("well-formed flags build a server");
         let filter = builder.module_filter();
 
@@ -2458,7 +2463,7 @@ mod tests {
         let Commands::A2a(args) = cli.command else {
             panic!("expected Commands::A2a");
         };
-        let err = match args.build_server(&ApexeConfig::default()) {
+        let err = match args.build_server(&CallPactConfig::default()) {
             Ok(_) => panic!("an empty tag makes the filter unsatisfiable"),
             Err(e) => e,
         };
@@ -2633,10 +2638,10 @@ mod tests {
 
     #[test]
     fn test_timeout_override_beats_the_config_file() {
-        let config = ApexeConfig {
+        let config = CallPactConfig {
             default_timeout: 30,
             local_timeout: 0,
-            ..ApexeConfig::default()
+            ..CallPactConfig::default()
         };
         assert_eq!(
             config.clone().with_timeout_override(None).default_timeout,
@@ -2830,9 +2835,9 @@ mod tests {
         let explicit_acl = tmp.path().join("explicit.yaml");
         std::fs::write(&explicit_acl, "rules: []\ndefault_effect: allow\n").unwrap();
 
-        let config = ApexeConfig {
+        let config = CallPactConfig {
             config_dir: tmp.path().to_path_buf(),
-            ..ApexeConfig::default()
+            ..CallPactConfig::default()
         };
         let args = ListArgs {
             diagnostics: false,
@@ -2853,9 +2858,9 @@ mod tests {
         let default_acl = tmp.path().join("acl.yaml");
         std::fs::write(&default_acl, "rules: []\ndefault_effect: deny\n").unwrap();
 
-        let config = ApexeConfig {
+        let config = CallPactConfig {
             config_dir: tmp.path().to_path_buf(),
-            ..ApexeConfig::default()
+            ..CallPactConfig::default()
         };
         let args = ListArgs {
             diagnostics: false,
@@ -2873,9 +2878,9 @@ mod tests {
     #[test]
     fn test_list_resolve_acl_path_none_when_nothing_configured_or_generated() {
         let tmp = tempfile::TempDir::new().unwrap();
-        let config = ApexeConfig {
+        let config = CallPactConfig {
             config_dir: tmp.path().to_path_buf(),
-            ..ApexeConfig::default()
+            ..CallPactConfig::default()
         };
         let args = ListArgs {
             diagnostics: false,
@@ -2991,7 +2996,7 @@ mod tests {
     // ConfigArgs execute tests
     #[test]
     fn test_config_no_flags_is_noop() {
-        let config = ApexeConfig::default();
+        let config = CallPactConfig::default();
         let args = ConfigArgs {
             action: None,
             show: false,
@@ -3004,7 +3009,7 @@ mod tests {
     #[test]
     fn test_config_show_outputs_valid_yaml() {
         let tmp = tempfile::TempDir::new().unwrap();
-        let config = ApexeConfig {
+        let config = CallPactConfig {
             bindings_dir: tmp.path().join("modules"),
             cache_dir: tmp.path().join("cache"),
             config_dir: tmp.path().to_path_buf(),
@@ -3013,12 +3018,12 @@ mod tests {
             default_timeout: 30,
             scan_depth: 2,
             json_output_preference: true,
-            ..ApexeConfig::default()
+            ..CallPactConfig::default()
         };
 
         // --show should serialize to valid YAML
         let yaml = serde_yaml::to_string(&config).unwrap();
-        let deserialized: ApexeConfig = serde_yaml::from_str(&yaml).unwrap();
+        let deserialized: CallPactConfig = serde_yaml::from_str(&yaml).unwrap();
         assert_eq!(deserialized.log_level, "info");
         assert_eq!(deserialized.default_timeout, 30);
     }
@@ -3026,7 +3031,7 @@ mod tests {
     #[test]
     fn test_config_init_creates_file() {
         let tmp = tempfile::TempDir::new().unwrap();
-        let config = ApexeConfig {
+        let config = CallPactConfig {
             bindings_dir: tmp.path().join("modules"),
             cache_dir: tmp.path().join("cache"),
             config_dir: tmp.path().to_path_buf(),
@@ -3035,7 +3040,7 @@ mod tests {
             default_timeout: 30,
             scan_depth: 2,
             json_output_preference: true,
-            ..ApexeConfig::default()
+            ..CallPactConfig::default()
         };
 
         let args = ConfigArgs {
@@ -3050,7 +3055,7 @@ mod tests {
 
         // Verify the written file is valid YAML
         let contents = std::fs::read_to_string(&config_path).unwrap();
-        let parsed: ApexeConfig = serde_yaml::from_str(&contents).unwrap();
+        let parsed: CallPactConfig = serde_yaml::from_str(&contents).unwrap();
         assert_eq!(parsed.log_level, "warn");
     }
 
@@ -3060,7 +3065,7 @@ mod tests {
         let config_path = tmp.path().join("config.yaml");
         std::fs::write(&config_path, "existing content").unwrap();
 
-        let config = ApexeConfig {
+        let config = CallPactConfig {
             bindings_dir: tmp.path().join("modules"),
             cache_dir: tmp.path().join("cache"),
             config_dir: tmp.path().to_path_buf(),
@@ -3069,7 +3074,7 @@ mod tests {
             default_timeout: 30,
             scan_depth: 2,
             json_output_preference: true,
-            ..ApexeConfig::default()
+            ..CallPactConfig::default()
         };
 
         let args = ConfigArgs {
@@ -3086,7 +3091,7 @@ mod tests {
     // ScanArgs execute error case test
     #[test]
     fn test_scan_execute_nonexistent_tool_errors() {
-        let config = ApexeConfig::default();
+        let config = CallPactConfig::default();
         let args = ScanArgs {
             offline: true,
             verify: false,
@@ -3156,9 +3161,9 @@ mod tests {
         // earlier scan (or the operator by hand) had put there. `callpact scan
         // ls` then `callpact scan echo` must leave cli.ls's allow rule intact.
         let tmp = tempfile::TempDir::new().unwrap();
-        let config = ApexeConfig {
+        let config = CallPactConfig {
             config_dir: tmp.path().to_path_buf(),
-            ..ApexeConfig::default()
+            ..CallPactConfig::default()
         };
         let args = ScanArgs {
             offline: true,

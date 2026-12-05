@@ -16,14 +16,14 @@
 
 ## 1. Purpose
 
-Integrate apcore's `Config` system into `ApexeConfig` so that ecosystem-shared settings (log level, timeout, registry configuration) use the standard apcore configuration mechanism while apexe-specific settings (scan depth, cache directory, bindings directory) remain on the callpact config struct. Also adopt apcore-cli's 4-tier `ConfigResolver` precedence: CLI flags > env vars > config file > defaults.
+Integrate apcore's `Config` system into `CallPactConfig` so that ecosystem-shared settings (log level, timeout, registry configuration) use the standard apcore configuration mechanism while apexe-specific settings (scan depth, cache directory, bindings directory) remain on the callpact config struct. Also adopt apcore-cli's 4-tier `ConfigResolver` precedence: CLI flags > env vars > config file > defaults.
 
 ---
 
 ## 2. Current State (v0.1.x)
 
 ```rust
-pub struct ApexeConfig {
+pub struct CallPactConfig {
     pub bindings_dir: PathBuf,
     pub cache_dir: PathBuf,
     pub config_dir: PathBuf,
@@ -41,7 +41,7 @@ Resolution: defaults -> YAML file -> env vars -> CLI overrides (3-tier, manually
 
 ## 3. New Design
 
-### 3.1 Updated ApexeConfig
+### 3.1 Updated CallPactConfig
 
 ```rust
 // src/config.rs
@@ -49,11 +49,11 @@ use std::path::PathBuf;
 use apcore::Config as CoreConfig;
 use serde::{Deserialize, Serialize};
 
-/// Global apexe configuration.
+/// Global CallPact configuration.
 ///
 /// Resolution priority: CLI flags > env vars > config file > defaults.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ApexeConfig {
+pub struct CallPactConfig {
     // === apexe-specific settings ===
 
     /// Directory for binding YAML files.
@@ -98,8 +98,8 @@ pub struct ApexeConfig {
 pub fn load_config(
     config_path: Option<&Path>,
     cli_overrides: Option<&std::collections::HashMap<String, String>>,
-) -> Result<ApexeConfig, ModuleError> {
-    let mut config = ApexeConfig::default();
+) -> Result<CallPactConfig, ModuleError> {
+    let mut config = CallPactConfig::default();
 
     // Step 1: Load from callpact config file (YAML)
     let file_path = config_path
@@ -108,8 +108,8 @@ pub fn load_config(
 
     if file_path.exists() {
         let contents = std::fs::read_to_string(&file_path)
-            .map_err(|e| ApexeError::Io(e))?;
-        match serde_yaml::from_str::<ApexeConfig>(&contents) {
+            .map_err(|e| CallPactError::Io(e))?;
+        match serde_yaml::from_str::<CallPactConfig>(&contents) {
             Ok(file_config) => config = file_config,
             Err(e) => tracing::warn!(
                 path = %file_path.display(),
@@ -166,7 +166,7 @@ pub fn load_config(
     if core_config_path.exists() {
         match CoreConfig::load(&core_config_path) {
             Ok(cc) => {
-                // Sync shared settings: apexe settings take priority
+                // Sync shared settings: CallPact settings take priority
                 config.core_config = Some(cc);
             }
             Err(e) => tracing::warn!(
@@ -183,7 +183,7 @@ pub fn load_config(
 ### 3.4 Core Config Access
 
 ```rust
-impl ApexeConfig {
+impl CallPactConfig {
     /// Get the apcore CoreConfig, creating a default if not loaded.
     pub fn core_config(&self) -> CoreConfig {
         self.core_config.clone().unwrap_or_default()
@@ -192,11 +192,11 @@ impl ApexeConfig {
     /// Create all required directories if they do not exist.
     pub fn ensure_dirs(&self) -> Result<(), ModuleError> {
         std::fs::create_dir_all(&self.bindings_dir)
-            .map_err(|e| ApexeError::Io(e))?;
+            .map_err(|e| CallPactError::Io(e))?;
         std::fs::create_dir_all(&self.cache_dir)
-            .map_err(|e| ApexeError::Io(e))?;
+            .map_err(|e| CallPactError::Io(e))?;
         std::fs::create_dir_all(&self.config_dir)
-            .map_err(|e| ApexeError::Io(e))?;
+            .map_err(|e| CallPactError::Io(e))?;
         Ok(())
     }
 }
@@ -229,7 +229,7 @@ Current diagnostic logging behavior is documented in [the user manual](../user-m
 
 ```rust
 #[derive(Debug, Parser)]
-#[command(name = "apexe", version, about)]
+#[command(name = "CallPact", version, about)]
 pub struct Cli {
     /// Log level (trace, debug, info, warn, error)
     #[arg(long, global = true, default_value = "warn")]
@@ -250,12 +250,12 @@ pub struct Cli {
 
 | File | Purpose | Created By |
 |---|---|---|
-| `~/.apexe/config.yaml` | apexe-specific settings | `callpact config --init` |
-| `~/.apexe/apcore.yaml` | apcore ecosystem settings (optional) | Manual or `apcore config` |
-| `~/.apexe/acl.yaml` | ACL rules | `callpact init` / `callpact acl init` |
-| `~/.apexe/audit.jsonl` | Audit log | `callpact serve` (auto-appended) |
-| `~/.apexe/bindings/*.binding.yaml` | Binding files | `callpact scan` |
-| `~/.apexe/cache/` | Scanner cache files | `callpact scan` |
+| `~/.callpact/config.yaml` | apexe-specific settings | `callpact config --init` |
+| `~/.callpact/apcore.yaml` | apcore ecosystem settings (optional) | Manual or `apcore config` |
+| `~/.callpact/acl.yaml` | ACL rules | `callpact init` / `callpact acl init` |
+| `~/.callpact/audit.jsonl` | Audit log | `callpact serve` (auto-appended) |
+| `~/.callpact/bindings/*.binding.yaml` | Binding files | `callpact scan` |
+| `~/.callpact/cache/` | Scanner cache files | `callpact scan` |
 
 ---
 
@@ -263,8 +263,8 @@ pub struct Cli {
 
 | Variable | Config Field | Type | Default |
 |---|---|---|---|
-| `CALLPACT_BINDINGS_DIR` | `bindings_dir` | PathBuf | `~/.apexe/bindings` |
-| `CALLPACT_CACHE_DIR` | `cache_dir` | PathBuf | `~/.apexe/cache` |
+| `CALLPACT_BINDINGS_DIR` | `bindings_dir` | PathBuf | `~/.callpact/bindings` |
+| `CALLPACT_CACHE_DIR` | `cache_dir` | PathBuf | `~/.callpact/cache` |
 | `CALLPACT_LOG_LEVEL` | `log_level` | String | `"warn"` |
 | `CALLPACT_TIMEOUT` | `default_timeout` | u64 | `30` |
 | `CALLPACT_SCAN_DEPTH` | `scan_depth` | u32 | `2` |
@@ -312,7 +312,7 @@ The 14 existing config tests are modified to account for the new `core_config` f
 
 ### Backward Compatibility
 
-- Existing `~/.apexe/config.yaml` files are fully backward compatible. The `core_config` field is `#[serde(skip)]` so it is never read from or written to the callpact config file.
+- Existing `~/.callpact/config.yaml` files are fully backward compatible. The `core_config` field is `#[serde(skip)]` so it is never read from or written to the callpact config file.
 - All existing environment variables continue to work.
 - The `callpact config --show` output adds no new fields (core_config is skipped).
 - The `callpact config --init` output is unchanged.
@@ -322,10 +322,10 @@ The 14 existing config tests are modified to account for the new `core_config` f
 - `CALLPACT_SCAN_DEPTH` environment variable (was only available via CLI override before).
 - `--timeout` global flag (was only available via env var before).
 - `--verify` and `--dry-run` flags on `callpact scan`.
-- Optional `~/.apexe/apcore.yaml` for ecosystem-wide settings.
+- Optional `~/.callpact/apcore.yaml` for ecosystem-wide settings.
 
 ### Return Type Change
 
-`load_config()` return type changes from `anyhow::Result<ApexeConfig>` to `Result<ApexeConfig, ModuleError>`. This requires F6 (Error Migration) to be complete so that `ApexeError::Io` and `ApexeError::Yaml` can convert to `ModuleError`.
+`load_config()` return type changes from `anyhow::Result<CallPactConfig>` to `Result<CallPactConfig, ModuleError>`. This requires F6 (Error Migration) to be complete so that `CallPactError::Io` and `CallPactError::Yaml` can convert to `ModuleError`.
 
 `ensure_dirs()` return type changes from `std::io::Result<()>` to `Result<(), ModuleError>`.

@@ -4,7 +4,7 @@
 |---|---|
 | **Parent Document** | `docs/apcore-integration/tech-design.md` |
 | **Created** | 2026-03-27 |
-| **Last reviewed** | 2026-10-13, against apexe 0.9.0 |
+| **Last reviewed** | 2026-10-13, against CallPact 0.9.0 |
 
 > **What these documents are.** F1–F7 were written before implementation, in
 > March 2026, and describe the apcore-integration work that shipped across
@@ -135,7 +135,7 @@ available. Normal execution stays unsandboxed unless a module is selected.
 
 ## Crate Dependency Map
 
-Versions as of apexe 0.7.0. The 2026-03 drafts of F1–F7 were written against
+Versions as of CallPact 0.7.0. The 2026-03 drafts of F1–F7 were written against
 apcore 0.14, apcore-toolkit 0.4, apcore-mcp 0.11 and apcore-cli 0.3; several
 type and `ErrorCode` names changed across those upgrades, and each spec notes
 the renames where they matter.

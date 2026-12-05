@@ -1,6 +1,6 @@
 # Security Policy
 
-`apexe` mediates CLI execution and imported HTTP operations for humans and AI
+CallPact mediates CLI execution and imported HTTP operations for humans and AI
 agents. Its schema validation, configured policy, transport credentials and
 audit records form an execution boundary, so flaws in those controls are worth
 reporting carefully. Normal execution does not provide OS sandbox containment.
@@ -11,23 +11,23 @@ reporting carefully. Normal execution does not provide OS sandbox containment.
 
 Use GitHub's private vulnerability reporting: the **Security** tab of this
 repository → **Report a vulnerability**. If that is unavailable, email
-**team@aiperceivable.org**.
+**team@apstack.org**.
 
 Coordinated disclosure, supported versions, and crediting follow the
-[organization-wide policy](https://github.com/aiperceivable/apcore/blob/main/SECURITY.md).
+[organization-wide policy](https://github.com/apstack/apcore/blob/main/SECURITY.md).
 Only the latest release is supported; older versions get fixes on a best-effort
 basis.
 
 ### Response times
 
-`apexe` is maintained by a very small team. Expect acknowledgment within about a
+CallPact is maintained by a very small team. Expect acknowledgment within about a
 week, and an initial assessment within two. A critical, reproducible bypass will
 move faster than that — but the honest floor is what is written here, not the
 one a larger project can promise.
 
 ## What is in scope
 
-The [threat model](docs/threat-model.md) is the reference for what `apexe`
+The [threat model](docs/threat-model.md) is the reference for what CallPact
 claims to enforce. Anything that defeats a claim in its **§4** is in scope:
 
 - Reaching `execve` with argv the module contract did not authorise — a value
@@ -55,8 +55,8 @@ The threat model's **§5** documents these deliberately. They are design
 boundaries, not defects — a report about one of them will be closed with a link
 back to that section:
 
-- **An agent bypassing `apexe` entirely** by using a raw shell tool its host also
-  offers (§5.1). `apexe` governs the tools it exposes, not the host
+- **An agent bypassing CallPact entirely** by using a raw shell tool its host also
+  offers (§5.1). CallPact governs the tools it exposes, not the host
 - **A heuristic misclassifying a command** — e.g. `find` annotated `readonly`
   while `find -delete` is destructive (§5.2). This is an overlay fix; open a
   normal issue or a PR
@@ -67,11 +67,11 @@ back to that section:
 - **The audit trail not naming which file was deleted** (§5.5). No argument
   values are recorded, deliberately
 - **An incomplete schema from a CLI with poor `--help` output** (§5.6)
-- **Anything `apexe` never mediated**: the agent's own file edits, its direct
+- **Anything CallPact never mediated**: the agent's own file edits, its direct
   HTTP calls, code it runs in a sandbox (§5.7)
-- **Prompt injection carried in a wrapped tool's output.** `apexe` bounds output
+- **Prompt injection carried in a wrapped tool's output.** CallPact bounds output
   size, not content
-- **Normal execution exceeding a host sandbox boundary.** apexe does not
+- **Normal execution exceeding a host sandbox boundary.** CallPact does not
   implement that sandbox (§1). Required isolation for explicit verification
   cases has its own enforced boundary and remains in scope above
 

@@ -6,7 +6,7 @@
 > custom scan can also acquire it automatically.
 > Write and verify an entry there. This document is the procedure
 > for doing so, and it applies wherever the file ends up — including
-> `~/.apexe/overlays/`, which needs no repository at all.
+> `~/.callpact/overlays/`, which needs no repository at all.
 
 An overlay is a hand-written, reviewed description of **one variant of one command** — BSD `ls` as shipped by macOS, GNU coreutils `ls`, BusyBox `ls`. When one matches, it can replace the scanner's heuristic output entirely.
 
@@ -48,7 +48,7 @@ requires `"2.0"`:
 > but `tool-overlay.schema.json` still pins `1.0`/`1.1` and — because it sets
 > `additionalProperties: false` — rejects both `commands` and `global_flags`.
 > Use 2.0 files only for local experiments (`callpact scan --overlay`,
-> `~/.apexe/overlays/`); do not add one to the corpus until the schema and
+> `~/.callpact/overlays/`); do not add one to the corpus until the schema and
 > [overlay-consumers.md](overlay-consumers.md) describe the same surface.
 
 ```json
@@ -499,7 +499,7 @@ GNU's `-h` also affects `-s`; BSD's does not. Never copy a description across va
 
 An overlay has three possible destinations, and they cost different amounts.
 
-**`~/.apexe/overlays/*.{json,yaml}` — no code change, no rebuild.** The directory
+**`~/.callpact/overlays/*.{json,yaml}` — no code change, no rebuild.** The directory
 is read at scan time, so dropping a file there is enough: the next
 `callpact scan <tool>` picks it up. It also *outranks* the built-ins at equal match
 strength, so this is where a local correction or a distributed corpus belongs.
@@ -507,7 +507,7 @@ strength, so this is where a local correction or a distributed corpus belongs.
 
 **A directory listed in `overlay_dirs` — no code change, and not yours to
 maintain.** Config (`overlay_dirs:` in `config.yaml`, or `CALLPACT_OVERLAY_DIRS`)
-names extra directories read *before* `~/.apexe/overlays/`. This is where a
+names extra directories read *before* `~/.callpact/overlays/`. This is where a
 corpus someone else publishes belongs — a team policy repository, a checked-out
 data set, a plugin that ships overlays — so that consuming it does not mean
 copying files into a directory CallPact also treats as your own scratch space. A
@@ -526,7 +526,7 @@ the `cli-permissions` repository, and CallPact reads it like any other consumer.
 ### Amending a corpus entry from your own directory
 
 Selection keeps **one** overlay per `(command, variant)`, the strongest match,
-and `~/.apexe/overlays/` only outranks a corpus file at *equal* strength. Both
+and `~/.callpact/overlays/` only outranks a corpus file at *equal* strength. Both
 halves of that bite, and both used to be silent:
 
 | What you wrote | What happens |
@@ -539,7 +539,7 @@ So the only safe shape for "the corpus entry, but with one thing changed" is a
 **full copy**:
 
 ```bash
-cp ../cli-permissions/overlays/rm@bsd.json ~/.apexe/overlays/rm@bsd.json
+cp ../cli-permissions/overlays/rm@bsd.json ~/.callpact/overlays/rm@bsd.json
 # then edit one field, keeping `match`, `flags`, `positional_args` and every
 # annotation you still mean, and say why in `provenance.notes`
 ```
@@ -552,13 +552,13 @@ Restating an annotation is part of that: dropping `destructive` from a copy of
 the two files and, for the second case, counting what was dropped:
 
 ```text
-Overlay ~/.apexe/overlays/rm@bsd.json matches rm but a stronger one wins
+Overlay ~/.callpact/overlays/rm@bsd.json matches rm but a stronger one wins
 (Platform < PlatformAndGlob): /…/corpus/rm@bsd.json. Selection keeps one
 overlay, so give the local file the same `match` block to shadow it.
 ```
 
 ```text
-Local overlay ~/.apexe/overlays/rm@bsd.json replaces /…/corpus/rm@bsd.json for
+Local overlay ~/.callpact/overlays/rm@bsd.json replaces /…/corpus/rm@bsd.json for
 rm but restates only 0 of 2 flag(s), 0 of 1 operand(s): selection keeps one
 overlay, so anything not restated is dropped.
 ```
@@ -580,7 +580,7 @@ describe, so nothing is displaced.
    Amending an existing entry means copying it whole — see
    [Amending a corpus entry from your own directory](#amending-a-corpus-entry-from-your-own-directory).
 8. Test it with `callpact scan <tool> --overlay <file> --no-cache`. **`--no-cache` is not optional here** — see below.
-9. Open a pull request against [cli-permissions](https://github.com/aiperceivable/cli-permissions). Nothing is needed to use it locally — `~/.apexe/overlays/` picks it up as soon as it is on disk.
+9. Open a pull request against [cli-permissions](https://github.com/aiperceivable/cli-permissions). Nothing is needed to use it locally — `~/.callpact/overlays/` picks it up as soon as it is on disk.
 10. Run `cargo test` in CallPact with `CALLPACT_TEST_CORPUS` pointing at your corpus, so the tests that assert against real entries actually run.
 
 ### `--no-cache` when testing an overlay

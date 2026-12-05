@@ -22,7 +22,7 @@ pub enum GrammarTier {
     ///
     /// Recorded rather than promoted (issue #47): a tool-level flag cannot say
     /// that *this* route's flags were reviewed, and a scanned binding written by
-    /// an older apexe happens to hold `authoritative: true` for reasons that
+    /// an older CallPact happens to hold `authoritative: true` for reasons that
     /// never applied to a route. Treating it as reviewed would hand a heuristic
     /// grammar the trust the stamp was introduced to withhold. A legacy route is
     /// therefore not reviewed; it is admitted like a scanned one and reported
@@ -173,13 +173,13 @@ pub enum HelpFormat {
 /// [`FlagRisk::Executes`] implies everything [`FlagRisk::Escalates`] does and
 /// more, so a source that can only establish the weaker fact states the weaker
 /// one. [`FlagRisk::Benign`] is the odd one out — it is a claim about *safety*,
-/// and exists because the name-based floor apexe applies to every tool is
+/// and exists because the name-based floor CallPact applies to every tool is
 /// occasionally wrong in the expensive direction.
 ///
 /// Nothing infers this. A scan reads help text, and help text does not reliably
 /// distinguish `--exec-path=<path>`, which sets a search path, from
 /// `--upload-pack=<cmd>`, which runs one — both read as "takes a value" to
-/// every parser apexe has. Guessing here would produce the failure mode
+/// every parser CallPact has. Guessing here would produce the failure mode
 /// `docs/overlays.md` exists to prevent: a plausible, mostly-correct assertion
 /// that silently omits the flag that mattered. So the default is
 /// [`FlagRisk::None`] and an overlay is the only thing that raises it, which
@@ -222,7 +222,7 @@ pub enum FlagRisk {
     /// The value *is* a command the wrapped tool will run.
     ///
     /// `git --upload-pack=<cmd>`, `tar --use-compress-program=<cmd>`. These
-    /// defeat every guarantee apexe makes by construction: argv goes straight
+    /// defeat every guarantee CallPact makes by construction: argv goes straight
     /// to `execve` with no shell, and then the wrapped tool spawns a shell of
     /// its own with a string the caller chose. No schema constrains what that
     /// string becomes, so such a parameter is refused rather than gated — see

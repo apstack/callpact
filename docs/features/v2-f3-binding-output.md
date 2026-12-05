@@ -158,7 +158,7 @@ This replaces the v0.1.x format which had a different structure (`bindings:` key
 ```rust
 // In src/cli/mod.rs
 impl ScanArgs {
-    pub fn execute(self, config: &ApexeConfig) -> Result<(), ModuleError> {
+    pub fn execute(self, config: &CallPactConfig) -> Result<(), ModuleError> {
         let orchestrator = ScanOrchestrator::new(config.clone());
         let scanned_tools = orchestrator.scan(&self.tools, self.no_cache, self.depth)?;
 

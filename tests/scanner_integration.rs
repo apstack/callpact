@@ -2,13 +2,13 @@
 //!
 //! Tests marked #[ignore] require specific CLI tools installed.
 
-use apexe::config::ApexeConfig;
-use apexe::scanner::ScanOrchestrator;
+use callpact::config::CallPactConfig;
+use callpact::scanner::ScanOrchestrator;
 use tempfile::TempDir;
 
-fn test_config() -> (TempDir, ApexeConfig) {
+fn test_config() -> (TempDir, CallPactConfig) {
     let tmp = TempDir::new().unwrap();
-    let config = ApexeConfig {
+    let config = CallPactConfig {
         bindings_dir: tmp.path().join("modules"),
         cache_dir: tmp.path().join("cache"),
         config_dir: tmp.path().to_path_buf(),
@@ -17,7 +17,7 @@ fn test_config() -> (TempDir, ApexeConfig) {
         default_timeout: 30,
         scan_depth: 2,
         json_output_preference: true,
-        ..ApexeConfig::default()
+        ..CallPactConfig::default()
     };
     (tmp, config)
 }
@@ -171,8 +171,8 @@ fn test_scan_docker() {
 #[tokio::test]
 async fn test_find_renders_options_before_the_path_and_predicates_after() {
     use apcore::Module;
-    use apexe::adapter::CliToolConverter;
-    use apexe::module::CliModule;
+    use callpact::adapter::CliToolConverter;
+    use callpact::module::CliModule;
 
     let (tmp, config) = test_config();
     let sandbox = tmp.path().join("sandbox");

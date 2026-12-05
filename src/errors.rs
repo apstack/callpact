@@ -44,7 +44,7 @@ impl CliErrorEnvelope {
     pub fn from_error(error: anyhow::Error) -> Self {
         let domain = match error.downcast::<ModuleError>() {
             Ok(domain) => domain,
-            Err(error) => match error.downcast::<ApexeError>() {
+            Err(error) => match error.downcast::<CallPactError>() {
                 Ok(domain) => domain.into(),
                 Err(error) => ModuleError::new(ErrorCode::GeneralInternalError, error.to_string()),
             },
@@ -69,9 +69,9 @@ impl From<ModuleError> for CliErrorEnvelope {
     }
 }
 
-/// Top-level error type for all apexe operations.
+/// Top-level error type for all CallPact operations.
 #[derive(Debug, Error)]
-pub enum ApexeError {
+pub enum CallPactError {
     /// CLI tool binary not found on PATH.
     #[error("Tool '{tool_name}' not found on PATH")]
     ToolNotFound { tool_name: String },
@@ -112,7 +112,7 @@ pub enum ApexeError {
     Json(#[from] serde_json::Error),
 }
 
-impl ApexeError {
+impl CallPactError {
     /// Convert to `ModuleError` with an attached trace_id.
     pub fn into_module_error_with_trace(self, trace_id: String) -> ModuleError {
         let module_err: ModuleError = self.into();
@@ -133,7 +133,7 @@ fn details<const N: usize>(
         .collect()
 }
 
-/// Map each apexe error onto the apcore code, retryability and guidance a
+/// Map each CallPact error onto the apcore code, retryability and guidance a
 /// caller can act on.
 ///
 /// One flat match over every variant. It is over CLAUDE.md's 50-line ceiling
@@ -143,10 +143,10 @@ fn details<const N: usize>(
 /// would leave a nine-line routing table plus nine eight-line callees, which is
 /// the same information one indirection further from the reader. The compiler
 /// enforces the only invariant that matters, that no variant is missed.
-impl From<ApexeError> for ModuleError {
-    fn from(err: ApexeError) -> ModuleError {
+impl From<CallPactError> for ModuleError {
+    fn from(err: CallPactError) -> ModuleError {
         match err {
-            ApexeError::ToolNotFound { ref tool_name } => {
+            CallPactError::ToolNotFound { ref tool_name } => {
                 ModuleError::new(ErrorCode::ModuleNotFound, err.to_string())
                     .with_details(details([("tool_name", serde_json::json!(tool_name))]))
                     .with_retryable(false)
@@ -156,13 +156,13 @@ impl From<ApexeError> for ModuleError {
                     ))
             }
 
-            ApexeError::ScanError(ref msg) => {
+            CallPactError::ScanError(ref msg) => {
                 ModuleError::new(ErrorCode::GeneralInternalError, err.to_string())
                     .with_details(details([("scan_error", serde_json::json!(msg))]))
                     .with_ai_guidance(format!("An internal scanning error occurred: {}", msg))
             }
 
-            ApexeError::ScanTimeout {
+            CallPactError::ScanTimeout {
                 ref command,
                 timeout,
             } => ModuleError::new(ErrorCode::ModuleTimeout, err.to_string())
@@ -175,7 +175,7 @@ impl From<ApexeError> for ModuleError {
                     "The command took too long. Try with simpler arguments or increase timeout.",
                 ),
 
-            ApexeError::ScanPermission { ref command } => ModuleError::new(
+            CallPactError::ScanPermission { ref command } => ModuleError::new(
                 ErrorCode::ACLDenied,
                 err.to_string(),
             )
@@ -185,7 +185,7 @@ impl From<ApexeError> for ModuleError {
                 "Permission denied. Check file permissions or run with appropriate privileges.",
             ),
 
-            ApexeError::CommandInjection {
+            CallPactError::CommandInjection {
                 ref param_name,
                 ref chars,
             } => ModuleError::new(ErrorCode::GeneralInvalidInput, err.to_string())
@@ -202,7 +202,7 @@ impl From<ApexeError> for ModuleError {
                     chars, param_name
                 )),
 
-            ApexeError::ParseError(ref msg) => {
+            CallPactError::ParseError(ref msg) => {
                 ModuleError::new(ErrorCode::GeneralInternalError, err.to_string())
                     .with_details(details([("parse_error", serde_json::json!(msg))]))
                     .with_ai_guidance(format!(
@@ -211,7 +211,7 @@ impl From<ApexeError> for ModuleError {
             ))
             }
 
-            ApexeError::Io(ref e) => {
+            CallPactError::Io(ref e) => {
                 ModuleError::new(ErrorCode::GeneralInternalError, err.to_string())
                     .with_details(details([(
                         "io_error_kind",
@@ -220,18 +220,21 @@ impl From<ApexeError> for ModuleError {
                     .with_ai_guidance(format!("I/O error: {}", e))
             }
 
-            ApexeError::Yaml(_) => {
+            CallPactError::Yaml(_) => {
                 ModuleError::new(ErrorCode::GeneralInternalError, err.to_string())
                     .with_ai_guidance(format!("YAML processing error: {}", err))
             }
 
-            ApexeError::Json(_) => {
+            CallPactError::Json(_) => {
                 ModuleError::new(ErrorCode::GeneralInternalError, err.to_string())
                     .with_ai_guidance(format!("JSON processing error: {}", err))
             }
         }
     }
 }
+
+/// Compatibility alias for the original Rust error type.
+pub type ApexeError = CallPactError;
 
 #[cfg(test)]
 mod tests {
@@ -261,7 +264,7 @@ mod tests {
         let generic = CliErrorEnvelope::from_error(anyhow::anyhow!("Runtime failure"));
         assert_eq!(generic.error.code, ErrorCode::GeneralInternalError);
         let domain = CliErrorEnvelope::from_error(
-            ApexeError::ToolNotFound {
+            CallPactError::ToolNotFound {
                 tool_name: "missing".into(),
             }
             .into(),
@@ -272,7 +275,7 @@ mod tests {
 
     #[test]
     fn test_tool_not_found_display() {
-        let err = ApexeError::ToolNotFound {
+        let err = CallPactError::ToolNotFound {
             tool_name: "git".into(),
         };
         assert_eq!(err.to_string(), "Tool 'git' not found on PATH");
@@ -280,13 +283,13 @@ mod tests {
 
     #[test]
     fn test_scan_error_display() {
-        let err = ApexeError::ScanError("something broke".into());
+        let err = CallPactError::ScanError("something broke".into());
         assert_eq!(err.to_string(), "Scan error: something broke");
     }
 
     #[test]
     fn test_scan_timeout_display() {
-        let err = ApexeError::ScanTimeout {
+        let err = CallPactError::ScanTimeout {
             command: "git status".into(),
             timeout: 30,
         };
@@ -295,7 +298,7 @@ mod tests {
 
     #[test]
     fn test_scan_permission_display() {
-        let err = ApexeError::ScanPermission {
+        let err = CallPactError::ScanPermission {
             command: "secret-tool".into(),
         };
         assert_eq!(err.to_string(), "Permission denied executing 'secret-tool'");
@@ -303,7 +306,7 @@ mod tests {
 
     #[test]
     fn test_command_injection_display() {
-        let err = ApexeError::CommandInjection {
+        let err = CallPactError::CommandInjection {
             param_name: "file".into(),
             chars: vec![';', '|'],
         };
@@ -315,28 +318,28 @@ mod tests {
 
     #[test]
     fn test_parse_error_display() {
-        let err = ApexeError::ParseError("unexpected token".into());
+        let err = CallPactError::ParseError("unexpected token".into());
         assert_eq!(err.to_string(), "Parse error: unexpected token");
     }
 
     #[test]
     fn test_io_error_transparent() {
         let io_err = std::io::Error::new(std::io::ErrorKind::NotFound, "file missing");
-        let err = ApexeError::Io(io_err);
+        let err = CallPactError::Io(io_err);
         assert_eq!(err.to_string(), "file missing");
     }
 
     #[test]
     fn test_json_error_transparent() {
         let json_err = serde_json::from_str::<String>("not json").unwrap_err();
-        let err = ApexeError::Json(json_err);
+        let err = CallPactError::Json(json_err);
         assert!(!err.to_string().is_empty());
     }
 
     #[test]
     fn test_yaml_error_transparent() {
         let yaml_err = serde_yaml::from_str::<String>(":\n  :\n  bad").unwrap_err();
-        let err = ApexeError::Yaml(yaml_err);
+        let err = CallPactError::Yaml(yaml_err);
         assert!(!err.to_string().is_empty());
     }
 
@@ -350,7 +353,7 @@ mod tests {
 
     #[test]
     fn test_tool_not_found_to_module_error() {
-        let apexe_err = ApexeError::ToolNotFound {
+        let apexe_err = CallPactError::ToolNotFound {
             tool_name: "git".into(),
         };
         let module_err: ModuleError = apexe_err.into();
@@ -371,7 +374,7 @@ mod tests {
     // F6-T3: ScanError and ParseError
     #[test]
     fn test_scan_error_to_module_error() {
-        let err: ModuleError = ApexeError::ScanError("broken".into()).into();
+        let err: ModuleError = CallPactError::ScanError("broken".into()).into();
         assert_eq!(err.code, ErrorCode::GeneralInternalError);
         assert!(err.ai_guidance.as_ref().unwrap().contains("scanning error"));
         assert_eq!(
@@ -382,7 +385,7 @@ mod tests {
 
     #[test]
     fn test_parse_error_to_module_error() {
-        let err: ModuleError = ApexeError::ParseError("unexpected".into()).into();
+        let err: ModuleError = CallPactError::ParseError("unexpected".into()).into();
         assert_eq!(err.code, ErrorCode::GeneralInternalError);
         assert!(err.ai_guidance.as_ref().unwrap().contains("parsing failed"));
     }
@@ -390,7 +393,7 @@ mod tests {
     // F6-T4: ScanTimeout
     #[test]
     fn test_scan_timeout_to_module_error() {
-        let err: ModuleError = ApexeError::ScanTimeout {
+        let err: ModuleError = CallPactError::ScanTimeout {
             command: "git status".into(),
             timeout: 30,
         }
@@ -411,7 +414,7 @@ mod tests {
     // F6-T5: ScanPermission and CommandInjection
     #[test]
     fn test_scan_permission_to_module_error() {
-        let err: ModuleError = ApexeError::ScanPermission {
+        let err: ModuleError = CallPactError::ScanPermission {
             command: "secret".into(),
         }
         .into();
@@ -421,7 +424,7 @@ mod tests {
 
     #[test]
     fn test_command_injection_to_module_error() {
-        let err: ModuleError = ApexeError::CommandInjection {
+        let err: ModuleError = CallPactError::CommandInjection {
             param_name: "file".into(),
             chars: vec![';', '|'],
         }
@@ -439,7 +442,7 @@ mod tests {
     #[test]
     fn test_io_error_to_module_error() {
         let io_err = std::io::Error::new(std::io::ErrorKind::NotFound, "missing");
-        let err: ModuleError = ApexeError::Io(io_err).into();
+        let err: ModuleError = CallPactError::Io(io_err).into();
         assert_eq!(err.code, ErrorCode::GeneralInternalError);
         assert!(err.details.contains_key("io_error_kind"));
         assert!(err.ai_guidance.as_ref().unwrap().contains("I/O"));
@@ -448,7 +451,7 @@ mod tests {
     #[test]
     fn test_yaml_error_to_module_error() {
         let yaml_err = serde_yaml::from_str::<String>(":\n  :\n  bad").unwrap_err();
-        let err: ModuleError = ApexeError::Yaml(yaml_err).into();
+        let err: ModuleError = CallPactError::Yaml(yaml_err).into();
         assert_eq!(err.code, ErrorCode::GeneralInternalError);
         assert!(err.ai_guidance.as_ref().unwrap().contains("YAML"));
     }
@@ -456,7 +459,7 @@ mod tests {
     #[test]
     fn test_json_error_to_module_error() {
         let json_err = serde_json::from_str::<String>("not json").unwrap_err();
-        let err: ModuleError = ApexeError::Json(json_err).into();
+        let err: ModuleError = CallPactError::Json(json_err).into();
         assert_eq!(err.code, ErrorCode::GeneralInternalError);
         assert!(err.ai_guidance.as_ref().unwrap().contains("JSON"));
     }
@@ -464,7 +467,7 @@ mod tests {
     // F6-T7: Convenience constructor with trace_id
     #[test]
     fn test_into_module_error_with_trace() {
-        let apexe_err = ApexeError::ScanError("broken".into());
+        let apexe_err = CallPactError::ScanError("broken".into());
         let err = apexe_err.into_module_error_with_trace("abc-123".into());
         assert_eq!(err.trace_id, Some("abc-123".to_string()));
         assert_eq!(err.code, ErrorCode::GeneralInternalError);
@@ -474,26 +477,26 @@ mod tests {
     // F6-T8: Cross-cutting tests
     #[test]
     fn test_all_variants_have_ai_guidance() {
-        let variants: Vec<ApexeError> = vec![
-            ApexeError::ToolNotFound {
+        let variants: Vec<CallPactError> = vec![
+            CallPactError::ToolNotFound {
                 tool_name: "x".into(),
             },
-            ApexeError::ScanError("x".into()),
-            ApexeError::ScanTimeout {
+            CallPactError::ScanError("x".into()),
+            CallPactError::ScanTimeout {
                 command: "x".into(),
                 timeout: 1,
             },
-            ApexeError::ScanPermission {
+            CallPactError::ScanPermission {
                 command: "x".into(),
             },
-            ApexeError::CommandInjection {
+            CallPactError::CommandInjection {
                 param_name: "x".into(),
                 chars: vec![';'],
             },
-            ApexeError::ParseError("x".into()),
-            ApexeError::Io(std::io::Error::other("x")),
-            ApexeError::Yaml(serde_yaml::from_str::<String>(":\n  :\n  bad").unwrap_err()),
-            ApexeError::Json(serde_json::from_str::<String>("bad").unwrap_err()),
+            CallPactError::ParseError("x".into()),
+            CallPactError::Io(std::io::Error::other("x")),
+            CallPactError::Yaml(serde_yaml::from_str::<String>(":\n  :\n  bad").unwrap_err()),
+            CallPactError::Json(serde_json::from_str::<String>("bad").unwrap_err()),
         ];
         for apexe_err in variants {
             let module_err: ModuleError = apexe_err.into();
@@ -507,8 +510,8 @@ mod tests {
 
     #[test]
     fn test_question_mark_operator_converts() {
-        fn produces_apexe_error() -> Result<(), ApexeError> {
-            Err(ApexeError::ScanError("test".into()))
+        fn produces_apexe_error() -> Result<(), CallPactError> {
+            Err(CallPactError::ScanError("test".into()))
         }
         #[allow(clippy::result_large_err)] // ModuleError is 184 bytes; acceptable in test code
         fn consumes_module_error() -> Result<(), ModuleError> {

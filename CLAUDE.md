@@ -1,4 +1,4 @@
-# CLAUDE.md — apexe Development & Code Quality Specification
+# CLAUDE.md — CallPact Development & Code Quality Specification
 
 ## Project Overview
 

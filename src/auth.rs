@@ -1,6 +1,6 @@
 //! Transport authentication for the HTTP-family MCP transports.
 //!
-//! apexe wraps arbitrary local binaries. On a non-loopback bind that makes an
+//! CallPact wraps arbitrary local binaries. On a non-loopback bind that makes an
 //! unauthenticated server not "an API without auth" but a remote-execution
 //! entry point for every executable on the host, so the default here is *on*
 //! rather than off, and the dangerous configuration has to name itself.
@@ -10,7 +10,7 @@
 //!
 //! | transport | default |
 //! |---|---|
-//! | stdio | no auth — the boundary is the parent/child process relationship, and whatever can spawn apexe already holds the user's privileges |
+//! | stdio | no auth — the boundary is the parent/child process relationship, and whatever can spawn CallPact already holds the user's privileges |
 //! | HTTP/SSE on loopback | bearer token, generated and written to stderr at startup, so a local dev server needs no secret management |
 //! | HTTP/SSE elsewhere | authentication required; `--auth none` refuses to start without a separate acknowledgement |
 //!
@@ -97,7 +97,7 @@ pub enum ResolvedAuth {
         authenticator: Arc<dyn Authenticator>,
         /// The token itself, so the caller can print a generated one.
         token: String,
-        /// `true` when apexe minted the token rather than being given one.
+        /// `true` when CallPact minted the token rather than being given one.
         generated: bool,
     },
     /// A JWT is required.
@@ -187,14 +187,14 @@ pub fn resolve_auth(
 
 /// Warn that a credential on a non-loopback bind travels in cleartext.
 ///
-/// apexe serves plain HTTP — apcore-mcp terminates no TLS, and neither does
-/// apexe — so on a non-loopback bind the bearer token or JWT is readable by
+/// CallPact serves plain HTTP — apcore-mcp terminates no TLS, and neither does
+/// CallPact — so on a non-loopback bind the bearer token or JWT is readable by
 /// anything on the path. Whoever reads it holds exactly the remote-execution
 /// entry point the credential was added to close, which makes this the one
 /// failure that silently undoes the whole of the auth default.
 ///
 /// It is a warning rather than a refusal because the standard deployment is
-/// correct and undetectable from here: apexe behind a TLS-terminating reverse
+/// correct and undetectable from here: CallPact behind a TLS-terminating reverse
 /// proxy sees a plain non-loopback bind and nothing distinguishes it from a
 /// naked one. Refusing would break the right answer to force the wrong one.
 ///
@@ -224,7 +224,7 @@ fn resolve_none(
             ErrorCode::GeneralInvalidInput,
             format!(
                 "Refusing to start: `--auth none` on the non-loopback bind '{host}' would expose \
-                 every wrapped binary on this host to the network with no credential. apexe wraps \
+                 every wrapped binary on this host to the network with no credential. CallPact wraps \
                  arbitrary local commands, so this is a remote-execution entry point rather than \
                  an unauthenticated API. Bind to 127.0.0.1, use `--auth token`, or pass \
                  `--allow-unauthenticated-bind` to state that you mean it."
@@ -519,7 +519,7 @@ mod tests {
     }
 
     /// A credential on a non-loopback bind is the one failure that silently
-    /// undoes the whole auth default: apexe terminates no TLS, so the token
+    /// undoes the whole auth default: CallPact terminates no TLS, so the token
     /// that guards a remote-execution surface is readable on the wire, and
     /// whoever reads it holds the surface.
     #[test]

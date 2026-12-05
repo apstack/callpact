@@ -1,13 +1,13 @@
 //! The approval gate `--enable-approval` installs.
 //!
 //! apcore-mcp 0.18 made a real human-in-the-loop prompt reachable from a
-//! handler built outside its router, which is the shape apexe has: the CLI
+//! handler built outside its router, which is the shape CallPact has: the CLI
 //! entry point constructs the `Executor` long before any session exists. The
 //! router now registers the connection's `ElicitCallback` per tool call and
 //! writes its id into `Context.data` under `MCP_ELICIT_CALL_ID_KEY`, and
 //! [`ElicitationApprovalHandler`] exchanges that id for the live callback. An
 //! id is a `serde_json::Value` where a closure is not, which is what the
-//! earlier design could not get past — apexe's `Context` could learn that
+//! earlier design could not get past — CallPact's `Context` could learn that
 //! elicitation existed (`MCP_ELICIT_KEY` holds the string `"available"`) and
 //! never perform one.
 //!
@@ -204,7 +204,7 @@ pub(crate) fn needs_prompt_for_input(
 
 /// The `approved_by` recorded when the gate stands down on its own.
 ///
-/// Names apexe rather than a person, so an audit reader can tell a call that
+/// Names CallPact rather than a person, so an audit reader can tell a call that
 /// nobody was asked about from one a human waved through.
 const STOOD_DOWN_AUTHORITY: &str = "apexe-approval-gate";
 
@@ -220,7 +220,7 @@ fn no_answer_reason(module_id: &str) -> String {
          came back. The client may not support MCP elicitation, or the connection may have \
          dropped before the prompt was answered — this is not a human declining. Retry, connect a \
          client that supports elicitation, use `--acl` to grant specific callers access to \
-         specific modules, or embed apexe as a library with an `ApprovalStore` for out-of-band \
+         specific modules, or embed CallPact as a library with an `ApprovalStore` for out-of-band \
          approvals."
     )
 }
@@ -232,7 +232,7 @@ fn no_prompt_reason(module_id: &str) -> String {
          prompted: the client declared no MCP elicitation support when it initialized, so there \
          is nobody to ask. This is a refusal for want of a prompt, not a human declining one. \
          Connect a client that supports elicitation, use `--acl` to grant specific callers access \
-         to specific modules, or embed apexe as a library with an `ApprovalStore` for \
+         to specific modules, or embed CallPact as a library with an `ApprovalStore` for \
          out-of-band approvals."
     )
 }

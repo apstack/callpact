@@ -18,9 +18,9 @@ use std::sync::Arc;
 use apcore::module::ModuleAnnotations;
 use apcore::Executor;
 use apcore_surfaces::toolkit::ScannedModule;
-use apexe::governance::{GuardConfig, PathGuard};
-use apexe::module::{build_executor, ExecutorOptions};
-use apexe::output::YamlOutput;
+use callpact::governance::{GuardConfig, PathGuard};
+use callpact::module::{build_executor, ExecutorOptions};
+use callpact::output::YamlOutput;
 use serde_json::json;
 use tempfile::TempDir;
 
@@ -78,7 +78,7 @@ fn build_demo_executor(bindings_dir: &Path) -> Arc<Executor> {
         bindings_pattern: None,
         timeout_ms: 5_000,
         acl_path: None,
-        filter: apexe::module::ModuleFilter::default(),
+        filter: callpact::module::ModuleFilter::default(),
         audit_path: None,
         sandbox: None,
         enable_logging: false,
@@ -251,7 +251,7 @@ fn demonstrate_carve_out() {
 }
 
 fn verdict(guard: &PathGuard, path: &str) -> &'static str {
-    match guard.check("path", path, apexe::governance::AccessMode::Write) {
+    match guard.check("path", path, callpact::governance::AccessMode::Write) {
         Ok(()) => "ALLOWED",
         Err(_) => "REFUSED",
     }

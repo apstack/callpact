@@ -1,4 +1,4 @@
-use crate::config::ApexeConfig;
+use crate::config::CallPactConfig;
 use crate::verification::{ModuleVerification, VerificationReport, VerificationStatus};
 use apcore_surfaces::toolkit::ScannedModule;
 use clap::Args;
@@ -42,7 +42,7 @@ pub struct VerifyArgs {
 }
 
 impl VerifyArgs {
-    pub fn execute(self, config: &ApexeConfig) -> anyhow::Result<()> {
+    pub fn execute(self, config: &CallPactConfig) -> anyhow::Result<()> {
         let bindings = self.bindings_dir.as_deref().unwrap_or(&config.bindings_dir);
         let modules =
             crate::output::load_modules_from_dir(bindings, config.bindings_pattern.as_deref())?;
@@ -88,7 +88,7 @@ impl VerifyArgs {
 
     fn check_behavior(
         &self,
-        config: &ApexeConfig,
+        config: &CallPactConfig,
         bindings: &std::path::Path,
         modules: &[ScannedModule],
     ) -> anyhow::Result<(
@@ -112,7 +112,7 @@ impl VerifyArgs {
 
     fn check_sources(
         &self,
-        config: &ApexeConfig,
+        config: &CallPactConfig,
         modules: &[ScannedModule],
     ) -> anyhow::Result<Vec<ModuleVerification>> {
         let mut groups: BTreeMap<String, Vec<ScannedModule>> = BTreeMap::new();

@@ -627,20 +627,20 @@ See Feature Spec F2 for full details.
 
 ### 5.7 Error Handling Migration
 
-**Current**: `ApexeError` enum with 7 variants (thiserror).
+**Current**: `CallPactError` enum with 7 variants (thiserror).
 
-**New**: `ApexeError` remains for scanner-internal errors. A new conversion layer maps to `ModuleError` at the boundary — the full, current mapping (apcore 0.27 `ErrorCode` names, builder-style `ModuleError::new(...).with_details(...)` construction rather than the struct-literal shape shown in earlier drafts) lives in **Feature Spec F6 §3-4**; do not use the snippet below as a reference, it predates the apcore 0.26→0.27 rename:
+**New**: `CallPactError` remains for scanner-internal errors. A new conversion layer maps to `ModuleError` at the boundary — the full, current mapping (apcore 0.27 `ErrorCode` names, builder-style `ModuleError::new(...).with_details(...)` construction rather than the struct-literal shape shown in earlier drafts) lives in **Feature Spec F6 §3-4**; do not use the snippet below as a reference, it predates the apcore 0.26→0.27 rename:
 
 ```rust
 // src/errors.rs — see F6 §3 for the authoritative ErrorCode table
-impl From<ApexeError> for ModuleError {
-    fn from(err: ApexeError) -> ModuleError {
+impl From<CallPactError> for ModuleError {
+    fn from(err: CallPactError) -> ModuleError {
         match err {
-            ApexeError::ToolNotFound { ref tool_name } => {
+            CallPactError::ToolNotFound { ref tool_name } => {
                 ModuleError::new(ErrorCode::ModuleNotFound, err.to_string())
                     .with_ai_guidance(format!("The tool '{tool_name}' is not installed. Install it and try again."))
             }
-            // ... one arm per ApexeError variant; see F6 §3 for the full mapping.
+            // ... one arm per CallPactError variant; see F6 §3 for the full mapping.
         }
     }
 }
@@ -648,7 +648,7 @@ impl From<ApexeError> for ModuleError {
 
 **ErrorCode mapping**:
 
-| ApexeError variant | ErrorCode |
+| CallPactError variant | ErrorCode |
 |---|---|
 | `ToolNotFound` | `ModuleNotFound` |
 | `ScanError` | `InternalError` |
@@ -663,13 +663,13 @@ See Feature Spec F6 for full details.
 
 ### 5.8 Configuration Integration
 
-**Current**: `ApexeConfig` with 3-tier resolution (defaults, YAML file, env vars, CLI overrides).
+**Current**: `CallPactConfig` with 3-tier resolution (defaults, YAML file, env vars, CLI overrides).
 
-**New**: `ApexeConfig` remains but delegates to apcore `Config` for ecosystem-shared settings:
+**New**: `CallPactConfig` remains but delegates to apcore `Config` for ecosystem-shared settings:
 
 ```rust
 // src/config.rs (modified)
-pub struct ApexeConfig {
+pub struct CallPactConfig {
     // apexe-specific settings (kept)
     pub scan_depth: u32,
     pub json_output_preference: bool,
@@ -685,7 +685,7 @@ pub struct ApexeConfig {
 }
 ```
 
-The `core_config` field provides access to apcore's standard settings (log level, timeout, registry configuration) while apexe-specific settings (scan depth, cache directory, bindings directory) remain on `ApexeConfig`.
+The `core_config` field provides access to apcore's standard settings (log level, timeout, registry configuration) while apexe-specific settings (scan depth, cache directory, bindings directory) remain on `CallPactConfig`.
 
 The 4-tier precedence from apcore-cli `ConfigResolver` is adopted: CLI flags > env vars > config file > defaults.
 
@@ -740,8 +740,8 @@ The public API surface shrinks in v0.1.0. Only these items are `pub`:
 ```rust
 // src/lib.rs
 pub mod cli;        // Cli struct, Commands enum
-pub mod config;     // ApexeConfig, load_config()
-pub mod errors;     // ApexeError + From<ApexeError> for ModuleError
+pub mod config;     // CallPactConfig, load_config()
+pub mod errors;     // CallPactError + From<CallPactError> for ModuleError
 pub mod models;     // ScannedCLITool, ScannedCommand, ScannedFlag, ScannedArg (unchanged)
 pub mod scanner;    // ScanOrchestrator (unchanged)
 pub mod adapter;    // CliToolConverter, convert_tool()
@@ -757,8 +757,8 @@ ScannedCLITool ──[CliToolConverter]──> Vec<ScannedModule>
 ScannedModule  ──[YAMLWriter]────────> .binding.yaml files
 ScannedModule  ──[RegistryWriter]────> Registry entries
 ScannedModule  ──[CliModule::from]───> Module impl (runtime)
-ApexeError     ──[From impl]────────> ModuleError
-ApexeConfig    ──[contains]──────────> apcore::Config
+CallPactError     ──[From impl]────────> ModuleError
+CallPactConfig    ──[contains]──────────> apcore::Config
 ```
 
 ### 7.3 CLI Interface (Unchanged)
@@ -876,7 +876,7 @@ Per-request flow:
 |---|---|
 | `src/lib.rs` | Update mod declarations (add adapter, module, output; remove binding) |
 | `src/cli/mod.rs` | Update `ScanArgs::execute()` and `ServeArgs::execute()` to use new modules |
-| `src/errors.rs` | Add `From<ApexeError> for ModuleError` |
+| `src/errors.rs` | Add `From<CallPactError> for ModuleError` |
 | `src/config.rs` | Add `core_config: apcore::Config` field |
 | `Cargo.toml` | Add apcore ecosystem deps, remove axum and anyhow |
 
@@ -930,7 +930,7 @@ Each new module includes `#[cfg(test)] mod tests` with:
 - **CliModule**: Test `execute()` with mock subprocess, test `preflight()` injection detection, test `input_schema()`/`output_schema()` return values.
 - **Output**: Test `YamlOutput::write()` with temp directories, test verification failure handling, test dry-run mode.
 - **Governance**: Test `AclManager::generate_default()` rule categorization, test `AuditManager` log format, test `SandboxManager` timeout behavior.
-- **Errors**: Test every `From<ApexeError> for ModuleError` mapping, verify error codes, verify ai_guidance presence.
+- **Errors**: Test every `From<CallPactError> for ModuleError` mapping, verify error codes, verify ai_guidance presence.
 
 ### 10.2 Integration Tests
 
@@ -985,7 +985,7 @@ cargo test --all-features
 | Task | Feature Spec | Dependencies |
 |---|---|---|
 | Add apcore ecosystem crates to Cargo.toml | -- | None |
-| Implement `From<ApexeError> for ModuleError` | F6 | None |
+| Implement `From<CallPactError> for ModuleError` | F6 | None |
 | Implement `CliToolConverter` (adapter layer) | F1 | None |
 | Write adapter unit tests (~30 tests) | F1 | F1 |
 
@@ -1037,7 +1037,7 @@ cargo test --all-features
 
 | Task | Feature Spec | Dependencies |
 |---|---|---|
-| Integrate apcore Config into ApexeConfig | F7 | None |
+| Integrate apcore Config into CallPactConfig | F7 | None |
 | Update CLI module for new flags (--require-auth, --sandbox, --verify, --dry-run) | F7 | F4, F5 |
 | Update ScanArgs::execute() to use new output layer | F3 | F3 |
 | Write config tests (~10 tests) | F7 | F7 |
@@ -1104,7 +1104,7 @@ src/
 ├── lib.rs               # Updated mod declarations
 ├── cli/mod.rs           # Updated execute() methods
 ├── config.rs            # Modified: adds apcore Config
-├── errors.rs            # Modified: adds From<ApexeError> for ModuleError
+├── errors.rs            # Modified: adds From<CallPactError> for ModuleError
 ├── models/mod.rs        # Unchanged
 ├── scanner/             # Unchanged (all files)
 ├── adapter/             # NEW

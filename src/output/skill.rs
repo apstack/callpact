@@ -9,12 +9,12 @@ use serde_json::{Map, Value};
 ///
 /// Each module becomes `.claude/skills/<module_id>/SKILL.md` — directly
 /// usable by Claude Code as a skill without any additional conversion step,
-/// closing the gap between "apexe scans a CLI tool" and "an agent can use it
+/// closing the gap between "CallPact scans a CLI tool" and "an agent can use it
 /// as a skill".
 ///
 /// The document is rendered here rather than by apcore-toolkit's
 /// `ModuleStyle::Skill` formatter because that formatter is schema-generic and
-/// cannot see apexe's `x-apexe-*` keywords: it drops `x-apexe-conflicts-with`
+/// cannot see CallPact's `x-apexe-*` keywords: it drops `x-apexe-conflicts-with`
 /// entirely, collapses the `["string", "boolean"]` type of an
 /// `x-apexe-value-optional` flag to `any`, and prints man-page invocations as
 /// JSON objects whose only populated field is `title`. The section structure
@@ -414,7 +414,7 @@ fn required_names(schema: &Map<String, Value>) -> Vec<String> {
 
 /// Render the `## Examples` body as a list of sections.
 ///
-/// apexe's examples are man-page invocation strings carried in
+/// CallPact's examples are man-page invocation strings carried in
 /// [`apcore::module::ModuleExample::title`] with no inputs or output, so a JSON
 /// dump of the struct buries the command line among two always-null fields.
 /// Those render as a command-line bullet list; an example that does carry

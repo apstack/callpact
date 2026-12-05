@@ -421,7 +421,7 @@ pub fn user_overlay_dir(config_dir: &Path) -> PathBuf {
 
 /// Well-known locations a packaged corpus may be installed to.
 ///
-/// apexe ships no overlays of its own: the corpus lives in
+/// CallPact ships no overlays of its own: the corpus lives in
 /// [cli-permissions](https://github.com/aiperceivable/cli-permissions) and is
 /// installed separately. These paths exist so that installing it through a
 /// package manager is enough — without them every user would have to discover
@@ -476,7 +476,7 @@ mod tests {
 
     /// The corpus these tests read, or `None` when this checkout has none.
     ///
-    /// apexe ships no overlays: the corpus is a separate repository, so a test
+    /// CallPact ships no overlays: the corpus is a separate repository, so a test
     /// that needs real entries needs it on disk. `CALLPACT_TEST_CORPUS` names it —
     /// CI sets that — and otherwise a sibling `cli-permissions` checkout is
     /// found, which is the ordinary local layout.
@@ -554,7 +554,7 @@ mod tests {
     ///
     /// `load_dir` reports a malformed file rather than skipping it, so this
     /// fails loudly if one is broken. There is no shipped count to compare
-    /// against any more — apexe carries no overlays of its own — so the
+    /// against any more — CallPact carries no overlays of its own — so the
     /// assertion is that the corpus is non-empty and every file in it loaded.
     #[test]
     fn test_corpus_overlays_all_parse() {

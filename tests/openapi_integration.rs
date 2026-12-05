@@ -6,9 +6,9 @@ use std::sync::{
 
 use apcore::{ErrorCode, ModuleError};
 use apcore_surfaces::toolkit::ScannedModule;
-use apexe::module::{build_executor_with_openapi, ExecutorOptions, ModuleFilter};
-use apexe::openapi::OpenApiOptions;
 use axum::{routing::get, Json, Router};
+use callpact::module::{build_executor_with_openapi, ExecutorOptions, ModuleFilter};
+use callpact::openapi::OpenApiOptions;
 use serde_json::{json, Value};
 use tempfile::TempDir;
 
@@ -182,7 +182,7 @@ async fn test_openapi_import_preserves_cli_modules_and_refuses_collisions() {
         vec![],
         "exec:///bin/echo".into(),
     );
-    apexe::output::YamlOutput::without_verification()
+    callpact::output::YamlOutput::without_verification()
         .write(&[module], dir.path(), false)
         .unwrap();
     let mut source = source(&dir, &document(), "http://127.0.0.1:1");
@@ -227,12 +227,12 @@ async fn test_openapi_import_fails_on_missing_origin_and_unsupported_query_encod
 async fn test_mcp_and_a2a_build_with_imported_openapi() {
     let dir = TempDir::new().unwrap();
     let source = source(&dir, &document(), "http://127.0.0.1:1");
-    apexe::mcp::McpServerBuilder::new()
+    callpact::mcp::McpServerBuilder::new()
         .bindings_dir(dir.path())
         .build_with_openapi(&source)
         .await
         .unwrap();
-    let (executor, config) = apexe::a2a::A2aServerBuilder::new()
+    let (executor, config) = callpact::a2a::A2aServerBuilder::new()
         .bindings_dir(dir.path())
         .prepare_with_openapi(&source)
         .await

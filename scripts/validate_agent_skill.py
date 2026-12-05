@@ -39,7 +39,7 @@ def main() -> int:
     try:
         if args.action == 'prepare':
             home = Path.home().resolve()
-            bindings = (args.bindings_dir or home/'.apexe/bindings').expanduser().resolve()
+            bindings = (args.bindings_dir or home/'.callpact/bindings').expanduser().resolve()
             options = {'agents': args.agents, 'scope': args.scope, 'home': str(home),
                        'bindings': str(bindings), 'bindings_override': str(bindings),
                        **{agent+'_model': getattr(args, agent+'_model') for agent in AGENTS},

@@ -31,7 +31,7 @@ impl Fixture {
     }
 
     fn config_dir(&self) -> PathBuf {
-        self.home.path().join(".apexe")
+        self.home.path().join(".callpact")
     }
 
     fn bindings(&self) -> PathBuf {
@@ -85,7 +85,7 @@ impl Fixture {
 
     fn binding(&self, module_id: &str) {
         let module = self.module(module_id);
-        apexe::output::YamlOutput::without_verification()
+        callpact::output::YamlOutput::without_verification()
             .write(&[module], &self.bindings(), false)
             .unwrap();
     }
@@ -184,7 +184,7 @@ fn test_merge_default_retires_the_grant_of_a_route_the_rescan_dropped() {
     ];
     let path = fixture.acl_path();
     std::fs::create_dir_all(fixture.config_dir()).unwrap();
-    apexe::governance::AclManager::generate_default(&wider)
+    callpact::governance::AclManager::generate_default(&wider)
         .write_config(&path)
         .unwrap();
 
@@ -192,7 +192,7 @@ fn test_merge_default_retires_the_grant_of_a_route_the_rescan_dropped() {
     // ever stops producing an allow (apcore defaults `open_world` to true, which
     // disqualifies a module from the generated allow rule), the prune assertion
     // below would pass for the wrong reason.
-    let before = apexe::governance::AclManager::from_config(&path).unwrap();
+    let before = callpact::governance::AclManager::from_config(&path).unwrap();
     assert_eq!(
         before.explain_external("cli.git.log").effect,
         "allow",
@@ -201,7 +201,7 @@ fn test_merge_default_retires_the_grant_of_a_route_the_rescan_dropped() {
 
     // `git` is rescanned and now produces only `status`; `docker` is untouched.
     let narrowed = vec![fixture.module("cli.git.status")];
-    let merged = apexe::governance::AclManager::merge_default(&path, &narrowed).unwrap();
+    let merged = callpact::governance::AclManager::merge_default(&path, &narrowed).unwrap();
 
     let dropped = merged.explain_external("cli.git.log");
     assert_eq!(

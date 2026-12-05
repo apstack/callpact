@@ -8,7 +8,7 @@
 //! scanned into a non-default directory got a server with no tools at all.
 //!
 //! Carrying the flags across is only half of it — every path in a snippet is
-//! also resolved against apexe's current directory, because the client that
+//! also resolved against CallPact's current directory, because the client that
 //! runs the snippet launches `apexe` from its own. See [`path_str`].
 
 use std::path::{Path, PathBuf};
@@ -201,7 +201,7 @@ fn push_bool_flag(args: &mut Vec<String>, flag: &str, enabled: bool) {
     }
 }
 
-/// Render a path for argv, resolved against apexe's current directory.
+/// Render a path for argv, resolved against CallPact's current directory.
 ///
 /// A snippet is not executed where it was generated. The MCP client launches
 /// `apexe` from *its own* working directory — Claude Desktop's is `/`, Cursor's

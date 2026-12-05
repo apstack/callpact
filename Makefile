@@ -40,7 +40,7 @@ test-scripts:
 	$(PYTHON) -m unittest discover -s scripts/tests -v
 
 test-examples: build
-	$(PYTHON) scripts/validate_examples.py --apexe "$(TARGET_DIR)/debug/callpact" --corpus "$(CORPUS)" --report "$(RUNTIME_REPORT_DIR)/examples.json"
+	$(PYTHON) scripts/validate_examples.py --callpact "$(TARGET_DIR)/debug/callpact" --corpus "$(CORPUS)" --report "$(RUNTIME_REPORT_DIR)/examples.json"
 
 fmt:
 	cargo fmt --all

@@ -1,4 +1,4 @@
-# AGENTS.md — apexe Development & Code Quality Specification
+# AGENTS.md — CallPact Development & Code Quality Specification
 
 ## Project Overview
 
@@ -60,7 +60,7 @@ move a decision into a layer that does not own it.
 | Scanner / overlay | the declared surface and its grammar | widen the surface to make one call succeed; write an overlay from memory |
 | Executor | how an admitted route runs (native argv, scanned argv passthrough, module JSON, MCP/A2A) | admit scanned grammar through the native path; add a third execution surface for a case an existing one covers |
 | ACL / approval | who may call what, and where a human must confirm | use a catch-all to make a policy question disappear; change an annotation to clear a prompt |
-| Host integration | how a client's commands enter apexe | wrap a call that is already governed, or route a shim-governed host through `exec` |
+| Host integration | how a client's commands enter CallPact | wrap a call that is already governed, or route a shim-governed host through `exec` |
 
 The operator-facing rules live in [`docs/overlays.md`](docs/overlays.md) and
 [the user manual](docs/user-manual.md#coverage-policy-and-access-are-three-gates). Keep

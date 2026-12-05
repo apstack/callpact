@@ -1,5 +1,5 @@
 ---
-name: apexe
+name: callpact
 description: Route external CLI commands through explicit callpact exec when a project or operator has selected CallPact and the agent lacks a configured shell or hook. Use the configured entry point directly when shell or MCP integration is already active.
 license: Apache-2.0
 ---
@@ -8,7 +8,7 @@ license: Apache-2.0
 
 Use the execution route already selected for this project or task.
 
-- **Configured terminal integration.** For commands covered by `apexe-sh`, PATH
+- **Configured terminal integration.** For commands covered by `callpact-sh`, PATH
   shims or the Claude Code `PreToolUse` hook, use the host terminal with ordinary
   command syntax. The integration routes the call to CallPact. Treat an uncovered
   command as a coverage gap when the task requires governed execution.

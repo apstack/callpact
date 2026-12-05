@@ -4,9 +4,9 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use serde_yaml::{Mapping, Value};
 
-use crate::config::ApexeConfig;
+use crate::config::CallPactConfig;
 
-/// Persistent updates to apexe's own configuration file.
+/// Persistent updates to CallPact's own configuration file.
 #[derive(Debug, clap::Subcommand, Serialize, Deserialize)]
 pub enum ConfigAction {
     /// Set a configuration value without replacing other settings.
@@ -21,7 +21,7 @@ pub enum ConfigAction {
 }
 
 impl ConfigAction {
-    pub(super) fn execute(self, config: &ApexeConfig) -> anyhow::Result<()> {
+    pub(super) fn execute(self, config: &CallPactConfig) -> anyhow::Result<()> {
         match self {
             Self::Set { key, value } => {
                 anyhow::ensure!(

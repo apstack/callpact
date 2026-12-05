@@ -54,10 +54,10 @@ def run(apexe, corpus, shims):
             verdict = json.loads(probe.stdout)
             if not any(not item["allowed"] for item in verdict["path_guard"]):
                 raise RuntimeError("Preflight did not identify the protected path")
-        acl = home / ".apexe/acl.yaml"
+        acl = home / ".callpact/acl.yaml"
         acl.write_text("version: '1.0'\ndefault_effect: deny\nrules: []\n", encoding="utf-8")
         invoke(apexe, arguments, environment, work, False)
-        audit = (home / ".apexe/audit.jsonl").read_text(encoding="utf-8")
+        audit = (home / ".callpact/audit.jsonl").read_text(encoding="utf-8")
         entries = [json.loads(line) for line in audit.splitlines()]
         if not any(entry.get("event") == "refusal" or entry.get("decision") == "deny" for entry in entries):
             raise RuntimeError("Expected an audited policy denial")
@@ -73,14 +73,14 @@ def run_shims(apexe, environment, work, home):
     invoke(apexe, ["env", "--reload"], environment, work)
     if startup.read_text(encoding="utf-8") != original_startup:
         raise RuntimeError("Reload unexpectedly changed shell startup configuration")
-    manifest = json.loads((home / ".apexe/bin/.apexe-shims.json").read_text())
+    manifest = json.loads((home / ".callpact/bin/.apexe-shims.json").read_text())
     if not {"cat", "head"}.issubset(manifest["commands"]):
         raise RuntimeError("Native example requires reviewed cat/head shim capabilities; provide --corpus")
     shell = shutil.which("bash", path=os.defpath)
     if not shell:
         raise RuntimeError("The native example requires bash")
-    script = ('test "$(command -v cat)" = "$HOME/.apexe/bin/cat" && '
-              'test "$(command -v head)" = "$HOME/.apexe/bin/head" || exit 1\n'
+    script = ('test "$(command -v cat)" = "$HOME/.callpact/bin/cat" && '
+              'test "$(command -v head)" = "$HOME/.callpact/bin/head" || exit 1\n'
               'cat sample.txt | head -n1')
     result = subprocess.run([shell, "--noprofile", "--rcfile", str(startup),
                              "-i", "-c", script], env=environment, cwd=work,
@@ -88,7 +88,7 @@ def run_shims(apexe, environment, work, home):
     if result.returncode or result.stdout != "one\n":
         raise RuntimeError(f"Native pipeline failed: {result.stderr}")
     invoke(apexe, ["env", "--disable"], environment, work)
-    if (home / ".apexe/bin/cat").exists():
+    if (home / ".callpact/bin/cat").exists():
         raise RuntimeError("Owned shims were not removed")
     if "# >>> apexe shims" in startup.read_text(encoding="utf-8"):
         raise RuntimeError("Owned shell startup block was not removed")
@@ -98,13 +98,13 @@ def run_shims(apexe, environment, work, home):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--apexe", default="callpact")
+    parser.add_argument("--callpact", "--apexe", dest="apexe", default="callpact")
     parser.add_argument("--corpus", type=Path, help="Reviewed cli-permissions overlays directory")
     parser.add_argument("--shims", action="store_true", help="Include the native cat/head pipeline")
     arguments = parser.parse_args()
     executable = shutil.which(arguments.apexe)
     if not executable:
-        parser.error("CallPact executable was not found; build it or supply --apexe")
+        parser.error("CallPact executable was not found; build it or supply --callpact")
     print(json.dumps(run(str(Path(executable).resolve()), arguments.corpus, arguments.shims), indent=2))
 
 

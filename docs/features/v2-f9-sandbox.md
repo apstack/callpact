@@ -228,7 +228,7 @@ Platform tests:
 | File | Change |
 |---|---|
 | `src/governance/sandbox.rs` (new) | Config types, PathSpelling, MountPlan, backend translators, runtime, plan, check |
-| `src/config.rs` | `SandboxConfig`, `ApexeConfig.sandbox`, template |
+| `src/config.rs` | `SandboxConfig`, `CallPactConfig.sandbox`, template |
 | `src/cli/sandbox.rs` (new) | `sandbox check` |
 | `src/cli/mod.rs` | command dispatch; `sandbox` |
 | `src/cli/exec.rs` | dry-run sandbox field |

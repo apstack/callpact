@@ -14,7 +14,7 @@
 //! would close it and take the operational record with it: an ACL denial, an
 //! approval denial or a schema rejection never reaches
 //! [`CliModule::execute`](crate::module::CliModule), which is the only other
-//! thing in apexe that emits a per-call event, and those events are `info!`-level
+//! thing in CallPact that emits a per-call event, and those events are `info!`-level
 //! success records in any case. A refused call would simply vanish from the log.
 //!
 //! This middleware is the operational half on its own: one `ERROR` record per
@@ -46,7 +46,7 @@ const STALE_SWEEP_THRESHOLD: usize = 1024;
 
 /// Age past which an unreleased timing entry is treated as abandoned.
 ///
-/// Comfortably beyond apexe's own default per-call timeout, so a slow but live
+/// Comfortably beyond CallPact's own default per-call timeout, so a slow but live
 /// call is never swept out from under itself — the only cost of doing so would
 /// be a `duration_ms` of 0 on its eventual failure record.
 const STALE_ENTRY_AGE: std::time::Duration = std::time::Duration::from_secs(3600);

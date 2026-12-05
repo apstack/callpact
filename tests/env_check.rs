@@ -27,7 +27,7 @@ impl Fixture {
     }
 
     fn directory(&self) -> PathBuf {
-        self.home.path().join(".apexe/bin")
+        self.home.path().join(".callpact/bin")
     }
 
     fn command(&self) -> Command {
@@ -91,14 +91,18 @@ impl Fixture {
             "variant":"unknown","streaming_stdin_safe":true,"short_flag_bundling":true,
             "cross_flag_ordering":false}),
         );
-        apexe::output::YamlOutput::without_verification()
-            .write(&[module], &self.home.path().join(".apexe/bindings"), false)
+        callpact::output::YamlOutput::without_verification()
+            .write(
+                &[module],
+                &self.home.path().join(".callpact/bindings"),
+                false,
+            )
             .unwrap();
     }
 
     fn write_acl(&self, contents: &str) {
-        std::fs::create_dir_all(self.home.path().join(".apexe")).unwrap();
-        std::fs::write(self.home.path().join(".apexe/acl.yaml"), contents).unwrap();
+        std::fs::create_dir_all(self.home.path().join(".callpact")).unwrap();
+        std::fs::write(self.home.path().join(".callpact/acl.yaml"), contents).unwrap();
     }
 
     fn change_manifest(&self, change: impl FnOnce(&mut Value)) {
@@ -109,10 +113,10 @@ impl Fixture {
     }
 
     fn change_binding(&self, change: impl FnOnce(&mut ScannedModule)) {
-        let directory = self.home.path().join(".apexe/bindings");
-        let mut modules = apexe::output::load_modules_from_dir(&directory, None).unwrap();
+        let directory = self.home.path().join(".callpact/bindings");
+        let mut modules = callpact::output::load_modules_from_dir(&directory, None).unwrap();
         change(&mut modules[0]);
-        apexe::output::YamlOutput::without_verification()
+        callpact::output::YamlOutput::without_verification()
             .write(&modules, &directory, false)
             .unwrap();
     }
@@ -142,7 +146,7 @@ fn test_env_check_passes_without_executing_or_modifying_installation() {
         startup,
         std::fs::read(fixture.home.path().join(".profile")).unwrap()
     );
-    assert!(!fixture.home.path().join(".apexe/audit.jsonl").exists());
+    assert!(!fixture.home.path().join(".callpact/audit.jsonl").exists());
 }
 
 #[test]
@@ -312,7 +316,7 @@ fn test_env_check_reports_missing_corrupt_or_empty_bindings() {
         let path = fixture
             .home
             .path()
-            .join(".apexe/bindings/cli.cat.binding.yaml");
+            .join(".callpact/bindings/cli.cat.binding.yaml");
         match replacement {
             "corrupt" => std::fs::write(path, "bindings: [").unwrap(),
             _ => std::fs::remove_file(path).unwrap(),
@@ -337,7 +341,7 @@ fn test_env_check_warns_on_a_retained_tombstone() {
         fixture
             .home
             .path()
-            .join(".apexe/bindings/cli.cat.binding.yaml"),
+            .join(".callpact/bindings/cli.cat.binding.yaml"),
     )
     .unwrap();
     fixture.change_manifest(|manifest| {
@@ -380,7 +384,7 @@ fn test_env_check_reports_missing_or_malformed_acl() {
         if let Some(contents) = contents {
             fixture.write_acl(contents);
         } else {
-            std::fs::remove_file(fixture.home.path().join(".apexe/acl.yaml")).unwrap();
+            std::fs::remove_file(fixture.home.path().join(".callpact/acl.yaml")).unwrap();
         }
         fixture
             .check()
@@ -399,12 +403,12 @@ fn test_env_check_uses_installed_bindings_pattern_and_explicit_acl() {
         fixture
             .home
             .path()
-            .join(".apexe/bindings/cli.cat.binding.yaml"),
+            .join(".callpact/bindings/cli.cat.binding.yaml"),
         bindings.join("cat.yaml"),
     )
     .unwrap();
     let acl = fixture.home.path().join("custom-acl.yaml");
-    std::fs::rename(fixture.home.path().join(".apexe/acl.yaml"), &acl).unwrap();
+    std::fs::rename(fixture.home.path().join(".callpact/acl.yaml"), &acl).unwrap();
     fixture.change_manifest(|manifest| {
         manifest["bindings_dir"] = json!(bindings);
         manifest["bindings_pattern"] = json!("*.yaml");
@@ -488,9 +492,9 @@ fn test_env_check_missing_installation_creates_only_diagnostic_logs() {
         .code(1)
         .stdout(contains("[FAIL] MANIFEST"));
     for name in ["bindings", "cache", "bin", "config.yaml", "audit.jsonl"] {
-        assert!(!home.path().join(".apexe").join(name).exists());
+        assert!(!home.path().join(".callpact").join(name).exists());
     }
-    assert!(home.path().join(".apexe/log").is_dir());
+    assert!(home.path().join(".callpact/log").is_dir());
 }
 
 #[test]
@@ -564,11 +568,11 @@ fn test_env_check_reports_changed_contract_route_and_filter() {
                 fixture
                     .home
                     .path()
-                    .join(".apexe/bindings/cli.cat.binding.yaml"),
+                    .join(".callpact/bindings/cli.cat.binding.yaml"),
                 fixture
                     .home
                     .path()
-                    .join(".apexe/bindings/duplicate.binding.yaml"),
+                    .join(".callpact/bindings/duplicate.binding.yaml"),
             )
             .map(|_| ())
             .unwrap(),
@@ -626,7 +630,7 @@ fn test_env_check_reports_all_independent_failures() {
         fixture
             .home
             .path()
-            .join(".apexe/bindings/cli.cat.binding.yaml"),
+            .join(".callpact/bindings/cli.cat.binding.yaml"),
     )
     .unwrap();
     fixture.write_acl("rules: [");
@@ -716,8 +720,8 @@ fn test_env_check_warns_about_legacy_scripts_without_creating_them() {
 #[test]
 fn test_env_check_rejects_reserved_persistent_helper_routes() {
     for name in [
-        "apexe-activate.sh",
-        "apexe-deactivate.sh",
+        "callpact-activate.sh",
+        "callpact-deactivate.sh",
         ".apexe-source-scripts.json",
     ] {
         let fixture = Fixture::new();
@@ -740,11 +744,11 @@ fn test_env_check_rejects_reserved_persistent_helper_routes() {
 fn test_env_check_reports_missing_modified_and_corrupt_persistent_scripts() {
     for change in ["missing", "modified", "record"] {
         let fixture = Fixture::new();
-        let directory = fixture.home.path().join(".apexe/bin");
+        let directory = fixture.home.path().join(".callpact/bin");
         match change {
-            "missing" => std::fs::remove_file(directory.join("apexe-activate.sh")).unwrap(),
+            "missing" => std::fs::remove_file(directory.join("callpact-activate.sh")).unwrap(),
             "modified" => {
-                std::fs::write(directory.join("apexe-deactivate.sh"), "modified").unwrap()
+                std::fs::write(directory.join("callpact-deactivate.sh"), "modified").unwrap()
             }
             "record" => {
                 std::fs::write(directory.join(".apexe-source-scripts.json"), "corrupt").unwrap()

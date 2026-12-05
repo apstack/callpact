@@ -1,7 +1,7 @@
-use super::sh::ENTRY_NAME;
+use super::sh::ENTRY_NAMES;
 use super::shell::Shell;
 use super::shim::{Manifest, Route, MANIFEST_VERSION};
-use crate::config::ApexeConfig;
+use crate::config::CallPactConfig;
 use crate::module::ModuleFilter;
 use crate::runtime_path::MANIFEST_NAME;
 use serde::{Deserialize, Serialize};
@@ -13,7 +13,7 @@ mod check;
 /// Enable, reload, disable or check governed shims, or print shell activation.
 #[derive(Debug, Default, clap::Args, Serialize, Deserialize)]
 #[command(
-    after_help = "Examples (default paths, bash/zsh):\n  callpact env --enable                         Install reviewed command shims\n  source ~/.apexe/bin/apexe-activate.sh        Activate in this terminal\n  callpact env --check                           Check installation and activation\n  source ~/.apexe/bin/apexe-deactivate.sh      Remove shims and restore this terminal\n\nEnabling cannot change the parent shell; source the activation helper.\nPATH shims cover eligible external commands; builtins and absolute paths can bypass them."
+    after_help = "Examples (default paths, bash/zsh):\n  callpact env --enable                         Install reviewed command shims\n  source ~/.callpact/bin/callpact-activate.sh        Activate in this terminal\n  callpact env --check                           Check installation and activation\n  source ~/.callpact/bin/callpact-deactivate.sh      Remove shims and restore this terminal\n\nEnabling cannot change the parent shell; source the activation helper.\nPATH shims cover eligible external commands; builtins and absolute paths can bypass them."
 )]
 pub struct EnvArgs {
     /// Install or update shims and configure automatic activation in new terminals.
@@ -23,12 +23,12 @@ pub struct EnvArgs {
     #[arg(long, conflicts_with_all = ["enable", "reload"])]
     pub disable: bool,
     /// Replace the entry point and activation scripts when the record that
-    /// proves this apexe owns them is gone.
+    /// proves this CallPact owns them is gone.
     ///
-    /// Files this apexe provably created — links to its own executable — are
-    /// always recovered. This flag additionally allows replacing apexe's
+    /// Files this CallPact provably created — links to its own executable — are
+    /// always recovered. This flag additionally allows replacing CallPact's
     /// reserved names (`apexe-sh`, the activation scripts) when nothing proves
-    /// they are apexe's. Command shims are never replaced by it.
+    /// they are CallPact's. Command shims are never replaced by it.
     #[arg(long)]
     #[serde(default)]
     pub replace_unowned: bool,
@@ -45,7 +45,7 @@ pub struct EnvArgs {
     /// The managed blocks put the shim directory first on `PATH` in every new
     /// terminal, where login-time tooling (pyenv, nvm, brew) then resolves its
     /// own `rm`/`ln`/`sort` through the shims and fails wherever the policy
-    /// denies them. Use this for a host that reaches apexe through `apexe-sh`
+    /// denies them. Use this for a host that reaches CallPact through `apexe-sh`
     /// (`callpact agent <host> --write`), so only the agent's shell is governed.
     /// Blocks a previous installation left behind are removed.
     #[arg(long, requires = "startup_config", conflicts_with = "rc_file")]
@@ -92,7 +92,7 @@ pub struct EnvArgs {
 }
 
 impl EnvArgs {
-    pub fn execute(self, config: &ApexeConfig) -> anyhow::Result<()> {
+    pub fn execute(self, config: &CallPactConfig) -> anyhow::Result<()> {
         if self.check {
             let directory = self
                 .shim_dir
@@ -151,7 +151,7 @@ impl EnvArgs {
         print_activation(&directory, self.shell.unwrap_or_default())
     }
 
-    fn refresh(mut self, directory: &Path, config: &ApexeConfig) -> anyhow::Result<()> {
+    fn refresh(mut self, directory: &Path, config: &CallPactConfig) -> anyhow::Result<()> {
         let previous = super::shim::read_manifest(directory)?;
         self.bindings_dir = self.bindings_dir.or(Some(previous.bindings_dir));
         self.acl = self.acl.or(previous.acl);
@@ -186,7 +186,7 @@ impl EnvArgs {
         }
     }
 
-    fn plan(&self, config: &ApexeConfig) -> anyhow::Result<(Manifest, Vec<AlsoOverride>)> {
+    fn plan(&self, config: &CallPactConfig) -> anyhow::Result<(Manifest, Vec<AlsoOverride>)> {
         let bindings =
             std::path::absolute(self.bindings_dir.as_deref().unwrap_or(&config.bindings_dir))?;
         let filter = ModuleFilter {
@@ -407,10 +407,10 @@ fn owned(path: &Path, manifest: &Manifest) -> bool {
 
 /// Whether `path` is a link to this executable.
 ///
-/// This is the shape of every entry apexe creates, so it proves ownership on its
+/// This is the shape of every entry CallPact creates, so it proves ownership on its
 /// own — without the installation record. The record is what made a lost
-/// `.apexe-shims.json` unrecoverable: every shim apexe had installed became
-/// "unowned" at once, including links that only apexe would have written.
+/// `.apexe-shims.json` unrecoverable: every shim CallPact had installed became
+/// "unowned" at once, including links that only CallPact would have written.
 fn links_to_executable(path: &Path, executable: &Path) -> bool {
     #[cfg(unix)]
     return std::fs::read_link(path).ok().as_deref() == Some(executable);
@@ -456,7 +456,9 @@ fn install(directory: &Path, mut manifest: Manifest, replace_unowned: bool) -> a
     for name in manifest.commands.keys() {
         create_entry(&manifest.executable, &entry_path(&stage.0, name))?;
     }
-    create_entry(&manifest.executable, &entry_path(&stage.0, ENTRY_NAME))?;
+    for name in ENTRY_NAMES {
+        create_entry(&manifest.executable, &entry_path(&stage.0, name))?;
+    }
     std::fs::write(stage.0.join(super::activation::NAME), script)?;
     std::fs::write(
         stage.0.join(super::activation::DEACTIVATE_NAME),
@@ -486,7 +488,7 @@ fn install(directory: &Path, mut manifest: Manifest, replace_unowned: bool) -> a
 ///
 /// The record is deliberately not a refusal: nothing was refused. It names the
 /// action so a later reader can tell an uninstall from a broken install.
-fn report_disable(config: &ApexeConfig, directory: &Path, installed: Option<(usize, usize)>) {
+fn report_disable(config: &CallPactConfig, directory: &Path, installed: Option<(usize, usize)>) {
     use std::io::IsTerminal;
     let audit = crate::governance::AuditManager::new(&config.audit_log);
     audit.log_governance_event(
@@ -502,14 +504,14 @@ fn report_disable(config: &ApexeConfig, directory: &Path, installed: Option<(usi
     }
     match installed {
         Some((commands, routes)) => eprintln!(
-            "Removed {commands} command shim(s) ({routes} route(s)) and the apexe-sh entry point \
+            "Removed {commands} command shim(s) ({routes} route(s)) and the CallPact shell entry points \
              from {}.\nThis shell and every host configured to use it now run commands \
              ungoverned; the action is recorded in {}.",
             directory.display(),
             config.audit_log.display()
         ),
         None => eprintln!(
-            "Removed the apexe shim layer from {}; commands now run ungoverned until \
+            "Removed the CallPact shim layer from {}; commands now run ungoverned until \
              'callpact env --enable' is run again.",
             directory.display()
         ),
@@ -524,7 +526,7 @@ fn report_disable(config: &ApexeConfig, directory: &Path, installed: Option<(usi
 /// got a reviewed shim while the starter ACL listed no rule for it — the shim
 /// existed only to be denied, and the refusal arrived later with no hint that
 /// the installation itself was the mismatch.
-fn report_acl_coverage(directory: &Path, config: &ApexeConfig) {
+fn report_acl_coverage(directory: &Path, config: &CallPactConfig) {
     use std::io::IsTerminal;
     let Ok(manifest) = super::shim::read_manifest(directory) else {
         return;
@@ -775,10 +777,14 @@ fn publish_entries(directory: &Path, stage: &Path, manifest: &Manifest) -> anyho
         stage.join(super::activation::DEACTIVATE_NAME),
         directory.join(super::activation::DEACTIVATE_NAME),
     )?;
-    std::fs::rename(
-        entry_path(stage, ENTRY_NAME),
-        entry_path(directory, ENTRY_NAME),
-    )?;
+    for name in ENTRY_NAMES {
+        let destination = entry_path(directory, name);
+        #[cfg(windows)]
+        if destination.exists() {
+            std::fs::remove_file(&destination)?;
+        }
+        std::fs::rename(entry_path(stage, name), destination)?;
+    }
     std::fs::rename(stage.join(MANIFEST_NAME), directory.join(MANIFEST_NAME))?;
     Ok(())
 }
@@ -799,7 +805,7 @@ fn remove_stale_entries(directory: &Path, manifest: &Manifest) -> anyhow::Result
             continue;
         }
         let path = entry.path();
-        // Only links this apexe owns: a file an operator put there is theirs.
+        // Only links this CallPact owns: a file an operator put there is theirs.
         if !links_to_executable(&path, &manifest.executable) {
             continue;
         }
@@ -810,7 +816,7 @@ fn remove_stale_entries(directory: &Path, manifest: &Manifest) -> anyhow::Result
 }
 
 fn reserved_shim_name(name: &str) -> bool {
-    name == ENTRY_NAME
+    ENTRY_NAMES.contains(&name.strip_suffix(".exe").unwrap_or(name))
         || name == super::activation::NAME
         || name == super::activation::DEACTIVATE_NAME
         || super::source_scripts::reserved_name(name)
@@ -875,29 +881,31 @@ fn verify_entry(
     old: Option<&Manifest>,
     replace_unowned: bool,
 ) -> anyhow::Result<()> {
-    let entry = entry_path(directory, ENTRY_NAME);
-    if std::fs::symlink_metadata(&entry).is_err() {
-        return Ok(());
-    }
-    let ours = old.is_some_and(|manifest| owned(&entry, manifest))
-        || links_to_executable(&entry, &manifest.executable);
-    if ours {
-        return Ok(());
-    }
-    anyhow::ensure!(
-        replace_unowned,
-        "Refusing to overwrite unowned entry point {}: it is {}, and no installation \
+    for name in ENTRY_NAMES {
+        let entry = entry_path(directory, name);
+        if std::fs::symlink_metadata(&entry).is_err() {
+            continue;
+        }
+        let ours = old.is_some_and(|manifest| owned(&entry, manifest))
+            || links_to_executable(&entry, &manifest.executable);
+        if ours {
+            continue;
+        }
+        anyhow::ensure!(
+            replace_unowned,
+            "Refusing to overwrite unowned entry point {}: it is {}, and no installation \
          record ({}) claims it. Run 'callpact env --enable --replace-unowned' to replace \
          it, or move it aside and retry.",
-        entry.display(),
-        describe_occupant(&entry),
-        directory.join(MANIFEST_NAME).display()
-    );
-    eprintln!(
-        "Replacing unowned entry point {} ({})",
-        entry.display(),
-        describe_occupant(&entry)
-    );
+            entry.display(),
+            describe_occupant(&entry),
+            directory.join(MANIFEST_NAME).display()
+        );
+        eprintln!(
+            "Replacing unowned entry point {} ({})",
+            entry.display(),
+            describe_occupant(&entry)
+        );
+    }
     Ok(())
 }
 
@@ -945,14 +953,16 @@ fn uninstall(directory: &Path) -> anyhow::Result<()> {
             std::fs::remove_file(directory.join(name))?;
         }
     }
-    let entry = entry_path(directory, ENTRY_NAME);
-    if std::fs::symlink_metadata(&entry).is_ok() {
-        anyhow::ensure!(
-            owned(&entry, &manifest),
-            "Refusing to remove unowned entry point {}",
-            entry.display()
-        );
-        std::fs::remove_file(entry)?;
+    for name in ENTRY_NAMES {
+        let entry = entry_path(directory, name);
+        if std::fs::symlink_metadata(&entry).is_ok() {
+            anyhow::ensure!(
+                owned(&entry, &manifest),
+                "Refusing to remove unowned entry point {}",
+                entry.display()
+            );
+            std::fs::remove_file(entry)?;
+        }
     }
     std::fs::remove_file(directory.join(MANIFEST_NAME))?;
     Ok(())

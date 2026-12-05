@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use apcore_surfaces::toolkit::ScannedModule;
 use serde::{Deserialize, Serialize};
 
-use crate::config::ApexeConfig;
+use crate::config::CallPactConfig;
 use crate::scanner::ScanOrchestrator;
 
 const FALLBACK_TOOLS: &[&str] = &["cat", "head", "ls", "wc"];
@@ -13,7 +13,7 @@ const OWNER_KEY: &str = "apexe_init_source";
 /// Prepare reviewed command bindings and a starter ACL for this machine.
 #[derive(Debug, clap::Args, Serialize, Deserialize)]
 #[command(
-    after_help = "Examples:\n  callpact init                                Prepare this machine\n  callpact init --overlays https://github.com/acme/team-corpus\n                                            Use another corpus repository\n  callpact init --overlays <corpus.tar.gz>      Install one release archive\n  callpact init --ref main --overlays <repo>    Pin a Git branch, tag or commit\n  callpact init --offline --format json         Use cached or local rules\n  callpact init --refresh                       Refresh unchanged init-owned bindings\n\nNext: inspect 'callpact list --verbose', review the ACL, then use 'callpact exec',\n'callpact env --enable' or 'callpact serve --acl ~/.apexe/acl.yaml'."
+    after_help = "Examples:\n  callpact init                                Prepare this machine\n  callpact init --overlays https://github.com/acme/team-corpus\n                                            Use another corpus repository\n  callpact init --overlays <corpus.tar.gz>      Install one release archive\n  callpact init --ref main --overlays <repo>    Pin a Git branch, tag or commit\n  callpact init --offline --format json         Use cached or local rules\n  callpact init --refresh                       Refresh unchanged init-owned bindings\n\nNext: inspect 'callpact list --verbose', review the ACL, then use 'callpact exec',\n'callpact env --enable' or 'callpact serve --acl ~/.callpact/acl.yaml'."
 )]
 pub struct InitArgs {
     /// Rules source for this invocation: an HTTPS/GitHub repository, a local
@@ -83,13 +83,13 @@ fn parse_source(value: &str) -> Result<String, String> {
 }
 
 impl InitArgs {
-    pub fn execute(self, config: &ApexeConfig) -> anyhow::Result<()> {
+    pub fn execute(self, config: &CallPactConfig) -> anyhow::Result<()> {
         self.execute_with_policy_profile(config, crate::governance::PolicyProfile::Developer)
     }
 
     pub(super) fn execute_with_policy_profile(
         self,
-        config: &ApexeConfig,
+        config: &CallPactConfig,
         profile: crate::governance::PolicyProfile,
     ) -> anyhow::Result<()> {
         self.validate(config)?;
@@ -174,7 +174,7 @@ impl InitArgs {
         Ok(())
     }
 
-    fn validate(&self, config: &ApexeConfig) -> anyhow::Result<()> {
+    fn validate(&self, config: &CallPactConfig) -> anyhow::Result<()> {
         anyhow::ensure!(
             (1..=5).contains(&config.scan_depth),
             "Initialization scan_depth must be between 1 and 5"
@@ -192,7 +192,7 @@ impl InitArgs {
 
     fn initialize(
         &self,
-        config: &ApexeConfig,
+        config: &CallPactConfig,
         orchestrator: &ScanOrchestrator,
         candidates: Vec<String>,
         degraded: bool,
@@ -243,7 +243,7 @@ impl InitArgs {
 
 fn save_bindings(
     scan: &super::ScanArgs,
-    config: &ApexeConfig,
+    config: &CallPactConfig,
     admitted: &[ScannedModule],
     existing: &[ScannedModule],
     acl: &std::path::Path,
@@ -267,7 +267,7 @@ fn save_bindings(
 }
 
 fn create_report(
-    config: &ApexeConfig,
+    config: &CallPactConfig,
     degraded: bool,
     warnings: Vec<String>,
 ) -> anyhow::Result<InitReport> {
@@ -285,7 +285,7 @@ fn create_report(
 }
 
 fn protected_bindings(
-    config: &ApexeConfig,
+    config: &CallPactConfig,
     selected: &[ScannedModule],
 ) -> anyhow::Result<Vec<ScannedModule>> {
     let mut protected = selected.to_vec();
@@ -304,7 +304,10 @@ fn protected_bindings(
     Ok(protected)
 }
 
-fn validate_write_pattern(config: &ApexeConfig, modules: &[ScannedModule]) -> anyhow::Result<()> {
+fn validate_write_pattern(
+    config: &CallPactConfig,
+    modules: &[ScannedModule],
+) -> anyhow::Result<()> {
     if config.bindings_pattern.is_none() || modules.is_empty() {
         return Ok(());
     }
@@ -319,7 +322,7 @@ fn validate_write_pattern(config: &ApexeConfig, modules: &[ScannedModule]) -> an
     Ok(())
 }
 
-fn validate_existing_acl(config: &ApexeConfig) -> anyhow::Result<()> {
+fn validate_existing_acl(config: &CallPactConfig) -> anyhow::Result<()> {
     let path = config.config_dir.join("acl.yaml");
     match std::fs::symlink_metadata(&path) {
         Ok(_) => {
@@ -331,7 +334,7 @@ fn validate_existing_acl(config: &ApexeConfig) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn scan_options(config: &ApexeConfig, tools: Vec<String>) -> super::ScanArgs {
+fn scan_options(config: &CallPactConfig, tools: Vec<String>) -> super::ScanArgs {
     super::ScanArgs {
         tools,
         output_dir: None,
@@ -672,7 +675,7 @@ mod tests {
         let rules = root.path().join("rules");
         std::fs::create_dir(&rules).unwrap();
         std::fs::write(rules.join("toy.json"), r#"{"schema_version":"1.1","command":"toy","variant":"unknown","mode":"authoritative","confidence":"low","flags":[{"long":"--ready","type":"boolean","description":"Test operation"}],"annotations":{"readonly":true,"open_world":false}}"#).unwrap();
-        let config = ApexeConfig {
+        let config = CallPactConfig {
             cache_dir: root.path().join("cache"),
             config_dir: root.path().join("config"),
             overlay_dirs: vec![rules],

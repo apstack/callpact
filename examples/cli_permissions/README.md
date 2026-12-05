@@ -71,7 +71,7 @@ change your standing configuration. It scans into `./output/cli-permissions/`,
 prints the generated ACL decision for each module, and prints a Claude Desktop
 or Cursor-compatible MCP configuration that includes `--acl`.
 
-Before serving a client, inspect `~/.apexe/acl.yaml`. The corpus makes the
+Before serving a client, inspect `~/.callpact/acl.yaml`. The corpus makes the
 binding more precise; it does not grant permission. Keep the generated
 default-deny policy and add only the module-level allowances your environment
 needs.

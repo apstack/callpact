@@ -10,13 +10,15 @@ pub(super) fn init(
     stderr: bool,
     suppress_sdk_calls: bool,
 ) -> anyhow::Result<WorkerGuard> {
-    let config = apexe::config::load_config(None).unwrap_or_default();
+    let config = callpact::config::load_config(None).unwrap_or_default();
     let filter = resolve_filter(
         explicit_level,
         std::env::var("RUST_LOG").ok().as_deref(),
         &config.log_level,
     )?;
-    let directory = apexe::config::ApexeConfig::default().config_dir.join("log");
+    let directory = callpact::config::CallPactConfig::default()
+        .config_dir
+        .join("log");
     let (writer, guard) = file_writer(&directory)?;
     let writer = writer.and(std::io::stderr.with_filter(move |_| stderr));
     tracing_subscriber::fmt()
@@ -73,7 +75,7 @@ fn file_writer(
     }
     let appender = tracing_appender::rolling::RollingFileAppender::builder()
         .rotation(Rotation::DAILY)
-        .filename_prefix("apexe.log")
+        .filename_prefix("callpact.log")
         .max_log_files(14)
         .build(directory)
         .map_err(|error| {
@@ -146,9 +148,9 @@ mod tests {
     fn test_logging_cli_overrides_environment_and_config() {
         let filter = resolve_filter(Some("error"), Some("trace"), "debug").unwrap();
         assert_eq!(filter.to_string(), "error");
-        let filter = resolve_filter(None, Some("apexe=debug"), "warn").unwrap();
-        assert_eq!(filter.to_string(), "apexe=debug");
-        assert!(resolve_filter(None, Some("apexe[invalid"), "warn").is_err());
+        let filter = resolve_filter(None, Some("callpact=debug"), "warn").unwrap();
+        assert_eq!(filter.to_string(), "callpact=debug");
+        assert!(resolve_filter(None, Some("callpact[invalid"), "warn").is_err());
     }
 
     #[test]

@@ -119,7 +119,7 @@ impl Drop for PendingDirectory {
 }
 
 impl CorpusStore {
-    pub(crate) fn new(config: &crate::config::ApexeConfig) -> Self {
+    pub(crate) fn new(config: &crate::config::CallPactConfig) -> Self {
         Self {
             root: config.config_dir.join("corpora"),
             timeout: Duration::from_secs(config.default_timeout),

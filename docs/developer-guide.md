@@ -1,6 +1,6 @@
 # CallPact Developer Guide
 
-This guide is for people embedding CallPact through its Rust library (`apexe`), extending the
+This guide is for people embedding CallPact through its Rust library (`callpact`), extending the
 scanner, maintaining curated overlays, or changing the project itself. If you
 want to execute CLI commands locally or expose CLI and HTTP operations, start
 with the [Quick Start](quickstart.md) and [OpenAPI guide](openapi.md) instead.

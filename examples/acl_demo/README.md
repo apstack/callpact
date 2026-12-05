@@ -21,7 +21,7 @@ integrations (see [`axum-apcore/examples/acl_demo`](https://github.com/aiperceiv
    `orders.list` (`readonly: true`) — via the exact pipeline `callpact scan`
    produces: build a `ScannedModule`, write it as a `.binding.yaml` with
    [`YamlOutput`](../../src/output/yaml.rs), then load it back through
-   [`apexe::module::build_executor`](../../src/module/registry.rs) with
+   [`callpact::module::build_executor`](../../src/module/registry.rs) with
    [`acl.yaml`](./acl.yaml) attached — the same function `callpact serve --acl`
    and `callpact a2a --acl` call under the hood.
 2. Each call is made with an explicit `apcore::Context` built from an

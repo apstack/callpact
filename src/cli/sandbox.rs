@@ -1,4 +1,4 @@
-use crate::config::ApexeConfig;
+use crate::config::CallPactConfig;
 use crate::governance::sandbox::SandboxRuntime;
 use crate::governance::AuditManager;
 
@@ -31,7 +31,7 @@ pub struct SandboxCheckArgs {
 }
 
 impl SandboxArgs {
-    pub fn execute(self, config: &ApexeConfig) -> anyhow::Result<()> {
+    pub fn execute(self, config: &CallPactConfig) -> anyhow::Result<()> {
         match self.command {
             SandboxCommand::Check(args) => args.execute(config),
         }
@@ -39,7 +39,7 @@ impl SandboxArgs {
 }
 
 impl SandboxCheckArgs {
-    fn execute(self, config: &ApexeConfig) -> anyhow::Result<()> {
+    fn execute(self, config: &CallPactConfig) -> anyhow::Result<()> {
         let runtime = SandboxRuntime::from_config(config);
         let check = runtime.check();
 

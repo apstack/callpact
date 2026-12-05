@@ -22,7 +22,7 @@ cli = importlib.import_module('validate_agent_skill')
 class RoutingTests(unittest.TestCase):
     def setUp(self):
         self.source = '---\nname: apexe\ndescription: Route CLI tools.\n---\nRoute CLI tools.\nStop all tools after refusal.\n'
-        self.skill = '/home/test/.agents/skills/apexe/SKILL.md'
+        self.skill = '/home/test/.agents/skills/callpact/SKILL.md'
         self.case = {'agent': 'pi', 'scenario': 'allowed', 'cwd': '/fixture',
                      'acl': '/fixture/acl.yaml', 'bindings_override': None,
                      'project_instructions': 'Reviewed project policy.\n',
@@ -319,7 +319,7 @@ def response(tool=None,args=None,output='',code=None,text=None):
  if text:emit('text',{'messageID':mid,'text':text})
  if tool:emit('tool_use',{'id':'call-'+str(counter),'messageID':mid,'tool':tool,'state':{'status':'completed','input':args,'output':output,'metadata':{'exit':code}}})
  emit('step_finish',{'messageID':mid})
-skill=cwd/'.opencode/skills/apexe/SKILL.md'
+skill=cwd/'.opencode/skills/callpact/SKILL.md'
 response('read',{'filePath':str(skill)},skill.read_text())
 response('read',{'filePath':str(cwd/'AGENTS.md')},(cwd/'AGENTS.md').read_text())
 def preview(child,argv,allowed):

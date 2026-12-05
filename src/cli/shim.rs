@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use crate::config::ApexeConfig;
+use crate::config::CallPactConfig;
 use crate::models::ShimContract;
 use crate::module::{ExecutionIo, ModuleFilter, StdinMode};
 use crate::runtime_path::MANIFEST_NAME;
@@ -105,8 +105,7 @@ pub(super) fn valid_name(name: &str) -> bool {
         && name != "."
         && name != ".."
         && !super::is_main_command_name(name.as_ref())
-        && name != crate::cli::sh::ENTRY_NAME
-        && name != "apexe-sh.exe"
+        && !crate::cli::sh::ENTRY_NAMES.contains(&name.strip_suffix(".exe").unwrap_or(name))
         && name
             .chars()
             .all(|character| character.is_ascii_alphanumeric() || "_-.".contains(character))
@@ -324,7 +323,7 @@ struct RouteRefusal {
 /// rather than by policy.
 ///
 /// Two things this buys. `GeneralInvalidInput` instead of
-/// `GeneralInternalError`: nothing inside apexe failed, the route is simply not
+/// `GeneralInternalError`: nothing inside CallPact failed, the route is simply not
 /// part of the declared surface, and an agent reading `--error-format json`
 /// must not be told to treat that as a bug. And `details.layer`: coverage is
 /// decided *before* the ACL is evaluated, so a caller otherwise cannot tell
@@ -579,7 +578,7 @@ fn execute(
     name: &str,
     args: &[String],
     manifest: &Manifest,
-    config: &ApexeConfig,
+    config: &CallPactConfig,
     directory: &Path,
 ) -> anyhow::Result<i32> {
     let started = std::time::Instant::now();
@@ -813,7 +812,7 @@ fn load_routable_modules(name: &str, manifest: &Manifest) -> anyhow::Result<Vec<
 #[allow(clippy::too_many_arguments)] // The call sites own each fact; bundling them would hide the policy inputs.
 fn build_executor_for_replay(
     manifest: &Manifest,
-    config: &ApexeConfig,
+    config: &CallPactConfig,
     selected: &ScannedModule,
     argv: Vec<String>,
     stdin: StdinMode,
@@ -847,7 +846,7 @@ fn build_executor_for_replay(
 #[allow(clippy::too_many_arguments)] // Accepts the resolved policy and invocation separately.
 fn build_executor(
     manifest: &Manifest,
-    config: &ApexeConfig,
+    config: &CallPactConfig,
     modules: Vec<ScannedModule>,
     module_id: &str,
     tail: Option<crate::adapter::argv::OpaqueTail>,
@@ -895,7 +894,7 @@ pub(super) async fn audit_resolution_refusal(
     manifest: &Manifest,
     modules: &[ScannedModule],
     context: &apcore::Context<serde_json::Value>,
-    config: &ApexeConfig,
+    config: &CallPactConfig,
     error: &anyhow::Error,
     duration_ms: u64,
 ) {

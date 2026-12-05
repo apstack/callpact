@@ -13,7 +13,7 @@ entry points, including an actual MCP initialization and authenticated A2A calls
 
 ```bash
 cargo build --all-features
-python3 examples/openapi_import/demo.py --apexe target/debug/callpact --remote-spec
+python3 examples/openapi_import/demo.py --callpact target/debug/callpact --remote-spec
 ```
 
 See the [example walkthrough](../examples/openapi_import/README.md),

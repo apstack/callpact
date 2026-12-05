@@ -71,7 +71,7 @@ The custom axum-based HTTP server is replaced by apcore-mcp's `"streamable-http"
 // In src/cli/mod.rs
 
 impl ServeArgs {
-    pub fn execute(self, config: &ApexeConfig) -> Result<(), ModuleError> {
+    pub fn execute(self, config: &CallPactConfig) -> Result<(), ModuleError> {
         // Step 1: Handle --show-config (unchanged)
         if let Some(ref format) = self.show_config {
             let output = config_gen::generate_config(
@@ -223,7 +223,7 @@ pub struct ServeArgs {
     pub explorer: bool,
     #[arg(long)]
     pub bindings_dir: Option<PathBuf>,
-    #[arg(long, default_value = "apexe")]
+    #[arg(long, default_value = "CallPact")]
     pub name: String,
     #[arg(long)]
     pub show_config: Option<String>,

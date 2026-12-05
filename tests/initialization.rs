@@ -13,13 +13,13 @@ struct Fixture {
 /// `PATH` with any apexe shim directory removed.
 ///
 /// The suite is routinely run from an apexe-governed shell, where `PATH` starts
-/// with `~/.apexe/bin`. Every external tool a fixture spawns — `git` above all —
+/// with `~/.callpact/bin`. Every external tool a fixture spawns — `git` above all —
 /// would then hit a shim, be refused for having no route, and fail tests that
 /// are about apexe's own behaviour rather than about the ambient installation.
 fn without_shim_dir() -> std::ffi::OsString {
     let path = std::env::var_os("PATH").unwrap_or_default();
     let kept: Vec<std::path::PathBuf> = std::env::split_paths(&path)
-        .filter(|directory| !directory.to_string_lossy().contains("/.apexe/"))
+        .filter(|directory| !directory.to_string_lossy().contains("/.callpact/"))
         .collect();
     std::env::join_paths(kept).unwrap_or(path)
 }
@@ -125,7 +125,7 @@ impl Fixture {
         serde_json::from_slice(&output).unwrap()
     }
     fn binding(&self) -> PathBuf {
-        self.home.join(".apexe/bindings/cli.toy.binding.yaml")
+        self.home.join(".callpact/bindings/cli.toy.binding.yaml")
     }
 }
 fn executable(path: &Path, contents: &str) {
@@ -252,7 +252,10 @@ fn test_init_generates_bindings_acl_and_a_working_exec_without_scan() {
         .success()
         .stdout("ready\n");
     assert!(!fixture.home.join(".profile").exists());
-    assert!(!fixture.home.join(".apexe/bin/.apexe-shims.json").exists());
+    assert!(!fixture
+        .home
+        .join(".callpact/bin/.apexe-shims.json")
+        .exists());
 }
 
 #[test]
@@ -260,20 +263,20 @@ fn test_init_is_idempotent_offline_and_preserves_custom_binding_and_policy() {
     let fixture = Fixture::new();
     fixture.init(&[]);
     let mut modules =
-        apexe::output::load_modules_from_dir(fixture.binding().parent().unwrap(), None).unwrap();
+        callpact::output::load_modules_from_dir(fixture.binding().parent().unwrap(), None).unwrap();
     modules[0].metadata.remove("apexe_init_source");
     modules[0].description = "User-maintained binding".into();
-    apexe::output::YamlOutput::without_verification()
+    callpact::output::YamlOutput::without_verification()
         .write(&modules, fixture.binding().parent().unwrap(), false)
         .unwrap();
-    let acl = fixture.home.join(".apexe/acl.yaml");
+    let acl = fixture.home.join(".callpact/acl.yaml");
     std::fs::write(&acl, "rules:\n- callers: ['*']\n  targets: ['cli.toy']\n  effect: deny\n  description: Custom policy\ndefault_effect: allow\n").unwrap();
     let previous = std::fs::read(fixture.binding()).unwrap();
     std::fs::remove_dir_all(&fixture.repository).unwrap();
     let report = fixture.init(&["--offline"]);
     assert_eq!(report["written"], json!([]));
     assert_eq!(std::fs::read(fixture.binding()).unwrap(), previous);
-    let policy = apexe::governance::AclManager::from_config(&acl).unwrap();
+    let policy = callpact::governance::AclManager::from_config(&acl).unwrap();
     assert_eq!(policy.explain_external("cli.toy").effect, "deny");
     assert_eq!(policy.explain_external("cli.other").effect, "allow");
 }
@@ -349,12 +352,12 @@ fn test_init_refresh_updates_managed_bindings_only() {
     fixture.commit();
     fixture.init(&[]);
     let modules =
-        apexe::output::load_modules_from_dir(fixture.binding().parent().unwrap(), None).unwrap();
+        callpact::output::load_modules_from_dir(fixture.binding().parent().unwrap(), None).unwrap();
     assert!(modules[0].input_schema["properties"].get("ready").is_some());
     let refreshed = fixture.init(&["--refresh"]);
     assert_eq!(refreshed["written"], json!(["cli.toy"]), "{refreshed}");
     let modules =
-        apexe::output::load_modules_from_dir(fixture.binding().parent().unwrap(), None).unwrap();
+        callpact::output::load_modules_from_dir(fixture.binding().parent().unwrap(), None).unwrap();
     assert!(modules[0].input_schema["properties"]
         .get("changed")
         .is_some());
@@ -365,13 +368,13 @@ fn test_init_refresh_preserves_unowned_bindings_and_configuration() {
     let fixture = Fixture::new();
     fixture.init(&[]);
     let mut modules =
-        apexe::output::load_modules_from_dir(fixture.binding().parent().unwrap(), None).unwrap();
+        callpact::output::load_modules_from_dir(fixture.binding().parent().unwrap(), None).unwrap();
     modules[0].metadata.remove("apexe_init_source");
-    apexe::output::YamlOutput::without_verification()
+    callpact::output::YamlOutput::without_verification()
         .write(&modules, fixture.binding().parent().unwrap(), false)
         .unwrap();
     let previous = std::fs::read(fixture.binding()).unwrap();
-    let config = fixture.home.join(".apexe/config.yaml");
+    let config = fixture.home.join(".callpact/config.yaml");
     std::fs::write(&config, "log_level: warn\n").unwrap();
     fixture.init(&["--refresh"]);
     assert_eq!(std::fs::read(fixture.binding()).unwrap(), previous);
@@ -433,14 +436,14 @@ fn test_init_offline_uses_configured_overlay_directory() {
     let report: Value = serde_json::from_slice(&output).unwrap();
     assert_eq!(report["degraded"], false);
     assert!(fixture.binding().exists());
-    assert!(!fixture.home.join(".apexe/corpora").exists());
+    assert!(!fixture.home.join(".callpact/corpora").exists());
 }
 
 #[test]
 fn test_init_bad_acl_fails_before_writing_bindings() {
     let fixture = Fixture::new();
-    std::fs::create_dir_all(fixture.home.join(".apexe")).unwrap();
-    std::fs::write(fixture.home.join(".apexe/acl.yaml"), "invalid: [").unwrap();
+    std::fs::create_dir_all(fixture.home.join(".callpact")).unwrap();
+    std::fs::write(fixture.home.join(".callpact/acl.yaml"), "invalid: [").unwrap();
     fixture.command().args(["init"]).assert().failure();
     assert!(!fixture.binding().exists());
 }
@@ -454,7 +457,7 @@ fn test_init_uses_clean_path_while_shims_are_active() {
         .args(["env", "--enable", "--shell", "sh"])
         .assert()
         .success();
-    let shims = fixture.home.join(".apexe/bin");
+    let shims = fixture.home.join(".callpact/bin");
     fixture
         .command()
         .env("CALLPACT_SHIM_DIR", &shims)
@@ -470,7 +473,7 @@ fn test_init_uses_clean_path_while_shims_are_active() {
         .assert()
         .success();
     let modules =
-        apexe::output::load_modules_from_dir(fixture.binding().parent().unwrap(), None).unwrap();
+        callpact::output::load_modules_from_dir(fixture.binding().parent().unwrap(), None).unwrap();
     assert_eq!(
         modules[0].target,
         format!("exec://{}", fixture.binary.display())
@@ -497,9 +500,9 @@ fn test_init_refresh_preserves_an_edited_binding_with_ownership_marker() {
     let fixture = Fixture::new();
     fixture.init(&[]);
     let mut modules =
-        apexe::output::load_modules_from_dir(fixture.binding().parent().unwrap(), None).unwrap();
+        callpact::output::load_modules_from_dir(fixture.binding().parent().unwrap(), None).unwrap();
     modules[0].description = "Edited description".into();
-    apexe::output::YamlOutput::without_verification()
+    callpact::output::YamlOutput::without_verification()
         .write(&modules, fixture.binding().parent().unwrap(), false)
         .unwrap();
     let previous = std::fs::read(fixture.binding()).unwrap();
@@ -513,11 +516,11 @@ fn test_init_recreates_missing_acl_without_rewriting_bindings() {
     let fixture = Fixture::new();
     fixture.init(&[]);
     let previous = std::fs::read(fixture.binding()).unwrap();
-    let acl = fixture.home.join(".apexe/acl.yaml");
+    let acl = fixture.home.join(".callpact/acl.yaml");
     std::fs::remove_file(&acl).unwrap();
     fixture.init(&[]);
     assert_eq!(std::fs::read(fixture.binding()).unwrap(), previous);
-    let policy = apexe::governance::AclManager::from_config(&acl).unwrap();
+    let policy = callpact::governance::AclManager::from_config(&acl).unwrap();
     assert_eq!(policy.explain_external("cli.toy").effect, "allow");
 }
 
@@ -530,7 +533,7 @@ fn test_init_recreates_missing_acl_without_rewriting_bindings() {
 fn test_a_scan_that_changes_no_rule_leaves_the_acl_file_untouched() {
     let fixture = Fixture::new();
     fixture.init(&[]);
-    let acl = fixture.home.join(".apexe/acl.yaml");
+    let acl = fixture.home.join(".callpact/acl.yaml");
     let mut commented = std::fs::read_to_string(&acl).unwrap();
     commented.insert_str(0, "# operator note: why this policy exists\n");
     std::fs::write(&acl, &commented).unwrap();
@@ -549,7 +552,7 @@ fn test_init_failed_refresh_retains_snapshot_bindings_and_acl() {
     let fixture = Fixture::new();
     let initial = fixture.init(&[]);
     let binding = std::fs::read(fixture.binding()).unwrap();
-    let acl = std::fs::read(fixture.home.join(".apexe/acl.yaml")).unwrap();
+    let acl = std::fs::read(fixture.home.join(".callpact/acl.yaml")).unwrap();
     std::fs::write(fixture.repository.join("overlays/toy.json"), "invalid").unwrap();
     fixture.commit();
     fixture
@@ -559,7 +562,7 @@ fn test_init_failed_refresh_retains_snapshot_bindings_and_acl() {
         .failure();
     assert_eq!(std::fs::read(fixture.binding()).unwrap(), binding);
     assert_eq!(
-        std::fs::read(fixture.home.join(".apexe/acl.yaml")).unwrap(),
+        std::fs::read(fixture.home.join(".callpact/acl.yaml")).unwrap(),
         acl
     );
     let after = fixture.init(&[]);
@@ -587,7 +590,7 @@ fn test_init_offline_default_falls_back_and_explicit_remote_fails() {
     let report: Value = serde_json::from_slice(&output).unwrap();
     assert_eq!(report["degraded"], true);
     assert_eq!(report["native_ready"], json!([]));
-    assert!(!fixture.home.join(".apexe/corpora").exists());
+    assert!(!fixture.home.join(".callpact/corpora").exists());
     fixture
         .command()
         .args([
@@ -635,15 +638,15 @@ fn test_init_json_preference_controls_captured_output_and_preserves_native_outpu
         overlay["commands"][0]["flags"][0]["long"] = json!("--json");
         std::fs::write(&path, serde_json::to_vec(&overlay).unwrap()).unwrap();
         fixture.commit();
-        std::fs::create_dir_all(fixture.home.join(".apexe")).unwrap();
+        std::fs::create_dir_all(fixture.home.join(".callpact")).unwrap();
         std::fs::write(
-            fixture.home.join(".apexe/config.yaml"),
+            fixture.home.join(".callpact/config.yaml"),
             format!("json_output_preference: {enabled}\n"),
         )
         .unwrap();
         fixture.init(&[]);
         let modules =
-            apexe::output::load_modules_from_dir(fixture.binding().parent().unwrap(), None)
+            callpact::output::load_modules_from_dir(fixture.binding().parent().unwrap(), None)
                 .unwrap();
         assert_eq!(modules[0].metadata.contains_key("json_flag"), enabled);
         let output = fixture
@@ -715,15 +718,15 @@ fn test_init_pattern_excluded_custom_binding_is_preserved() {
     let fixture = Fixture::new();
     fixture.init(&[]);
     let mut modules =
-        apexe::output::load_modules_from_dir(fixture.binding().parent().unwrap(), None).unwrap();
+        callpact::output::load_modules_from_dir(fixture.binding().parent().unwrap(), None).unwrap();
     modules[0].metadata.remove("apexe_init_source");
     modules[0].description = "Custom binding outside the selected pattern".into();
-    apexe::output::YamlOutput::without_verification()
+    callpact::output::YamlOutput::without_verification()
         .write(&modules, fixture.binding().parent().unwrap(), false)
         .unwrap();
     let previous = std::fs::read(fixture.binding()).unwrap();
     std::fs::write(
-        fixture.home.join(".apexe/apcore.yaml"),
+        fixture.home.join(".callpact/apcore.yaml"),
         "version: \"1.0\"\nproject:\n  name: apexe-test\nbindings:\n  pattern: '*.custom.yaml'\n",
     )
     .unwrap();
@@ -737,9 +740,9 @@ fn test_init_pattern_excluded_custom_binding_is_preserved() {
 #[test]
 fn test_init_refuses_new_bindings_excluded_by_configured_pattern() {
     let fixture = Fixture::new();
-    std::fs::create_dir_all(fixture.home.join(".apexe")).unwrap();
+    std::fs::create_dir_all(fixture.home.join(".callpact")).unwrap();
     std::fs::write(
-        fixture.home.join(".apexe/apcore.yaml"),
+        fixture.home.join(".callpact/apcore.yaml"),
         "version: \"1.0\"\nproject:\n  name: apexe-test\nbindings:\n  pattern: '*.custom.yaml'\n",
     )
     .unwrap();
@@ -750,5 +753,5 @@ fn test_init_refuses_new_bindings_excluded_by_configured_pattern() {
         .failure()
         .stderr(predicates::str::contains("bindings.pattern"));
     assert!(!fixture.binding().exists());
-    assert!(!fixture.home.join(".apexe/acl.yaml").exists());
+    assert!(!fixture.home.join(".callpact/acl.yaml").exists());
 }

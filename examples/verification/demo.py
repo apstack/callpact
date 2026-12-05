@@ -64,7 +64,7 @@ def demonstrate(apexe):
         dry = write_cli(root, "verify-dry", True, "printf 'dry-run\\n'")
         effects = write_cli(root, "verify-effects", False, "printf changed > \"$1\"; printf 'isolated\\n'")
         require_success(run(apexe, environment, root, "scan", dry, effects, "--no-cache"))
-        bindings = home / ".apexe/bindings"
+        bindings = home / ".callpact/bindings"
         before = {path.name: path.read_bytes() for path in bindings.glob("*.binding.yaml")}
         cases_path = root / "cases.json"
         cases_path.write_text(json.dumps({"allowlist": ["cli.verify_dry", "cli.verify_effects"], "cases": [
@@ -101,7 +101,7 @@ def demonstrate(apexe):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--apexe", type=Path, default=Path("target/debug/callpact"))
+    parser.add_argument("--callpact", "--apexe", dest="apexe", type=Path, default=Path("target/debug/callpact"))
     arguments = parser.parse_args()
     print(json.dumps(demonstrate(arguments.apexe.resolve()), indent=2))
 

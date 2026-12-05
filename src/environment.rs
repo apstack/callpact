@@ -1,4 +1,4 @@
-//! Resolve the CallPact environment name and its legacy apexe alias.
+//! Resolve the CallPact environment name and its legacy CallPact alias.
 
 use std::ffi::OsString;
 

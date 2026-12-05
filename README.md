@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="https://raw.githubusercontent.com/apstack/callpact/main/apexe-logo.svg" alt="CallPact logo" width="200"/>
+  <img src="https://raw.githubusercontent.com/apstack/callpact/main/callpact-logo.svg" alt="CallPact logo" width="200"/>
 </div>
 
 # CallPact
@@ -9,11 +9,10 @@
 Governed execution for CLI tools and HTTP APIs. Run CLI commands locally and
 expose CLI and OpenAPI operations to AI agents through MCP and A2A.
 
-The Cargo package and executable are named `callpact`. Use `CALLPACT_*` for
-environment settings. When both spellings of a setting are present,
-`CALLPACT_*` takes precedence over `APEXE_*`. Existing `~/.apexe`
-configuration, generated bindings and the managed `apexe-sh` shell entry
-point keep their existing names.
+The Cargo package, Rust library and executable are named `callpact`. Use
+`CALLPACT_*` for settings. The old `APEXE_*` names still work when the new
+setting is unset. Fresh installations use `~/.callpact` and `callpact-sh`;
+existing `~/.apexe` state and the old shell helper names remain usable.
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-stable-orange.svg)](https://www.rust-lang.org)
@@ -46,7 +45,7 @@ the same executor for schema validation, configured ACLs and auditing.
 | Prepare installed CLI coverage | `callpact init`, `callpact list --verbose` | Matching reviewed rules, typed bindings and a starter ACL to inspect |
 | Run a CLI command locally | `callpact exec` | Module JSON with captured output, or reviewed native argv with passthrough streams |
 | Keep native command names in your shell | `callpact env` | PATH shims for eligible external commands, activation helpers and installation checks |
-| Configure a terminal agent's shell or hook | [Shell Integration](docs/agent-shell.md), `callpact agent` | `apexe-sh` for OpenCode/pi, login-shell PATH for Codex, `PreToolUse` hook for Claude Code and Antigravity |
+| Configure a terminal agent's shell or hook | [Shell Integration](docs/agent-shell.md), `callpact agent` | `callpact-sh` for OpenCode/pi, login-shell PATH for Codex, `PreToolUse` hook for Claude Code and Antigravity |
 | Route CLI commands when the host cannot be configured | [Agent Skill](docs/agent-skill.md) + `callpact exec -- ...` | Fallback native execution routing for Claude Code, Antigravity, Codex, pi and OpenCode |
 | Connect a protocol client or import an HTTP API | `callpact serve`, `callpact a2a` | CLI modules and optional imported OpenAPI operations over MCP or A2A |
 | Check a CLI contract after changes | `callpact verify` | Source drift reports and optional digest-bound evidence from explicit behavioral cases |
@@ -139,7 +138,7 @@ native argv or module JSON:
 callpact init
 # Inspect module IDs, annotations and the generated ACL decisions.
 callpact list --verbose
-# Review ~/.apexe/acl.yaml before executing or serving commands.
+# Review ~/.callpact/acl.yaml before executing or serving commands.
 # Default native argv: only for modules reported under native_ready.
 callpact exec --dry-run -- ls -la
 callpact exec -- ls -la
@@ -149,11 +148,11 @@ callpact exec cli.ls
 
 # Optional shell shims: require matching reviewed native grammar.
 callpact env --enable
-source ~/.apexe/bin/apexe-activate.sh
+source ~/.callpact/bin/callpact-activate.sh
 callpact env --check
 
 # Optional: expose initialized commands to an MCP client with the reviewed ACL.
-callpact serve --acl ~/.apexe/acl.yaml
+callpact serve --acl ~/.callpact/acl.yaml
 ```
 
 `init` uses the configured `default_overlay_repository`, normally
@@ -189,7 +188,7 @@ through module JSON when their checks permit. See the
 ### Agent hosts: shell/hook first, Skill fallback
 
 `callpact setup` installs shims and offers to configure detected hosts. OpenCode
-and pi can use `apexe-sh` directly, Codex uses login-shell PATH shims, and
+and pi can use `callpact-sh` directly, Codex uses login-shell PATH shims, and
 Claude Code uses a `PreToolUse` hook. Follow [Shell Integration](docs/agent-shell.md)
 to configure the host and verify an ordinary command in a fresh agent session.
 
@@ -208,11 +207,11 @@ carries the rest of the command line (`--bindings-dir`, `--prefix`, `--tags`,
 serve with. `--auth-token` / `--jwt-secret` are deliberately never included.
 
 ```bash
-callpact serve --show-config claude-desktop --acl ~/.apexe/acl.yaml
+callpact serve --show-config claude-desktop --acl ~/.callpact/acl.yaml
 # Copy output to ~/Library/Application Support/Claude/claude_desktop_config.json
 # Restart Claude Desktop — initialized commands appear as MCP tools
 
-callpact serve --show-config cursor --acl ~/.apexe/acl.yaml
+callpact serve --show-config cursor --acl ~/.callpact/acl.yaml
 # Add to Cursor's MCP settings
 ```
 
@@ -310,7 +309,7 @@ Native mode preserves streams and child status. The JSON property names depend
 on the binding. Unknown commands default to refusal; `--unmanaged allow|approval`
 opts in without overriding the ACL, and unmanaged argv gets no schema-based path
 checks and a null stdin. Local execution defaults to the `local` caller and
-loads `~/.apexe/acl.yaml` when present; a malformed policy fails closed. `run`
+loads `~/.callpact/acl.yaml` when present; a malformed policy fails closed. `run`
 has been replaced by `exec`, with no alias, and `--as` is available only for
 `--dry-run`. See the [exec reference](docs/user-manual.md#47-callpact-exec).
 
@@ -323,14 +322,14 @@ to scanned routes:
 callpact env --enable
 callpact env --enable --scanned readonly
 callpact env --enable --replace-unowned
-source ~/.apexe/bin/apexe-activate.sh
+source ~/.callpact/bin/callpact-activate.sh
 callpact env --check
-source ~/.apexe/bin/apexe-deactivate.sh
+source ~/.callpact/bin/callpact-deactivate.sh
 ```
 
 `--scanned off|readonly|all` admits bindings without a reviewed overlay; a
 scanned route replays the validated original argv. `--replace-unowned`
-regenerates the reserved `apexe-sh` and activation helpers after a lost
+regenerates the reserved `callpact-sh` and activation helpers after a lost
 ownership record. `--shim-dir` selects a custom installation directory.
 
 `--enable` installs shims and configures startup in one step, detecting the
@@ -370,7 +369,7 @@ callpact sh -c 'ls -la'
 callpact sh --locked --allow-path /usr/bin -c 'ls'
 ```
 
-`apexe-sh` is the stable entry point installed by `callpact env --enable` for hosts
+`callpact-sh` is the stable entry point installed by `callpact env --enable` for hosts
 that select a shell by path. `--locked` restricts command lookup to the shim
 directory plus explicit `--allow-path` entries; it is not a sandbox. See the
 [sh reference](docs/user-manual.md#411-callpact-sh).
@@ -403,7 +402,7 @@ callpact agent antigravity --mcp-only --write --scope user
 ```
 
 `--write` merges into the host's JSON atomically and refuses invalid files;
-OpenCode and pi also refuse when `apexe-sh` is not installed. See the
+OpenCode and pi also refuse when `callpact-sh` is not installed. See the
 [agent reference](docs/user-manual.md#414-callpact-agent).
 
 ### `callpact serve`
@@ -411,17 +410,17 @@ OpenCode and pi also refuse when `apexe-sh` is not installed. See the
 Serve CLI modules and optional imported OpenAPI operations through MCP.
 
 ```bash
-callpact serve --acl ~/.apexe/acl.yaml # stdio (default)
-callpact serve --transport http --port 8000 --acl ~/.apexe/acl.yaml # HTTP
-callpact serve --transport http --port 8000 --explorer --acl ~/.apexe/acl.yaml # HTTP + browser UI
-callpact serve --transport sse --port 8000 --acl ~/.apexe/acl.yaml # Server-Sent Events (deprecated upstream; prefer http)
-callpact serve --show-config claude-desktop --acl ~/.apexe/acl.yaml # Print integration config (carries the other flags; never a credential)
-callpact serve --name my-tools --acl ~/.apexe/acl.yaml # Custom server name
-callpact serve --transport http --metrics --acl ~/.apexe/acl.yaml # + /metrics (Prometheus) and /usage
-callpact serve --no-circuit-breaker --no-retry --acl ~/.apexe/acl.yaml # Disable resilience middleware
-callpact serve --transport http --auth-token "$TOKEN" --acl ~/.apexe/acl.yaml # Pin the bearer token (else one is generated)
-callpact serve --prefix cli.git --acl ~/.apexe/acl.yaml # Serve only git tools (not listed AND not callable)
-callpact serve --no-log-arguments --acl ~/.apexe/acl.yaml # Drop argument payloads from every log event, errors included
+callpact serve --acl ~/.callpact/acl.yaml # stdio (default)
+callpact serve --transport http --port 8000 --acl ~/.callpact/acl.yaml # HTTP
+callpact serve --transport http --port 8000 --explorer --acl ~/.callpact/acl.yaml # HTTP + browser UI
+callpact serve --transport sse --port 8000 --acl ~/.callpact/acl.yaml # Server-Sent Events (deprecated upstream; prefer http)
+callpact serve --show-config claude-desktop --acl ~/.callpact/acl.yaml # Print integration config (carries the other flags; never a credential)
+callpact serve --name my-tools --acl ~/.callpact/acl.yaml # Custom server name
+callpact serve --transport http --metrics --acl ~/.callpact/acl.yaml # + /metrics (Prometheus) and /usage
+callpact serve --no-circuit-breaker --no-retry --acl ~/.callpact/acl.yaml # Disable resilience middleware
+callpact serve --transport http --auth-token "$TOKEN" --acl ~/.callpact/acl.yaml # Pin the bearer token (else one is generated)
+callpact serve --prefix cli.git --acl ~/.callpact/acl.yaml # Serve only git tools (not listed AND not callable)
+callpact serve --no-log-arguments --acl ~/.callpact/acl.yaml # Drop argument payloads from every log event, errors included
 ```
 
 > HTTP/SSE transports require a bearer token by default; a token is generated
@@ -452,10 +451,10 @@ The current SDK advertises A2A 1.0 but has incomplete wire support. Use the
 [authenticated legacy flow](docs/user-manual.md#11-a2a-server).
 
 ```bash
-callpact a2a --acl ~/.apexe/acl.yaml # http://127.0.0.1:8000 (default)
-callpact a2a --url http://127.0.0.1:9000 --explorer --acl ~/.apexe/acl.yaml # Custom port + browser UI
-callpact a2a --acl ~/.apexe/acl.yaml               # Governed by an ACL policy
-callpact a2a --cors-origin https://example.com --acl ~/.apexe/acl.yaml # Allow a browser origin
+callpact a2a --acl ~/.callpact/acl.yaml # http://127.0.0.1:8000 (default)
+callpact a2a --url http://127.0.0.1:9000 --explorer --acl ~/.callpact/acl.yaml # Custom port + browser UI
+callpact a2a --acl ~/.callpact/acl.yaml               # Governed by an ACL policy
+callpact a2a --cors-origin https://example.com --acl ~/.callpact/acl.yaml # Allow a browser origin
 ```
 
 > **A2A requires bearer authentication by default.** apcore-a2a provides an
@@ -492,7 +491,7 @@ Show, initialize or update configuration.
 ```bash
 callpact config --show     # Print resolved config (YAML)
 callpact config            # Same as --show
-callpact config --init     # Create ~/.apexe/config.yaml
+callpact config --init     # Create ~/.callpact/config.yaml
 callpact config set log.level debug  # Update the saved diagnostic log level
 ```
 
@@ -571,7 +570,7 @@ callpact verify --cases ./readonly-cases.json --record --report ./verification.j
 # Explicitly reviewed and digest-pinned dry-run cases require working OS isolation.
 callpact verify --cases ./dry-run-cases.json --allow-dry-run --isolation required --record
 # Self-contained temporary CLI demo: dry-run, fixture effects and evidence invalidation.
-python3 examples/verification/demo.py --apexe target/debug/callpact
+python3 examples/verification/demo.py --callpact target/debug/callpact
 ```
 
 Case modes are `readonly`, `dry_run` and `isolated`. macOS uses `sandbox-exec`;
@@ -620,7 +619,7 @@ because no help or man page format expresses mutual exclusion machine-readably.
 **Initialize command coverage with `callpact init`.** Reviewed facts come from
 [cli-permissions](https://github.com/aiperceivable/cli-permissions); CallPact does
 not embed a second copy. Validated Git snapshots are cached under
-`~/.apexe/corpora/`. Normal initialization reuses the recorded commit. Selection
+`~/.callpact/corpora/`. Normal initialization reuses the recorded commit. Selection
 checks the actual tool variant, platform, version constraints and probes.
 
 ```bash
@@ -666,7 +665,7 @@ well-known location (`$XDG_DATA_HOME/cli-permissions/overlays`,
 `/usr/local/share/…`, `/usr/share/…`, and Homebrew's prefix on macOS),
 the managed default corpus, other installed corpora in installation order,
 each directory listed in `overlay_dirs` in the order given,
-`~/.apexe/overlays/*.{json,yaml}`, and `--overlay <PATH>`. `overlay_dirs` is how
+`~/.callpact/overlays/*.{json,yaml}`, and `--overlay <PATH>`. `overlay_dirs` is how
 a corpus someone else maintains — a team policy repository, a plugin that ships
 overlays — is consumed without copying files into the operator's own directory;
 that directory is still read last, so a hand-written local file wins the tie.
@@ -807,18 +806,18 @@ OpenAPI import is a server feature; local exec and shims execute CLI commands.
 Resolved in 4 tiers (highest wins): **CLI flags > env vars > config file > defaults**
 
 ```bash
-callpact config --init    # Creates ~/.apexe/config.yaml
+callpact config --init    # Creates ~/.callpact/config.yaml
 ```
 
 | Env Variable | Default | Description |
 |-------------|---------|-------------|
-| `CALLPACT_BINDINGS_DIR` | `~/.apexe/bindings` | Binding file storage |
-| `CALLPACT_CACHE_DIR` | `~/.apexe/cache` | Scan cache |
+| `CALLPACT_BINDINGS_DIR` | `~/.callpact/bindings` | Binding file storage |
+| `CALLPACT_CACHE_DIR` | `~/.callpact/cache` | Scan cache |
 | `CALLPACT_LOG_LEVEL` | `warn` | Diagnostic file log level |
 | `CALLPACT_TIMEOUT` | `30` | Captured-execution timeout (seconds) |
 | `CALLPACT_LOCAL_TIMEOUT` | `0` | Local passthrough timeout (seconds); `0` means no bound |
 | `CALLPACT_SCAN_DEPTH` | `2` | Subcommand recursion depth |
-| `CALLPACT_OVERLAY_DIRS` | unset | `:`-separated extra overlay directories, read before `~/.apexe/overlays` |
+| `CALLPACT_OVERLAY_DIRS` | unset | `:`-separated extra overlay directories, read before `~/.callpact/overlays` |
 | `CALLPACT_DEFAULT_OVERLAY_REPOSITORY` | cli-permissions GitHub URL | Rules source for `init` and automatic scan acquisition |
 | `CALLPACT_OFFLINE` | unset | Disable corpus downloads, as `--offline` |
 
@@ -828,13 +827,13 @@ callpact config --init    # Creates ~/.apexe/config.yaml
 
 | Path | Purpose |
 |------|---------|
-| `~/.apexe/config.yaml` | Configuration |
-| `~/.apexe/bindings/*.binding.yaml` | Generated tool bindings |
-| `~/.apexe/cache/` | Scan result cache |
-| `~/.apexe/acl.yaml` | Access control rules |
-| `~/.apexe/corpora/` | Validated rules snapshots and ownership catalog |
-| `~/.apexe/audit.jsonl` | Audit trail |
-| `~/.apexe/log/apexe.log.YYYY-MM-DD` | Daily diagnostic logs (UTC; latest 14 files retained) |
+| `~/.callpact/config.yaml` | Configuration |
+| `~/.callpact/bindings/*.binding.yaml` | Generated tool bindings |
+| `~/.callpact/cache/` | Scan result cache |
+| `~/.callpact/acl.yaml` | Access control rules |
+| `~/.callpact/corpora/` | Validated rules snapshots and ownership catalog |
+| `~/.callpact/audit.jsonl` | Audit trail |
+| `~/.callpact/log/callpact.log.YYYY-MM-DD` | Daily diagnostic logs (UTC; latest 14 files retained) |
 
 ---
 
@@ -857,12 +856,12 @@ Run the self-contained examples from the repository root with Python 3:
 
 ```bash
 cargo build --all-features
-python3 examples/local_execution/demo.py --apexe target/debug/callpact
+python3 examples/local_execution/demo.py --callpact target/debug/callpact
 # On macOS, with the reviewed companion corpus available:
-python3 examples/local_execution/demo.py --apexe target/debug/callpact \
+python3 examples/local_execution/demo.py --callpact target/debug/callpact \
   --corpus ../cli-permissions/overlays --shims
-python3 examples/openapi_import/demo.py --apexe target/debug/callpact
-python3 examples/openapi_import/demo.py --apexe target/debug/callpact --remote-spec
+python3 examples/openapi_import/demo.py --callpact target/debug/callpact
+python3 examples/openapi_import/demo.py --callpact target/debug/callpact --remote-spec
 ```
 
 The local demo checks preflight, execution, ACL denial and audit in a temporary
@@ -918,7 +917,7 @@ pub trait CliParser: Send + Sync {
 
 ### Logging
 
-All commands and governed shims write diagnostics to `~/.apexe/log/`, with a
+All commands and governed shims write diagnostics to `~/.callpact/log/`, with a
 `warn` default and no diagnostic logs on the terminal. Files rotate daily in
 UTC; the latest 14 files are retained. Command results, errors and necessary
 operator notices remain visible. Logging does not change the governance audit
@@ -986,7 +985,7 @@ gh workflow run release.yml -f tag=rust/vX.Y.Z
 | [F3: Binding Output](docs/features/v2-f3-binding-output.md) | apcore-toolkit YAMLWriter integration |
 | [F4: MCP Server](docs/features/v2-f4-mcp-server.md) | apcore-mcp server builder |
 | [F5: Governance](docs/features/v2-f5-governance.md) | apcore ACL wrapper + CallPact's own audit trail |
-| [F6: Error Migration](docs/features/v2-f6-error-migration.md) | ApexeError → ModuleError conversion |
+| [F6: Error Migration](docs/features/v2-f6-error-migration.md) | CallPactError → ModuleError conversion |
 | [F7: Config Integration](docs/features/v2-f7-config-integration.md) | apcore Config integration |
 | [F8: Local Execution](docs/features/v2-f8-local-execution.md) | Local module JSON, native argv and PATH shims |
 | [F9: Sandbox Delegation](docs/features/v2-f9-sandbox.md) | Opt-in per-module OS/backend confinement in 0.15.0 |

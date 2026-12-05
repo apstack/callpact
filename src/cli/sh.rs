@@ -4,19 +4,21 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::config::ApexeConfig;
+use crate::config::CallPactConfig;
 use crate::environment::{REAL_SHELL, SESSION_DAEMON, SESSION_SOCKET, SHELL_DEPTH, SHIM_DIR};
 
 mod session;
 
 /// Name of the stable entry point that hosts can configure as their shell.
-pub(crate) const ENTRY_NAME: &str = "apexe-sh";
+pub(crate) const ENTRY_NAME: &str = "callpact-sh";
+pub(crate) const LEGACY_ENTRY_NAME: &str = "apexe-sh";
+pub(crate) const ENTRY_NAMES: [&str; 2] = [ENTRY_NAME, LEGACY_ENTRY_NAME];
 
-/// Run a shell with the apexe shim environment, or report readiness.
+/// Run a shell with the CallPact shim environment, or report readiness.
 #[derive(Debug, clap::Args)]
 #[command(
     trailing_var_arg = true,
-    after_help = "Examples:\n  callpact sh --check                         Inspect the launcher and shim environment\n  callpact sh --check --format json           Machine-readable diagnostics\n  callpact sh -c 'ls -la'                     Run one command through the governed shell\n  callpact sh -- /path/to/script.sh           Run a script with the inherited shell\n\nUse CALLPACT_REAL_SHELL or --shell to select the real shell. apexe-sh is the\nstable entry point for hosts that only accept a shell path."
+    after_help = "Examples:\n  callpact sh --check                         Inspect the launcher and shim environment\n  callpact sh --check --format json           Machine-readable diagnostics\n  callpact sh -c 'ls -la'                     Run one command through the governed shell\n  callpact sh -- /path/to/script.sh           Run a script with the inherited shell\n\nUse CALLPACT_REAL_SHELL or --shell to select the real shell. callpact-sh is the\nstable entry point for hosts that only accept a shell path."
 )]
 pub struct ShArgs {
     /// Real shell to execute instead of apexe-sh.
@@ -120,7 +122,7 @@ pub(crate) struct CheckReport {
 }
 
 impl ShArgs {
-    pub fn execute(self, config: &ApexeConfig) -> anyhow::Result<i32> {
+    pub fn execute(self, config: &CallPactConfig) -> anyhow::Result<i32> {
         if self.check {
             check(
                 config,
@@ -146,7 +148,7 @@ pub fn is_entry_invocation(raw: &[OsString]) -> bool {
     raw.first()
         .and_then(|value| Path::new(value).file_name())
         .and_then(|name| name.to_str())
-        .is_some_and(|name| name == ENTRY_NAME || name == "apexe-sh.exe")
+        .is_some_and(|name| ENTRY_NAMES.contains(&name.strip_suffix(".exe").unwrap_or(name)))
 }
 
 /// Execute `apexe-sh` itself: all arguments belong to the real shell.
@@ -156,7 +158,7 @@ pub fn run_entry(raw: &[OsString]) -> anyhow::Result<i32> {
 }
 
 fn launch(
-    config: &ApexeConfig,
+    config: &CallPactConfig,
     explicit_shell: Option<&Path>,
     argv: &[OsString],
     locked: bool,
@@ -222,7 +224,7 @@ fn session_command(argv: &[OsString]) -> anyhow::Result<String> {
     anyhow::bail!("session client requires -c <command>")
 }
 
-pub(super) fn shim_directory(config: &ApexeConfig) -> PathBuf {
+pub(super) fn shim_directory(config: &CallPactConfig) -> PathBuf {
     crate::environment::SHIM_DIR
         .get_os()
         .map(PathBuf::from)
@@ -346,7 +348,7 @@ fn exec_shell(
 }
 
 fn check(
-    config: &ApexeConfig,
+    config: &CallPactConfig,
     explicit_shell: Option<&Path>,
     format: CheckFormat,
     locked: bool,
@@ -367,7 +369,7 @@ fn check(
 }
 
 pub(crate) fn check_report(
-    config: &ApexeConfig,
+    config: &CallPactConfig,
     explicit_shell: Option<&Path>,
     locked: bool,
     allow_path: &[PathBuf],
@@ -563,7 +565,7 @@ fn host_config(entry_point: &Path, shim_dir: &Path) -> HostConfig {
         .and_then(|path| path.to_str().map(str::to_owned))
         .unwrap_or_else(|| super::COMMAND_NAME.into());
     let antigravity = serde_json::json!({
-        "apexe": {
+        "callpact": {
             "PreToolUse": [
                 {
                     "matcher": "run_command",
@@ -686,7 +688,7 @@ mod tests {
 
     #[test]
     fn test_is_entry_invocation_matches_stable_name() {
-        for name in ["apexe-sh", "./apexe-sh", "/tmp/bin/apexe-sh"] {
+        for name in ["callpact-sh", "./callpact-sh", "/tmp/bin/apexe-sh"] {
             assert!(is_entry_invocation(&[OsString::from(name)]));
         }
         for name in ["apexe", "apexe.exe", "ls", "apexe-sh-wrapper"] {

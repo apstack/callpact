@@ -2,10 +2,10 @@
 //!
 //! `init` adds a corpus and a scan never changes the set, so without a removal
 //! command a machine that installed the default rules could not be narrowed to
-//! an operator's own corpus without deleting `~/.apexe/corpora` by hand. This
+//! an operator's own corpus without deleting `~/.callpact/corpora` by hand. This
 //! is the deliberate path out.
 
-use crate::config::ApexeConfig;
+use crate::config::CallPactConfig;
 use crate::corpus::CorpusStore;
 use serde::Serialize;
 use std::io::IsTerminal;
@@ -60,7 +60,7 @@ struct CorpusRow {
 }
 
 impl CorpusArgs {
-    pub fn execute(self, config: &ApexeConfig) -> anyhow::Result<()> {
+    pub fn execute(self, config: &CallPactConfig) -> anyhow::Result<()> {
         match self.command {
             CorpusCommand::List(args) => list(config, args.format),
             CorpusCommand::Remove(args) => remove(config, args),
@@ -68,7 +68,7 @@ impl CorpusArgs {
     }
 }
 
-fn list(config: &ApexeConfig, format: ListFormat) -> anyhow::Result<()> {
+fn list(config: &CallPactConfig, format: ListFormat) -> anyhow::Result<()> {
     let store = CorpusStore::new(config);
     let rows: Vec<CorpusRow> = store
         .list()?
@@ -110,7 +110,7 @@ fn list(config: &ApexeConfig, format: ListFormat) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn remove(config: &ApexeConfig, args: RemoveArgs) -> anyhow::Result<()> {
+fn remove(config: &CallPactConfig, args: RemoveArgs) -> anyhow::Result<()> {
     let store = CorpusStore::new(config);
     // Read the source before deleting it: the most likely next action is
     // putting the corpus back, and the recorded repository is the answer.

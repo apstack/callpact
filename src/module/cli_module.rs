@@ -667,7 +667,7 @@ impl Module for CliModule {
 
     /// Best-effort preview for destructive commands.
     ///
-    /// apexe cannot statically analyze the side effects of an arbitrary CLI
+    /// CallPact cannot statically analyze the side effects of an arbitrary CLI
     /// binary, so this does not attempt to predict `before`/`after` state.
     /// It only surfaces the exact command line that would run, so a caller
     /// deciding whether to approve a destructive call can at least see what

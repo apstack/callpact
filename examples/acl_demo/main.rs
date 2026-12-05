@@ -4,7 +4,7 @@
 //! The same `orders.delete` (admins only) / `orders.list` (public read)
 //! contract used across the apcore framework integrations (see
 //! `axum-apcore/examples/acl_demo`), applied here to CallPact's `CliModule` +
-//! `Executor` + [`AclManager`](apexe::governance::AclManager) — the exact
+//! `Executor` + [`AclManager`](callpact::governance::AclManager) — the exact
 //! building blocks `callpact serve --acl` / `callpact a2a --acl` use under the
 //! hood.
 //!
@@ -20,8 +20,8 @@ use std::sync::Arc;
 use apcore::module::ModuleAnnotations;
 use apcore::{Context, Executor, Identity};
 use apcore_surfaces::toolkit::ScannedModule;
-use apexe::module::{build_executor, ExecutorOptions};
-use apexe::output::YamlOutput;
+use callpact::module::{build_executor, ExecutorOptions};
+use callpact::output::YamlOutput;
 use serde_json::json;
 use tempfile::TempDir;
 
@@ -79,7 +79,7 @@ fn build_demo_executor(bindings_dir: &Path) -> Arc<Executor> {
         bindings_pattern: None,
         timeout_ms: 5_000,
         acl_path: Some(acl_path),
-        filter: apexe::module::ModuleFilter::default(),
+        filter: callpact::module::ModuleFilter::default(),
         audit_path: None,
         sandbox: None,
         enable_logging: false,

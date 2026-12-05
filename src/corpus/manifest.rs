@@ -32,7 +32,7 @@ pub(super) fn read(checkout: &Path) -> Result<Option<CorpusManifest>, CorpusErro
     Ok(Some(manifest))
 }
 
-/// Corpus releases this apexe was built to read. The corpus release version is
+/// Corpus releases this CallPact was built to read. The corpus release version is
 /// independent of the manifest and overlay format versions; this range is the
 /// one statement of which corpus content this binary understands. Schema
 /// changes are rejected separately by the `schema_version` check above, because

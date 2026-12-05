@@ -282,7 +282,7 @@ class RuntimeValidation:
     def __enter__(self):
         require(os.name == "posix", "Runtime validation requires a Unix host")
         require(
-            Path(self.binary).is_file(), f"Build apexe before validation: {self.binary}"
+            Path(self.binary).is_file(), f"Build CallPact before validation: {self.binary}"
         )
         self.temporary = tempfile.TemporaryDirectory(prefix="apexe-runtime-")
         self.root = Path(self.temporary.name)

@@ -5,8 +5,10 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 const STATE_NAME: &str = ".apexe-source-scripts.json";
-const ACTIVATE_NAME: &str = "apexe-activate.sh";
-const DEACTIVATE_NAME: &str = "apexe-deactivate.sh";
+const ACTIVATE_NAME: &str = "callpact-activate.sh";
+const LEGACY_ACTIVATE_NAME: &str = "apexe-activate.sh";
+const DEACTIVATE_NAME: &str = "callpact-deactivate.sh";
+const LEGACY_DEACTIVATE_NAME: &str = "apexe-deactivate.sh";
 
 #[derive(Serialize, Deserialize)]
 struct Record {
@@ -26,6 +28,8 @@ struct ReadRecord {
 enum ScriptFile {
     Activate,
     Deactivate,
+    LegacyActivate,
+    LegacyDeactivate,
     State,
 }
 
@@ -34,6 +38,8 @@ impl ScriptFile {
         match self {
             Self::Activate => ACTIVATE_NAME,
             Self::Deactivate => DEACTIVATE_NAME,
+            Self::LegacyActivate => LEGACY_ACTIVATE_NAME,
+            Self::LegacyDeactivate => LEGACY_DEACTIVATE_NAME,
             Self::State => STATE_NAME,
         }
     }
@@ -102,22 +108,34 @@ pub(super) fn prepare(
             "Persistent source script record belongs to another shim directory"
         );
     }
-    activation::verify_existing(
-        &directory,
-        ACTIVATE_NAME,
-        previous
-            .as_ref()
-            .map(|value| value.record.activate.as_str()),
-        replace_unowned,
-    )?;
-    activation::verify_existing(
-        &directory,
-        DEACTIVATE_NAME,
-        previous
-            .as_ref()
-            .map(|value| value.record.deactivate.as_str()),
-        replace_unowned,
-    )?;
+    for (name, expected) in [
+        (
+            ACTIVATE_NAME,
+            previous
+                .as_ref()
+                .map(|value| value.record.activate.as_str()),
+        ),
+        (
+            DEACTIVATE_NAME,
+            previous
+                .as_ref()
+                .map(|value| value.record.deactivate.as_str()),
+        ),
+        (
+            LEGACY_ACTIVATE_NAME,
+            previous
+                .as_ref()
+                .map(|value| value.record.activate.as_str()),
+        ),
+        (
+            LEGACY_DEACTIVATE_NAME,
+            previous
+                .as_ref()
+                .map(|value| value.record.deactivate.as_str()),
+        ),
+    ] {
+        activation::verify_existing(&directory, name, expected, replace_unowned)?;
+    }
     let record = Record {
         version: 1,
         shim_dir: shim_dir.to_path_buf(),
@@ -146,6 +164,16 @@ fn plan_edits(
             replacement: record.deactivate.clone(),
         },
         FileEdit {
+            file: ScriptFile::LegacyActivate,
+            original: read_optional_script(&directory.join(LEGACY_ACTIVATE_NAME))?,
+            replacement: record.activate.clone(),
+        },
+        FileEdit {
+            file: ScriptFile::LegacyDeactivate,
+            original: read_optional_script(&directory.join(LEGACY_DEACTIVATE_NAME))?,
+            replacement: record.deactivate.clone(),
+        },
+        FileEdit {
             file: ScriptFile::State,
             original: previous.map(|value| value.text),
             replacement: serde_json::to_string_pretty(record)?,
@@ -162,7 +190,14 @@ fn read_optional_script(path: &Path) -> anyhow::Result<Option<String>> {
 }
 
 pub(super) fn reserved_name(name: &str) -> bool {
-    [ACTIVATE_NAME, DEACTIVATE_NAME, STATE_NAME].contains(&name)
+    [
+        ACTIVATE_NAME,
+        DEACTIVATE_NAME,
+        LEGACY_ACTIVATE_NAME,
+        LEGACY_DEACTIVATE_NAME,
+        STATE_NAME,
+    ]
+    .contains(&name)
 }
 
 fn script_directory(shim_dir: &Path) -> anyhow::Result<PathBuf> {

@@ -95,7 +95,7 @@ impl ScanCache {
 /// constant was how that reached a warm cache — history entry 3 below is such a
 /// bump. Moving the corpus to `cli-permissions` voided that, because a corpus
 /// update changes nothing this key can see: the tool's name, variant and
-/// version are all still the same, and no release of apexe has happened to bump
+/// version are all still the same, and no release of CallPact has happened to bump
 /// anything. The failure was silent and the whole point of externalising the
 /// corpus is that a correction ships without us.
 ///
@@ -107,7 +107,7 @@ impl ScanCache {
 /// makes a corpus update cheaper than a key-widening fix would: the scan itself
 /// is reused rather than re-run.
 ///
-/// A cache entry records what apexe *understood*, not just what the tool is, so
+/// A cache entry records what CallPact *understood*, not just what the tool is, so
 /// the key has to name both. Without this component an upgrade was invisible to
 /// the cache: every field added to the scanned model is `#[serde(default)]`, so
 /// a document written by an older build still deserializes and is returned

@@ -5,14 +5,14 @@ use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
-use crate::config::ApexeConfig;
+use crate::config::CallPactConfig;
 
 use super::sh::{self, CheckFormat, CheckReport, ENTRY_NAME};
 
 /// Print host configuration or check the installed launcher for one host.
 #[derive(Debug, clap::Args)]
 #[command(
-    after_help = "Examples:\n  callpact agent opencode                    Print the OpenCode shell configuration\n  callpact agent antigravity                 Print the Antigravity hooks.json configuration\n  callpact agent --check pi                  Check pi launcher and config readiness\n  callpact agent --check claude --format json\n\nHosts that accept a custom shell use the installed apexe-sh entry. Codex,\nClaude Code and Antigravity cannot replace their shell; their output explains\nthe supported PATH or PreToolUse hook integration."
+    after_help = "Examples:\n  callpact agent opencode                    Print the OpenCode shell configuration\n  callpact agent antigravity                 Print the Antigravity hooks.json configuration\n  callpact agent --check pi                  Check pi launcher and config readiness\n  callpact agent --check claude --format json\n\nHosts that accept a custom shell use the installed callpact-sh entry. Codex,\nClaude Code and Antigravity cannot replace their shell; their output explains\nthe supported PATH or PreToolUse hook integration."
 )]
 pub struct AgentArgs {
     /// Host to configure or check.
@@ -67,7 +67,7 @@ struct DoctorReport {
 }
 
 impl AgentArgs {
-    pub fn execute(self, config: &ApexeConfig) -> anyhow::Result<()> {
+    pub fn execute(self, config: &CallPactConfig) -> anyhow::Result<()> {
         if self.check {
             return check(config, self.host, self.format);
         }
@@ -79,7 +79,7 @@ impl AgentArgs {
 }
 
 fn install(
-    config: &ApexeConfig,
+    config: &CallPactConfig,
     host: AgentHost,
     write: bool,
     scope: Option<AgentScope>,
@@ -116,7 +116,7 @@ fn install(
 
 fn load_acl(
     selected: Option<&Path>,
-    config: &ApexeConfig,
+    config: &CallPactConfig,
 ) -> anyhow::Result<(PathBuf, apcore::ACL)> {
     let path = selected.map_or_else(|| config.config_dir.join("acl.yaml"), Path::to_path_buf);
     let policy = crate::governance::AclManager::from_config(&path).with_context(|| {
@@ -125,7 +125,7 @@ fn load_acl(
     Ok((std::path::absolute(path)?, policy.into_inner()))
 }
 
-fn check_shell_acl(report: &mut CheckReport, config: &ApexeConfig) {
+fn check_shell_acl(report: &mut CheckReport, config: &CallPactConfig) {
     if report.shims.manifest_present {
         match load_acl(report.shims.acl.as_deref(), config) {
             Err(error) => report.problems.push(format!("{error:#}")),
@@ -138,7 +138,7 @@ fn check_shell_acl(report: &mut CheckReport, config: &ApexeConfig) {
     }
 }
 
-fn mcp_arguments(config: &ApexeConfig) -> anyhow::Result<Vec<String>> {
+fn mcp_arguments(config: &CallPactConfig) -> anyhow::Result<Vec<String>> {
     let directory = sh::shim_directory(config);
     let manifest = directory.join(crate::runtime_path::MANIFEST_NAME);
     let installation = match std::fs::symlink_metadata(&manifest) {
@@ -181,7 +181,7 @@ fn config_path_arg(path: &Path) -> anyhow::Result<String> {
 }
 
 fn mcp(
-    config: &ApexeConfig,
+    config: &CallPactConfig,
     host: AgentHost,
     write: bool,
     scope: Option<AgentScope>,
@@ -205,7 +205,7 @@ fn mcp(
                 "command": command,
             });
             let snippet = json!({
-                "mcp": {"servers": {"apexe": service}},
+                "mcp": {"servers": {"callpact": service}},
                 "permissions": [opencode_shell_deny()]
             });
             if write {
@@ -229,7 +229,7 @@ fn mcp(
         AgentHost::Claude => {
             let mcp = json!({
                 "mcpServers": {
-                    "apexe": {
+                    "callpact": {
                         "command": executable,
                         "args": arguments
                     }
@@ -243,7 +243,7 @@ fn mcp(
                 let completed = if selected_scope == AgentScope::Project {
                     let mcp_path = std::env::current_dir()?.join(".mcp.json");
                     write_json(&mcp_path, |object| {
-                        merge_service(object, "mcpServers", &mcp["mcpServers"]["apexe"])
+                        merge_service(object, "mcpServers", &mcp["mcpServers"]["callpact"])
                     })?;
                     println!("Wrote {}", mcp_path.display());
                     Some(mcp_path)
@@ -251,7 +251,7 @@ fn mcp(
                     let command = shell_words::join(
                         std::iter::once(executable).chain(arguments.iter().map(String::as_str)),
                     );
-                    println!("Run `claude mcp add --scope user apexe -- {command}` to register the user-scope server.");
+                    println!("Run `claude mcp add --scope user callpact -- {command}` to register the user-scope server.");
                     None
                 };
                 let result = publish_json(&path, &settings);
@@ -278,7 +278,7 @@ fn mcp(
                 .map(|argument| toml_basic_string(argument))
                 .collect::<Vec<_>>()
                 .join(", ");
-            println!("[mcp_servers.apexe]\ncommand = {quoted}\nargs = [{args}]");
+            println!("[mcp_servers.callpact]\ncommand = {quoted}\nargs = [{args}]");
             println!(
                 "# Codex keeps its shell; combine this configuration with a sandbox if needed."
             );
@@ -310,7 +310,7 @@ fn write_antigravity_mcp(
     });
     let snippet = json!({
         "mcpServers": {
-            "apexe": service
+            "callpact": service
         }
     });
     if !write {
@@ -371,7 +371,13 @@ fn merge_service(
     key: &str,
     service: &Value,
 ) -> anyhow::Result<()> {
-    object_entry(object, key)?.insert("apexe".into(), service.clone());
+    let servers = object_entry(object, key)?;
+    let name = if servers.contains_key("apexe") && !servers.contains_key("callpact") {
+        "apexe"
+    } else {
+        "callpact"
+    };
+    servers.insert(name.into(), service.clone());
     Ok(())
 }
 
@@ -790,7 +796,7 @@ fn ensure_antigravity_hook(
     let executable = executable
         .to_str()
         .ok_or_else(|| anyhow::anyhow!("CallPact executable path must be valid UTF-8"))?;
-    if let Some(apexe) = object.get("apexe") {
+    if let Some(apexe) = object.get("callpact").or_else(|| object.get("apexe")) {
         let apexe = apexe
             .as_object()
             .ok_or_else(|| anyhow::anyhow!("Antigravity 'apexe' hook must be a JSON object"))?;
@@ -804,7 +810,7 @@ fn ensure_antigravity_hook(
     let mut repaired = false;
     for (name, spec) in object.iter_mut() {
         let disabled = spec.get("enabled").and_then(Value::as_bool) == Some(false);
-        if disabled && name != "apexe" {
+        if disabled && name != "callpact" && name != "apexe" {
             continue;
         }
         let Some(entries) = spec.get_mut("PreToolUse").and_then(Value::as_array_mut) else {
@@ -820,7 +826,7 @@ fn ensure_antigravity_hook(
         }
     }
     if !repaired {
-        let spec = object_entry(object, "apexe")?;
+        let spec = object_entry(object, "callpact")?;
         if spec.get("enabled").and_then(Value::as_bool) == Some(false) {
             spec.remove("enabled");
         }
@@ -833,7 +839,7 @@ fn ensure_antigravity_hook(
     Ok(())
 }
 
-fn check(config: &ApexeConfig, host: AgentHost, format: CheckFormat) -> anyhow::Result<()> {
+fn check(config: &CallPactConfig, host: AgentHost, format: CheckFormat) -> anyhow::Result<()> {
     let mut launcher = sh::check_report(config, None, false, &[])?;
     check_shell_acl(&mut launcher, config);
     let host_report = inspect_host(host, &launcher);
@@ -1042,8 +1048,12 @@ fn hooks_match_current_exe(hooks: &[Vec<String>]) -> bool {
 
 fn host_text_configured(host: AgentHost, text: &str, shim_dir: &Path) -> bool {
     match host {
-        AgentHost::Opencode => selects_entry(text, "shell", &shim_dir.join(ENTRY_NAME)),
-        AgentHost::Pi => selects_entry(text, "shellPath", &shim_dir.join(ENTRY_NAME)),
+        AgentHost::Opencode => sh::ENTRY_NAMES
+            .iter()
+            .any(|name| selects_entry(text, "shell", &shim_dir.join(name))),
+        AgentHost::Pi => sh::ENTRY_NAMES
+            .iter()
+            .any(|name| selects_entry(text, "shellPath", &shim_dir.join(name))),
         AgentHost::Codex => text.contains(shim_dir.to_string_lossy().as_ref()),
         AgentHost::Claude => hooks_match_current_exe(&claude_hooks(text)),
         AgentHost::Antigravity => hooks_match_current_exe(&antigravity_hooks(text)),
@@ -1132,7 +1142,7 @@ pub(crate) fn report_unconfigured_hosts(shim_dir: &Path) {
     }
 }
 
-/// Detected hosts and whether each already selects apexe, for `setup`.
+/// Detected hosts and whether each already selects CallPact, for `setup`.
 ///
 /// Detection lives here so that `env --enable`'s hint list and the one-step
 /// installer cannot disagree about which hosts exist on this machine.
@@ -1238,8 +1248,8 @@ fn detect_antigravity_home() -> Option<PathBuf> {
 
 fn configured_note(host: AgentHost) -> String {
     match host {
-        AgentHost::Opencode => "OpenCode is configured to use apexe-sh; restart it after changing the file".into(),
-        AgentHost::Pi => "pi is configured to use apexe-sh; restart it after changing the file".into(),
+        AgentHost::Opencode => "OpenCode is configured to use callpact-sh; restart it after changing the file".into(),
+        AgentHost::Pi => "pi is configured to use callpact-sh; restart it after changing the file".into(),
         AgentHost::Codex => "Codex loads shims from its login-shell startup files; restart Codex after reloading shims".into(),
         AgentHost::Claude => "Claude Code has a CallPact PreToolUse hook configured".into(),
         AgentHost::Antigravity => "Antigravity has a CallPact PreToolUse hook configured".into(),
@@ -1373,7 +1383,11 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let settings = root.path().join("settings.json");
         let shim_dir = Path::new("/home/u/.apexe/bin");
-        std::fs::write(&settings, r#"{"shellPath": "/home/u/.apexe/bin/apexe-sh"}"#).unwrap();
+        std::fs::write(
+            &settings,
+            r#"{"shellPath": "/home/u/.apexe/bin/callpact-sh"}"#,
+        )
+        .unwrap();
         assert!(host_is_configured(
             AgentHost::Pi,
             std::slice::from_ref(&settings),

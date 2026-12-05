@@ -1,4 +1,4 @@
-# Session Overview — apexe
+# Session Overview — CallPact
 
 > Chronological index of brainstorming sessions.
 > Updated: 2026-06-04

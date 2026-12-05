@@ -12,8 +12,8 @@ validation:
 
 theme:
   name: material
-  logo: assets/apexe-logo.svg
-  favicon: assets/apexe-logo.svg
+  logo: assets/callpact-logo.svg
+  favicon: assets/callpact-logo.svg
   palette:
     - scheme: default
       primary: deep purple

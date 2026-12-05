@@ -2,7 +2,7 @@
 //!
 //! A child list is not this command's grammar. The safe default is to refuse
 //! it, and the only way to admit one is to resolve the child program to its own
-//! apexe module and run that module's real preflight — ACL, schema, path and
+//! CallPact module and run that module's real preflight — ACL, schema, path and
 //! approval — for the same caller. The parent call's gates still apply, so the
 //! decision is their intersection.
 //!
@@ -20,7 +20,7 @@ use serde_json::{json, Value};
 
 use crate::adapter::argv::{ExecList, ResolvedArgv};
 use crate::cli::shim::Manifest;
-use crate::config::{ApexeConfig, ChildExecMode};
+use crate::config::{CallPactConfig, ChildExecMode};
 use crate::governance::delegation::{ChildScope, DelegationPlan};
 use crate::module::registry;
 use crate::module::{CliModule, ExecutionIo};
@@ -69,7 +69,7 @@ pub(super) fn require_child_approval(parent: &mut ScannedModule, scope: &[String
 /// auditing; the caller's argv carries the insertion and the dry-run reports it.
 #[allow(clippy::too_many_arguments)] // The call sites own each fact; bundling them would hide the policy inputs.
 pub(super) async fn analyze(
-    config: &ApexeConfig,
+    config: &CallPactConfig,
     parent: &ScannedModule,
     parent_input: &Value,
     exec_lists: &[ExecList],
@@ -141,7 +141,7 @@ struct Child<'a> {
 
 /// The immutable facts and the audit sink one parent call shares across lists.
 struct Analysis<'a> {
-    config: &'a ApexeConfig,
+    config: &'a CallPactConfig,
     parent: &'a ScannedModule,
     modules: &'a [ScannedModule],
     manifest: &'a Manifest,
@@ -157,7 +157,7 @@ struct Analysis<'a> {
 impl<'a> Analysis<'a> {
     #[allow(clippy::too_many_arguments)] // Resolved policy is supplied by the parent surface.
     fn new(
-        config: &'a ApexeConfig,
+        config: &'a CallPactConfig,
         parent: &'a ScannedModule,
         parent_input: &'a Value,
         modules: &'a [ScannedModule],
