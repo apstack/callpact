@@ -50,7 +50,8 @@ pub(crate) fn compare(
 fn compare_module(old: &ScannedModule, new: &ScannedModule, entry: &mut ModuleVerification) {
     let Some(source) = old.metadata.get("source_contract") else {
         entry.status = VerificationStatus::Unverifiable;
-        entry.reason = Some("Missing source baseline; re-run apexe scan before verifying".into());
+        entry.reason =
+            Some("Missing source baseline; re-run callpact scan before verifying".into());
         return;
     };
     let Some(current) = new.metadata.get("source_contract") else {

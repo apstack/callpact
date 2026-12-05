@@ -15,16 +15,16 @@
 ## 1. Purpose
 
 Give the local terminal the same governed execution path that MCP and A2A
-callers already get. `apexe exec`, `apexe serve` and `apexe a2a` share
+callers already get. `callpact exec`, `callpact serve` and `callpact a2a` share
 [`build_executor`](../../src/module/registry.rs). Stage 1 supplies a local entry
 for shell scripts, CI steps, Claude Code hooks and humans inspecting an ACL
 decision.
 
 Two surfaces, in order:
 
-1. **`apexe exec`** -- native argv with passthrough I/O, or a module ID with
+1. **`callpact exec`** -- native argv with passthrough I/O, or a module ID with
    structured input and captured output. Native mode needs no shim installation.
-2. **`apexe env` + PATH shims** -- the wrapped tool invoked by its own name and
+2. **`callpact env` + PATH shims** -- the wrapped tool invoked by its own name and
    its own argv syntax, so composition (pipes, `&&`, existing scripts) comes
    from the user's shell.
 
@@ -44,12 +44,12 @@ The structured surface accepts typed JSON, so a purely structured
 local surface reads like this:
 
 ```bash
-apexe exec cli.ls --input '{"long":true,"paths":["/tmp"]}' \
-  | apexe exec cli.cat --input '{}'
+callpact exec cli.ls --input '{"long":true,"paths":["/tmp"]}' \
+  | callpact exec cli.cat --input '{}'
 ```
 
 Captured results are JSON objects and cannot feed native stdin directly. Use
-`apexe exec -- ls -l /tmp | apexe exec -- cat` for passthrough composition, or
+`callpact exec -- ls -l /tmp | callpact exec -- cat` for passthrough composition, or
 activate shims for `ls -l /tmp | cat`. A control more expensive
 than the thing it governs gets switched off -- the failure mode
 `docs/threat-model.md` §3 already describes for approval prompts. For any
@@ -99,11 +99,11 @@ The honest reading:
 
 ---
 
-## 3. Stage 1 -- `apexe exec`
+## 3. Stage 1 -- `callpact exec`
 
 ```
-apexe exec <MODULE_ID> [--input <JSON>] [--dry-run] [--acl <PATH>] [--as <CALLER_ID>]
-apexe exec [--dry-run] [--acl <PATH>] [--as <CALLER_ID>] [--unmanaged deny|allow|approval] -- <COMMAND> [ARGS...]
+callpact exec <MODULE_ID> [--input <JSON>] [--dry-run] [--acl <PATH>] [--as <CALLER_ID>]
+callpact exec [--dry-run] [--acl <PATH>] [--as <CALLER_ID>] [--unmanaged deny|allow|approval] -- <COMMAND> [ARGS...]
 ```
 
 Module mode returns captured JSON and uses null stdin. Native mode shares the
@@ -154,7 +154,7 @@ Requiring an explicit `--acl` was rejected: shims are generated, so the path
 would be baked into them, which is implicit loading with extra steps. Better to
 make the implicit path explicit in documentation and loud when it is missing.
 
-`apexe init` / `apexe acl init` write that ACL, so the default path is the file
+`callpact init` / `callpact acl init` write that ACL, so the default path is the file
 the user was told to review.
 
 ### 3.3 `--as` is a simulation aid
@@ -257,7 +257,7 @@ have cross-flag order dependence. No claim is made for all legacy overlays.
 
 ### 5.2 Managed entries
 
-`apexe env --enable` plans the complete command set and validates startup blocks
+`callpact env --enable` plans the complete command set and validates startup blocks
 before installing links.
 Different binaries claiming one name, duplicate routes, and unowned existing
 files are hard failures. Owned links may be updated; omitted commands remain
@@ -283,23 +283,23 @@ links or startup blocks are removed.
 ### 5.3 Activation
 
 ```bash
-APEXE_OVERLAY_DIRS=/path/to/cli-permissions/overlays apexe scan cat head ls --no-cache
+APEXE_OVERLAY_DIRS=/path/to/cli-permissions/overlays callpact scan cat head ls --no-cache
 # Install the helpers once, then source in bash or zsh; no checkout is needed.
-apexe env --enable
+callpact env --enable
 source ~/.apexe/bin/apexe-activate.sh
-apexe env --check
+callpact env --check
 printf 'one\ntwo\n' | cat | head -n1
 ls -la
 source ~/.apexe/bin/apexe-deactivate.sh
 ```
 
-`apexe env` prints activation for an existing installation. `--shell sh` serves
+`callpact env` prints activation for an existing installation. `--shell sh` serves
 sh/bash/zsh; fish and powershell syntax are available too. Repeated activation
 keeps one copy of the chosen shim directory. Diagnostics go to log files by
 default and are mirrored to stderr with `--log-stderr`, so shell evaluation
 receives only activation syntax on stdout.
 
-`apexe env --enable` installs shims and adds an idempotent managed startup block, detecting the shell
+`callpact env --enable` installs shims and adds an idempotent managed startup block, detecting the shell
 from `SHELL` unless `--shell` is explicit. zsh uses `$ZDOTDIR/.zshrc` or
 `~/.zshrc`; bash configures both `.bashrc` and its selected login profile; fish
 uses `$XDG_CONFIG_HOME/fish/config.fish` or `~/.config/fish/config.fish`; sh uses
@@ -320,7 +320,7 @@ without rewriting startup files or detecting the shell. Explicit overrides
 change those settings; `--shell` or `--rc-file` also updates startup configuration.
 When the manifest is absent, reload automatically enables with current settings.
 Repeated disable succeeds when already disabled.
-`eval "$(apexe env)"` remains available for immediate current-session activation.
+`eval "$(callpact env)"` remains available for immediate current-session activation.
 
 Persistent namespaced helpers are generated by enable/reload and retained by
 disable, so activation can re-enable without a checkout. Compatibility
@@ -342,7 +342,7 @@ Persistent helpers use the absolute installed executable, including Cargo
 installations. Owned content is checked before updates; each persistent file is
 published atomically, with rollback if a later helper publication fails.
 
-`apexe env --check` is read-only and reports PATH lookup priority, owned links,
+`callpact env --check` is read-only and reports PATH lookup priority, owned links,
 compatibility and persistent source helpers, their ownership record, manifest structure, current bindings/native contracts and
 the effective ACL. It continues independent checks after failures, marks
 dependent checks as skipped, and returns 1 on failure or 0 for passes/warnings.
@@ -361,11 +361,11 @@ scrubbing remains active for both captured and passthrough execution.
 ## 6. Governance and caller identity
 
 Shims use the fixed local caller chain `local`. They load an explicit manifest
-ACL override or the current default ACL using the same rules as `apexe exec`.
+ACL override or the current default ACL using the same rules as `callpact exec`.
 A present but unreadable or malformed policy fails closed; an absent policy
 produces a warning. Prefix/tag filters gate execution as well as installation.
 
-Approval remains enabled. Native local execution, PATH shims and `apexe sh`
+Approval remains enabled. Native local execution, PATH shims and `callpact sh`
 prompt on the controlling terminal (`/dev/tty`); captured module execution has
 no interactive client, so approval-required calls there are refused. No
 arbitrary caller override is accepted. Route and argument-resolution refusals
@@ -387,7 +387,7 @@ pub enum StdinMode {
 }
 ```
 
-Captured remains the default for MCP, A2A and module-mode `apexe exec`. Passthrough inherits
+Captured remains the default for MCP, A2A and module-mode `callpact exec`. Passthrough inherits
 stdout and stderr; stdin inherits only with the positive streaming capability.
 It neither buffers nor emits a JSON envelope. The internal module result records
 `io`, `exit_code`, `trace_id` and `duration_ms`; it has no captured stdout/stderr
@@ -467,8 +467,8 @@ error as governance success.
 
 ```bash
 cargo build --all-features
-python3 examples/local_execution/demo.py --apexe target/debug/apexe
-python3 examples/local_execution/demo.py --apexe target/debug/apexe \
+python3 examples/local_execution/demo.py --apexe target/debug/callpact
+python3 examples/local_execution/demo.py --apexe target/debug/callpact \
   --corpus ../cli-permissions/overlays --shims
 ```
 
@@ -510,7 +510,7 @@ Reproduce with the isolated-home pilot script:
 
 ```bash
 cargo build --release --all-features
-python3 scripts/benchmark_shims.py --apexe target/release/apexe \
+python3 scripts/benchmark_shims.py --apexe target/release/callpact \
   --corpus ../cli-permissions/overlays --samples 25
 ```
 

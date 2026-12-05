@@ -206,7 +206,7 @@ fn warn_if_credential_crosses_the_network(resolved: &ResolvedAuth, host: &str, l
     tracing::warn!(
         host,
         "This bind serves plain HTTP, so the credential it requires is sent in cleartext and \
-         anything on the path can replay it. Put apexe behind a TLS-terminating reverse proxy, \
+         anything on the path can replay it. Put CallPact behind a TLS-terminating reverse proxy, \
          or bind to 127.0.0.1 and reach it through a tunnel."
     );
 }

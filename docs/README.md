@@ -1,4 +1,4 @@
-# apexe Documentation
+# CallPact Documentation
 
 **Governed execution for CLI tools and HTTP APIs.** apexe runs CLI commands
 locally and exposes CLI and OpenAPI operations through MCP and A2A, with shared
@@ -6,7 +6,7 @@ schema validation, configured access rules and audit records.
 
 Start here according to the job you are trying to complete.
 
-## I want to use apexe
+## I want to use CallPact
 
 These guides are for operators, developers and teams running CLI tools locally
 or exposing CLI and HTTP operations to AI agents. They lead with the outcome, the commands to run, and the
@@ -16,7 +16,7 @@ boundaries you must review.
 | --- | --- |
 | Install, prepare rules, shims and a detected agent in one step | [Quick Start](quickstart.md#1-install) |
 | Connect Claude Code, Codex, pi or OpenCode in four steps (Skill fallback) | [Agent quick integration](agent-skill.md#quick-integration) |
-| Use `apexe sh` as the host shell, PATH shims or a Claude Code hook | [Shell Integration](agent-shell.md) |
+| Use `callpact sh` as the host shell, PATH shims or a Claude Code hook | [Shell Integration](agent-shell.md) |
 | Resolve Skill discovery, routing, native coverage or ACL problems | [Agent troubleshooting](agent-skill.md#troubleshooting) |
 | Initialize CLI coverage, review its ACL, and choose local execution or MCP/A2A | [Quick Start](quickstart.md) |
 | Execute CLI commands with module JSON, reviewed native argv or PATH shims | [Local execution example](../examples/local_execution/README.md) |
@@ -46,7 +46,7 @@ the OS, container, VM, account, and network boundary appropriate to your use
 case. The opt-in sandbox delegation is implemented in 0.15.0 for modules
 listed in `sandbox.modules`; see [`sandbox.md`](sandbox.md).
 
-## I want to embed, extend, or maintain apexe
+## I want to embed, extend, or maintain CallPact
 
 These documents are for Rust developers and project maintainers. They describe
 implementation choices, public library APIs, parser and overlay authoring, and

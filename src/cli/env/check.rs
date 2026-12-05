@@ -121,7 +121,7 @@ pub(super) fn execute(directory: &Path, config: &ApexeConfig) -> anyhow::Result<
             report.add(
                 Status::Skip,
                 label,
-                "Requires a valid manifest; repair or reinstall with apexe env --enable".into(),
+                "Requires a valid manifest; repair or reinstall with callpact env --enable".into(),
             );
         }
     }
@@ -146,7 +146,7 @@ fn check_path(directory: &Path, report: &mut Report) {
         .filter(|path| same_directory(path, directory))
         .count();
     report.record("PATH", (|| {
-        anyhow::ensure!(copies > 0, "{} is absent from PATH; open a new terminal or evaluate the output of apexe env --shim-dir <DIR>", directory.display());
+        anyhow::ensure!(copies > 0, "{} is absent from PATH; open a new terminal or evaluate the output of callpact env --shim-dir <DIR>", directory.display());
         Ok(())
     })(), |_| format!("{} is present", directory.display()));
     if copies > 1 {
@@ -154,7 +154,7 @@ fn check_path(directory: &Path, report: &mut Report) {
             Status::Warn,
             "PATH",
             format!(
-                "Shim directory occurs {copies} times; reactivate with apexe env --shim-dir <DIR>"
+                "Shim directory occurs {copies} times; reactivate with callpact env --shim-dir <DIR>"
             ),
         );
     }
@@ -332,7 +332,7 @@ fn check_activation(directory: &Path, manifest: &Manifest, report: &mut Report) 
     ] {
         let label = format!("LINKS activation {name}");
         let Some(script) = script else {
-            report.add(Status::Warn, &label, format!("Legacy installation has no {name} script; run apexe env --reload to generate it"));
+            report.add(Status::Warn, &label, format!("Legacy installation has no {name} script; run callpact env --reload to generate it"));
             continue;
         };
         report.record(
@@ -365,7 +365,8 @@ fn check_persistent_scripts(directory: &Path, manifest: &Manifest, report: &mut 
         report.add(
             Status::Warn,
             "LINKS persistent source scripts",
-            "Legacy installation has no persistent source helpers; run apexe env --reload".into(),
+            "Legacy installation has no persistent source helpers; run callpact env --reload"
+                .into(),
         );
     }
 }
@@ -411,7 +412,7 @@ fn check_bindings(
                         Status::Warn,
                         &format!("BINDINGS {}", route.module_id),
                         format!(
-                            "{} is retained as a tombstone; it refuses execution. Run `apexe env --disable` then `apexe env --enable` to clear it, or restore the binding and reload",
+                            "{} is retained as a tombstone; it refuses execution. Run `callpact env --disable` then `callpact env --enable` to clear it, or restore the binding and reload",
                             route.module_id
                         ),
                     );
@@ -535,7 +536,7 @@ fn report_inherited_path(manifest: &Manifest, modules: &[ScannedModule], report:
                 "{installed} of {available} routes; applications started from a governed shell \
                  inherit the shim PATH, so their {name} calls outside these routes are refused. \
                  Launch them via `open -a` or from a deactivated shell, or exclude the command: \
-                 `apexe env --reload --exclude {name}`"
+                 `callpact env --reload --exclude {name}`"
             ),
         );
     }

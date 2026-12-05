@@ -43,7 +43,7 @@ pub struct ScanFailure {
 ///
 /// A batch has no single verdict, which is why this is not a `Result`. One
 /// unscannable tool used to abort the whole run through `?`, so
-/// `apexe scan git nonexistent` produced *no* bindings at all — the nine tools
+/// `callpact scan git nonexistent` produced *no* bindings at all — the nine tools
 /// that scanned perfectly were discarded because of the tenth, and the only
 /// signal was one error line that did not say which name had failed.
 ///
@@ -189,7 +189,7 @@ impl ScanOrchestrator {
     /// One tool's failure does not end the batch. Scanning is per-tool work
     /// with no shared state between iterations, so aborting on the first error
     /// threw away every result already computed and every tool not yet reached
-    /// — `apexe scan git curl nonexistent` wrote nothing at all, and said only
+    /// — `callpact scan git curl nonexistent` wrote nothing at all, and said only
     /// that *a* tool was missing. Each failure is recorded against the name
     /// that produced it and returned alongside the successes, so the caller
     /// decides what a partial run means.
@@ -1438,7 +1438,7 @@ mod tests {
     fn test_scan_keeps_going_after_a_failed_tool() {
         // Regression: `scan` propagated the first error with `?`, so one
         // unscannable name threw away every tool already scanned AND every tool
-        // not yet reached. `apexe scan git curl nonexistent` wrote no bindings
+        // not yet reached. `callpact scan git curl nonexistent` wrote no bindings
         // at all, and the message did not say which name had failed.
         let tmp = TempDir::new().unwrap();
         let config = test_config(&tmp);

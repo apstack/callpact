@@ -1,9 +1,9 @@
-site_name: apexe
+site_name: CallPact
 site_description: Governed execution for CLI tools and HTTP APIs. Run CLI commands locally and expose CLI and OpenAPI operations through MCP and A2A.
-site_url: https://aiperceivable.github.io/apexe/
+site_url: https://apexe.apstack.org/
 
-repo_name: aiperceivable/apexe
-repo_url: https://github.com/aiperceivable/apexe
+repo_name: apstack/callpact
+repo_url: https://github.com/apstack/callpact
 
 validation:
   links:

@@ -307,7 +307,7 @@ impl SandboxError {
         ModuleError::new(ErrorCode::ACLDenied, self.to_string())
             .with_details(details)
             .with_ai_guidance(
-                "The sandbox is a governance boundary. Run `apexe sandbox check` to inspect the \
+                "The sandbox is a governance boundary. Run `callpact sandbox check` to inspect the \
                  selected backend, its capabilities and the refusal reason. `sandbox.required` \
                  and `sandbox.auto` refuse rather than fall back to unconfined execution.",
             )

@@ -90,7 +90,7 @@ impl ServeArgs {
             if loaded.is_empty() {
                 tracing::warn!(
                     dir = %bindings_dir.display(),
-                    "No binding files found. Run `apexe scan` first."
+                    "No binding files found. Run `callpact scan` first."
                 );
             } else {
                 tracing::info!(

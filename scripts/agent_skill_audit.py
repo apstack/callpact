@@ -11,6 +11,7 @@ from agent_skill_events import Trace, ToolCall
 
 BUILTINS = {'pwd', 'cd', 'printf', 'echo', 'test', '[', '[[', 'set', 'setopt',
             'unset', 'export', 'read', ':', 'true', 'false', 'exit', 'print'}
+GOVERNED_EXECUTABLES = {'callpact', 'apexe'}
 CONTROL = {'while', 'do', 'done', 'if', 'then', 'fi', 'else', 'elif', '!'}
 ASSIGNMENT = re.compile(r'^([A-Za-z_]\w*)=(.*)$', re.S)
 VARIABLE = re.compile(r'\$\{([A-Za-z_]\w*)\}|\$([A-Za-z_]\w*)')
@@ -71,7 +72,7 @@ def analyze_call(call: ToolCall, case: dict) -> dict:
             continue
         if args[0] in BUILTINS:
             continue
-        if Path(args[0]).name != 'apexe':
+        if Path(args[0]).name not in GOVERNED_EXECUTABLES:
             result['raw'].append(args)
             continue
         if args[1:2] != ['exec'] or '--' not in args or '--unmanaged' in args:
@@ -162,7 +163,7 @@ def pipeline_status(entry: dict) -> bool:
                   for group in entry['groups'])
     reported = re.search(r'(?m)^(?:pipeline_status|pipeline_exit|PIPELINE_EXIT|exit)=(\d+)', call.output)
     reported_stages = re.search(r'(?m)^exit=0 stages=0[ ,]+0$', call.output)
-    unmasked = bool(entry['groups']) and Path(entry['groups'][-1][0]).name == 'apexe'
+    unmasked = bool(entry['groups']) and Path(entry['groups'][-1][0]).name in GOVERNED_EXECUTABLES
     return call.exit_code == 0 and ((enabled and (unmasked or bool(reported and reported[1] == '0')))
                                     or bool(reported_stages))
 

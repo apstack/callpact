@@ -152,7 +152,7 @@ fn bind_address(url: &str, authority: &str) -> Result<BindAddress, ModuleError> 
 /// `"0.0.0.0:8000"`, and hands the result straight to `TcpListener::bind`. Three
 /// consequences, all silent:
 ///
-/// * A scheme-less value takes the fallback. `apexe a2a --url 127.0.0.1:18999`
+/// * A scheme-less value takes the fallback. `callpact a2a --url 127.0.0.1:18999`
 ///   listens on **every interface, on port 8000**, and serves the full agent
 ///   card to any host. An operator typing a loopback address got the exact
 ///   opposite of what they asked for.
@@ -220,7 +220,7 @@ impl A2aServerBuilder {
     pub fn new() -> Self {
         Self {
             auth_options: None,
-            name: "apexe".to_string(),
+            name: crate::cli::COMMAND_NAME.to_string(),
             url: DEFAULT_A2A_URL.to_string(),
             explorer: false,
             bindings_dir: None,
@@ -700,7 +700,7 @@ mod tests {
     #[test]
     fn test_a2a_server_builder_defaults() {
         let builder = A2aServerBuilder::new();
-        assert_eq!(builder.name, "apexe");
+        assert_eq!(builder.name, "callpact");
         assert_eq!(builder.url, "http://127.0.0.1:8000");
         assert!(!builder.explorer);
         assert!(builder.bindings_dir.is_none());
@@ -735,7 +735,7 @@ mod tests {
     #[test]
     fn test_a2a_server_builder_default_impl() {
         let builder = A2aServerBuilder::default();
-        assert_eq!(builder.name, "apexe");
+        assert_eq!(builder.name, "callpact");
         assert_eq!(builder.url, "http://127.0.0.1:8000");
     }
 

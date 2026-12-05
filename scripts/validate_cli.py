@@ -1510,7 +1510,7 @@ def validate_cli(session):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     repository = Path(__file__).resolve().parents[1]
-    parser.add_argument("--apexe", type=Path, default=repository / "target/debug/apexe")
+    parser.add_argument("--apexe", type=Path, default=repository / "target/debug/callpact")
     parser.add_argument(
         "--manifest",
         type=Path,

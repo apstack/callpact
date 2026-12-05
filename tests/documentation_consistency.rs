@@ -428,11 +428,11 @@ fn test_user_manual_documents_transport_authentication() {
     );
 }
 
-/// Every document that introduces `apexe a2a` must disclose that it has no
+/// Every document that introduces `callpact a2a` must disclose that it has no
 /// transport authentication.
 ///
 /// The manual said so; the README did not, and a reader who starts from the
-/// README meets the `--auth*` flags under `apexe serve` and reasonably assumes
+/// README meets the `--auth*` flags under `callpact serve` and reasonably assumes
 /// they apply. apcore-a2a provides an `Authenticator`, but apexe does not
 /// wire it; the bind guard remains necessary for the current A2A surface.
 #[tokio::test]
@@ -531,7 +531,7 @@ fn test_every_dependency_table_states_the_required_version() {
 ///
 /// §9.1 quotes the code and text an ACL denial reaches an A2A caller as. Since
 /// apcore-a2a 0.6 that is upstream's own answer rather than something apexe
-/// re-codes: a dedicated `-32040`, and — because `apexe a2a` sets
+/// re-codes: a dedicated `-32040`, and — because `callpact a2a` sets
 /// `disclose_refusal_reason` — apcore's own message rather than the fixed
 /// "Access denied" string. Both halves are asserted against the mapper, so a
 /// bump that changes either one fails here instead of leaving §9.1 describing
@@ -550,7 +550,7 @@ fn test_user_manual_matches_the_a2a_denial_a_caller_actually_receives() {
     assert_eq!(fixed.code, -32040, "the access-denied code moved");
     assert_eq!(fixed.message, "Access denied");
 
-    // What `apexe a2a` actually serves: the same code, apcore's own reason.
+    // What `callpact a2a` actually serves: the same code, apcore's own reason.
     let disclosed = apcore_surfaces::a2a::ErrorMapper::to_jsonrpc_error_with(&denial, true);
     assert_eq!(disclosed.code, -32040);
     assert_eq!(
@@ -575,7 +575,7 @@ fn test_user_manual_matches_the_a2a_denial_a_caller_actually_receives() {
 // pin whole *surfaces* — every subcommand, every visible flag, every contract
 // keyword — because the recurring failure is not a wrong sentence but a missing
 // one: a feature lands, the code is reviewed, and the document that was
-// supposed to describe it is simply never opened. `apexe policy` shipped and
+// supposed to describe it is simply never opened. `callpact policy` shipped and
 // went undocumented in four files at once, and CI was green throughout.
 // ---------------------------------------------------------------------------
 
@@ -602,7 +602,7 @@ fn test_every_document_states_the_crate_version() {
         (
             "examples/README.md",
             include_str!("../examples/README.md"),
-            format!("# apexe {version}"),
+            format!("# CallPact {version}"),
         ),
     ];
 
@@ -635,7 +635,7 @@ fn test_changelog_has_a_section_for_the_current_version() {
 /// Every subcommand clap accepts must have a section in the manual.
 ///
 /// Read off `Cli::command()` rather than a hand-kept list, so a new subcommand
-/// fails here the moment it parses. `apexe policy` shipped with no mention in
+/// fails here the moment it parses. `callpact policy` shipped with no mention in
 /// the manual, the README, the threat model or the changelog -- `--help` was
 /// its only documentation.
 #[test]
@@ -647,8 +647,8 @@ fn test_user_manual_documents_every_subcommand() {
 
     for subcommand in command.get_subcommands() {
         let name = subcommand.get_name();
-        // The manual's §4 headings read: ### 4.6 `apexe policy`
-        let heading = format!("`apexe {name}`");
+        // The manual's §4 headings read: ### 4.6 `callpact policy`
+        let heading = format!("`callpact {name}`");
         assert!(
             manual
                 .lines()
@@ -721,7 +721,7 @@ fn test_user_manual_documents_every_visible_flag() {
     };
 
     for arg in command.get_arguments() {
-        check("apexe", arg);
+        check("callpact", arg);
     }
     for subcommand in command.get_subcommands() {
         for arg in subcommand.get_arguments() {
@@ -1053,7 +1053,7 @@ fn test_every_document_accounts_for_the_top_scan_tier() {
     }
 }
 
-/// Policy authorship belongs to `apexe acl`, not `scan`.
+/// Policy authorship belongs to `callpact acl`, not `scan`.
 ///
 /// 0.15.0 split the two: `scan` reports what a command does (bindings), and
 /// `acl init`/`acl sync` decide who may run it. Five documents kept the old
@@ -1072,7 +1072,7 @@ fn test_every_document_keeps_policy_authorship_with_acl() {
         "scan without --write-acl must report that it left the policy alone"
     );
     assert!(
-        !scan_source.contains("where `apexe scan` writes one"),
+        !scan_source.contains("where `callpact scan` writes one"),
         "CLI help still attributes the policy file to `scan`"
     );
 
@@ -1099,7 +1099,7 @@ fn test_every_document_keeps_policy_authorship_with_acl() {
         "generate binding files + ACL rules",
         "generates `.binding.yaml` files + ACL rules",
         "Scans merge generated ACL rules",
-        "`apexe scan` writes `~/.apexe/acl.yaml`",
+        "`callpact scan` writes `~/.apexe/acl.yaml`",
         "*does* generate a deny-by-default ACL",
     ];
     for (path, contents) in documents {
@@ -1112,12 +1112,12 @@ fn test_every_document_keeps_policy_authorship_with_acl() {
     }
 
     for (path, statement) in [
-        ("README.md", "policy authorship stays with `apexe acl`"),
+        ("README.md", "policy authorship stays with `callpact acl`"),
         ("docs/quickstart.md", "never rewrite the"),
         ("docs/user-manual.md", "Scanning writes bindings only."),
         (
             "docs/threat-model.md",
-            "`apexe acl init` writes `~/.apexe/acl.yaml`",
+            "`callpact acl init` writes `~/.apexe/acl.yaml`",
         ),
         ("docs/FEATURE_MANIFEST.md", "Policy is a separate document"),
     ] {

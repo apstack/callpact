@@ -30,11 +30,11 @@ const OPEN_WORLD_RULE_DESCRIPTION: &str = "Block open-world CLI commands by defa
 /// explicitly — including by choosing `PolicyProfile::Strict`.
 const LOCAL_RULE_DESCRIPTION: &str = "Allow the local shell the surface it installed";
 
-/// Which default grant model `apexe acl init` writes.
+/// Which default grant model `callpact acl init` writes.
 ///
 /// Both profiles deny destructive and open-world routes to every caller and
 /// allow readonly ones to every caller. They differ in exactly one decision:
-/// whether the local shell (the shims and `apexe exec`, which stand in for the
+/// whether the local shell (the shims and `callpact exec`, which stand in for the
 /// human at the keyboard) may run the rest of what this machine installed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -57,16 +57,16 @@ impl PolicyProfile {
     fn header(self) -> &'static str {
         match self {
             PolicyProfile::Developer => {
-                "# apexe policy (first-match-wins; write narrower rules ABOVE broader ones)\n\
+                "# callpact policy (first-match-wins; write narrower rules ABOVE broader ones)\n\
                  #   destructive / network-reaching : denied to every caller\n\
                  #   readonly                        : allowed to every caller\n\
                  #   everything else                 : allowed to `local` (the shims and\n\
-                 #                                     `apexe exec`), denied to unauthenticated\n\
+                 #                                     `callpact exec`), denied to unauthenticated\n\
                  #                                     serve/a2a clients (@external)\n\
                  # `default_effect` decides whatever no rule matches.\n"
             }
             PolicyProfile::Strict => {
-                "# apexe policy (first-match-wins; write narrower rules ABOVE broader ones)\n\
+                "# callpact policy (first-match-wins; write narrower rules ABOVE broader ones)\n\
                  #   destructive / network-reaching : denied to every caller\n\
                  #   readonly                        : allowed to every caller\n\
                  #   everything else                 : denied to every caller — add the\n\
@@ -185,12 +185,12 @@ impl AclManager {
 
     /// Merge freshly-generated default rules into an existing ACL file.
     ///
-    /// `apexe scan` runs incrementally — one invocation covers only the
+    /// `callpact scan` runs incrementally — one invocation covers only the
     /// tools named on that command line, while `bindings_dir` accumulates
     /// bindings across every scan ever run. Regenerating from `modules`
     /// alone and overwriting the file (the previous behaviour) discarded
     /// every earlier scan's readonly/destructive membership, and any rule
-    /// the operator hand-authored, the moment a second `apexe scan` ran.
+    /// the operator hand-authored, the moment a second `callpact scan` ran.
     ///
     /// This merges instead: within the two auto-generated rules (matched by
     /// their fixed `description`), the module ids belonging to THIS batch
@@ -276,7 +276,7 @@ impl AclManager {
     /// Refresh only the rules that refuse: the `destructive` and `open_world`
     /// floors.
     ///
-    /// This is the whole of what `apexe acl sync` may do. Regenerating the
+    /// This is the whole of what `callpact acl sync` may do. Regenerating the
     /// allow side would re-grant whatever the current scan happens to call
     /// readonly — a permission the operator never reviewed — so the allow rules
     /// are left exactly as written. A rule is matched by its fixed description;
@@ -589,7 +589,7 @@ impl AclManager {
     ///
     /// Used to skip a rewrite that changes nothing. `write_config` re-serializes
     /// the whole file, so writing when no rule moved costs the operator every
-    /// comment and every ordering choice they made — and `apexe scan` rewrites
+    /// comment and every ordering choice they made — and `callpact scan` rewrites
     /// the ACL as a side effect of scanning a tool.
     ///
     /// Compares rule order as well: evaluation is first-match-wins, so the same
@@ -702,7 +702,7 @@ impl AclManager {
     ///
     /// The caller is fixed to `@external`, so this answers only the
     /// server-facing question ("what would an MCP/A2A client get?"). A local
-    /// installation runs its shims and `apexe exec` calls as `local`, and a
+    /// installation runs its shims and `callpact exec` calls as `local`, and a
     /// policy scoped to `callers: ['local']` therefore disagrees with this
     /// method for every module. Use [`Self::explain_for`] with the caller that
     /// will actually run the command; this name states its caller so a report
@@ -1350,7 +1350,7 @@ mod tests {
 
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(
-            text.starts_with("# apexe policy"),
+            text.starts_with("# callpact policy"),
             "the header must still be the first thing in the file: {text}"
         );
     }
@@ -1609,7 +1609,7 @@ mod tests {
 
     #[test]
     fn test_acl_merge_default_preserves_targets_from_an_earlier_scan() {
-        // Regression: `apexe scan ls` then `apexe scan echo` must not lose
+        // Regression: `callpact scan ls` then `callpact scan echo` must not lose
         // the ls allow rule just because echo's batch doesn't happen to
         // contain any readonly module. The bug: write_acl regenerated the
         // whole file from the CURRENT BATCH alone and truncate-wrote it, so
@@ -2041,7 +2041,7 @@ mod tests {
         }
     }
 
-    // ---- AclManager::explain, for `apexe list --verbose` -----------------
+    // ---- AclManager::explain, for `callpact list --verbose` -----------------
 
     #[test]
     fn test_explain_reports_the_generated_readonly_allow_rule() {

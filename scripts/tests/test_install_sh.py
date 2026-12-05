@@ -105,14 +105,16 @@ class InstallPlanTests(unittest.TestCase):
             self.skipTest("the install script only supports macOS and Linux")
         result = run("--dry-run", "--version", "v0.15.0")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn(f"apexe-{target}.tar.gz", result.stdout)
-        self.assertIn(f"apexe-{target}.tar.gz.sha256", result.stdout)
+        self.assertIn(f"callpact-{target}.tar.gz", result.stdout)
+        self.assertIn(f"callpact-{target}.tar.gz.sha256", result.stdout)
         self.assertIn("/releases/download/v0.15.0/", result.stdout)
 
     def test_dry_run_uses_the_latest_release_path_by_default(self):
         result = run("--dry-run")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("/releases/latest/download/", result.stdout)
+        self.assertIn(
+            "https://github.com/apstack/callpact/releases/latest/download/", result.stdout
+        )
 
     def test_dry_run_creates_nothing(self):
         prefix = Path(tempfile.mkdtemp()) / "bin"
@@ -125,7 +127,7 @@ class InstallPlanTests(unittest.TestCase):
     def test_setup_flags_are_forwarded(self):
         result = run("--dry-run", "--yes", "--no-hosts", "--offline")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("apexe setup --yes --no-hosts --offline", result.stdout)
+        self.assertIn("callpact setup --yes --no-hosts --offline", result.stdout)
 
     def test_unknown_option_is_rejected(self):
         result = run("--bogus")
@@ -169,13 +171,13 @@ class InstallExecutionTests(unittest.TestCase):
         root = Path(cls.directory.name)
         release = root / "releases/latest/download"
         release.mkdir(parents=True)
-        name = f"apexe-{cls.target}"
+        name = f"callpact-{cls.target}"
         package = root / name
         package.mkdir()
-        binary = package / "apexe"
+        binary = package / "callpact"
         binary.write_text(
             "#!/bin/sh\n"
-            "if [ \"$1\" = \"--version\" ]; then echo 'apexe 0.0.0-fixture'; exit 0; fi\n"
+            "if [ \"$1\" = \"--version\" ]; then echo 'callpact 0.0.0-fixture'; exit 0; fi\n"
             "log=${APEXE_FIXTURE_LOG:-/dev/null}\n"
             "if [ -t 0 ]; then terminal=yes; else terminal=no; fi\n"
             "printf '%s tty=%s\\n' \"$*\" \"$terminal\" >> \"$log\"\n",
@@ -214,18 +216,18 @@ class InstallExecutionTests(unittest.TestCase):
         prefix = Path(self.directory.name) / "prefix-ok"
         result = self.install(prefix)
         self.assertEqual(result.returncode, 0, result.stderr)
-        installed = prefix / "apexe"
+        installed = prefix / "callpact"
         self.assertTrue(installed.is_file())
         version = subprocess.run(
             [str(installed), "--version"], capture_output=True, text=True
         )
-        self.assertIn("apexe 0.0.0-fixture", version.stdout)
+        self.assertIn("callpact 0.0.0-fixture", version.stdout)
 
     def test_piped_script_hands_off_without_reading_its_own_text(self):
         """`curl | sh` must not end up waiting for the script on the terminal.
 
         The script is its own shell's stdin, so attaching the terminal to the
-        shell (rather than to `apexe setup`) makes it look for the rest of the
+        shell (rather than to `callpact setup`) makes it look for the rest of the
         script on the tty and stall after `Installed ...`.
         """
         prefix = Path(self.directory.name) / "prefix-handoff"
@@ -253,6 +255,6 @@ class InstallExecutionTests(unittest.TestCase):
             result = self.install(prefix)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("checksum verification failed", result.stderr)
-            self.assertFalse((prefix / "apexe").exists())
+            self.assertFalse((prefix / "callpact").exists())
         finally:
             self.checksum.write_text(self.correct_checksum, encoding="utf-8")

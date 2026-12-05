@@ -14,7 +14,7 @@
 //! leave the majority of the registry unguarded — the unsafe failure
 //! direction.
 //!
-//! So the baseline lives here, in code, as the *default*: `apexe config init`
+//! So the baseline lives here, in code, as the *default*: `callpact config init`
 //! writes it into `config.yaml` under `paths:`, and from then on the file is the
 //! policy. An absent section falls back to these lists, which is what keeps a
 //! deleted or never-created file from silently protecting nothing.
@@ -59,7 +59,7 @@
 //! ahead of it are resolved, because `/tmp/link/..` is the parent of link's
 //! target, not `/tmp`.
 //!
-//! [`docs/overlays.md`]: https://github.com/tercel/apexe/blob/main/docs/overlays.md
+//! [`docs/overlays.md`]: https://github.com/apstack/callpact/blob/main/docs/overlays.md
 
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
@@ -325,7 +325,7 @@ pub struct PathGuard {
     /// enforced against both access modes. This is the list [`applicable`]
     /// actually checks against; see [`credential_baseline`] and
     /// [`credential_configured`] for the same entries split by provenance,
-    /// kept for introspection (`apexe policy`) rather than enforcement.
+    /// kept for introspection (`callpact policy`) rather than enforcement.
     ///
     /// [`applicable`]: PathGuard::applicable
     /// [`credential_baseline`]: PathGuard::credential_baseline
@@ -340,7 +340,7 @@ pub struct PathGuard {
     configured_read_denied: Vec<PathBuf>,
     /// The compiled-in half of [`credential`](PathGuard::credential), before
     /// the operator's `additional_denied_paths` are merged in. Exists only so
-    /// `apexe policy` can report which entries are built-in versus
+    /// `callpact policy` can report which entries are built-in versus
     /// configured; enforcement always goes through the merged list.
     credential_baseline: Vec<PathBuf>,
     /// The operator's `additional_denied_paths`, resolved, before merging
@@ -513,7 +513,7 @@ impl PathGuard {
     }
 
     /// Compiled-in system locations, refused to [`AccessMode::Write`] only.
-    /// For introspection (`apexe policy`); enforcement reads [`applicable`](Self::applicable).
+    /// For introspection (`callpact policy`); enforcement reads [`applicable`](Self::applicable).
     pub fn system_baseline(&self) -> &[PathBuf] {
         &self.system
     }
@@ -868,7 +868,7 @@ fn protected_path_error(
          '{}'. The policy is `paths` in config.yaml: name the subtree under \
          `read_write` to open it, or edit the entry itself. This is the access \
          gate, not your ACL — no rule in acl.yaml can allow it. Inspect with \
-         `apexe paths --path <path> --mode write`.",
+         `callpact paths --path <path> --mode write`.",
         resolved.display(),
         denied.display()
     ))
@@ -1609,7 +1609,7 @@ mod tests {
         assert!(error.details.contains_key("protected_path"));
     }
 
-    // ---- Introspection accessors, for `apexe policy` --------------------
+    // ---- Introspection accessors, for `callpact policy` --------------------
 
     #[test]
     /// `~/.apexe` is legible and not writable: the policy, the audit trail and
@@ -1706,7 +1706,7 @@ mod tests {
 
     #[test]
     fn test_credential_baseline_and_configured_are_reported_separately() {
-        // `apexe policy` must be able to say which entries are compiled in
+        // `callpact policy` must be able to say which entries are compiled in
         // and which an operator added, even though enforcement merges both
         // into one list.
         let extra = PathBuf::from("/srv/production-data");

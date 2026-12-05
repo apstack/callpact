@@ -9,7 +9,7 @@ import shutil
 from urllib.parse import quote, unquote, urlsplit
 
 
-REPOSITORY_URL = "https://github.com/aiperceivable/apexe"
+REPOSITORY_URL = "https://github.com/apstack/callpact"
 LINK = re.compile(r"(?P<prefix>\]\()(?P<target>[^\s)]+)")
 
 
@@ -61,7 +61,7 @@ def prepare(root: Path, output: Path) -> None:
         if source.suffix == ".md":
             text = source.read_text(encoding="utf-8")
             text = text.replace(
-                "https://raw.githubusercontent.com/aiperceivable/apexe/main/apexe-logo.svg",
+                "https://raw.githubusercontent.com/apstack/callpact/main/apexe-logo.svg",
                 "./assets/apexe-logo.svg",
             ) if source == root / "README.md" else text
             # The README logo is HTML, so it does not pass through the Markdown rewriter.

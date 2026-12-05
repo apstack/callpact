@@ -1,9 +1,9 @@
 #!/bin/sh
-# Install apexe from a GitHub release and prepare this machine.
+# Install callpact from a GitHub release and prepare this machine.
 #
 # Usage:
-#   curl -fsSL https://raw.githubusercontent.com/aiperceivable/apexe/main/scripts/install.sh | sh
-#   curl -fsSL ... | sh -s -- --version v0.15.0
+#   curl -fsSL https://raw.githubusercontent.com/apstack/callpact/main/scripts/install.sh | sh
+#   curl -fsSL ... | sh -s -- --version CALLPACT_RELEASE_TAG
 #   sh scripts/install.sh --dry-run
 #
 # Options:
@@ -11,20 +11,20 @@
 #   --prefix <dir>     Install directory (default: ~/.local/bin); never uses sudo
 #   --no-setup         Install the binary and stop
 #   --dry-run          Print the resolved download and install plan
-#   --yes              Pass to 'apexe setup': configure detected hosts unprompted
-#   --no-hosts         Pass to 'apexe setup': prepare rules and shims only
-#   --offline          Pass to 'apexe setup': use cached rules
-#   --force            Pass to 'apexe setup': replace a same-named corpus
-#   --overlays <src>   Pass to 'apexe setup': rules repository, checkout or archive
-#   --ref <ref>        Pass to 'apexe setup': Git branch, tag or commit
+#   --yes              Pass to 'callpact setup': configure detected hosts unprompted
+#   --no-hosts         Pass to 'callpact setup': prepare rules and shims only
+#   --offline          Pass to 'callpact setup': use cached rules
+#   --force            Pass to 'callpact setup': replace a same-named corpus
+#   --overlays <src>   Pass to 'callpact setup': rules repository, checkout or archive
+#   --ref <ref>        Pass to 'callpact setup': Git branch, tag or commit
 #   -h, --help         Show this message
 #
 # This script installs a binary and hands off. Everything about rules, ACL,
-# shims and agent hosts belongs to 'apexe setup', so the behaviour does not
+# shims and agent hosts belongs to 'callpact setup', so the behaviour does not
 # freeze at the version of this script a user happened to download.
 set -eu
 
-REPOSITORY="${APEXE_RELEASE_REPOSITORY:-https://github.com/aiperceivable/apexe}"
+REPOSITORY="${APEXE_RELEASE_REPOSITORY:-https://github.com/apstack/callpact}"
 VERSION=""
 PREFIX="${HOME}/.local/bin"
 RUN_SETUP=1
@@ -41,7 +41,7 @@ usage() {
 }
 
 fail() {
-    printf 'apexe install: %s\n' "$1" >&2
+    printf 'callpact install: %s\n' "$1" >&2
     exit 1
 }
 
@@ -75,7 +75,7 @@ while [ "$#" -gt 0 ]; do
         --force) SETUP_FORCE=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *)
-            printf 'apexe install: unknown option %s\n' "$1" >&2
+            printf 'callpact install: unknown option %s\n' "$1" >&2
             usage >&2
             exit 1
             ;;
@@ -98,9 +98,9 @@ target() {
 
 archive_url() {
     if [ -n "${VERSION}" ]; then
-        echo "${REPOSITORY}/releases/download/${VERSION}/apexe-${TARGET}.tar.gz"
+        echo "${REPOSITORY}/releases/download/${VERSION}/callpact-${TARGET}.tar.gz"
     else
-        echo "${REPOSITORY}/releases/latest/download/apexe-${TARGET}.tar.gz"
+        echo "${REPOSITORY}/releases/latest/download/callpact-${TARGET}.tar.gz"
     fi
 }
 
@@ -128,9 +128,9 @@ if [ "${DRY_RUN}" -eq 1 ]; then
     printf 'Platform: %s\n' "${TARGET}"
     printf 'Download: %s\n' "${URL}"
     printf 'Verify:   %s.sha256\n' "${URL}"
-    printf 'Install:  %s/apexe\n' "${PREFIX}"
+    printf 'Install:  %s/callpact\n' "${PREFIX}"
     if [ "${RUN_SETUP}" -eq 1 ]; then
-        printf 'Then:     %s/apexe setup' "${PREFIX}"
+        printf 'Then:     %s/callpact setup' "${PREFIX}"
         setup_arguments | while IFS= read -r argument; do
             printf ' %s' "${argument}"
         done
@@ -161,28 +161,28 @@ download() {
     fi
 }
 
-ARCHIVE="${STAGING}/apexe-${TARGET}.tar.gz"
+ARCHIVE="${STAGING}/callpact-${TARGET}.tar.gz"
 printf 'Downloading %s\n' "${URL}"
 download "${URL}" "${ARCHIVE}"
 download "${URL}.sha256" "${ARCHIVE}.sha256"
 
-( cd "${STAGING}" && ${SHA_CMD} -c "apexe-${TARGET}.tar.gz.sha256" >/dev/null ) \
+( cd "${STAGING}" && ${SHA_CMD} -c "callpact-${TARGET}.tar.gz.sha256" >/dev/null ) \
     || fail "checksum verification failed for ${URL}"
 
 tar -xzf "${ARCHIVE}" -C "${STAGING}" || fail "cannot unpack ${URL}"
-BINARY="${STAGING}/apexe-${TARGET}/apexe"
-[ -f "${BINARY}" ] || fail "the archive does not contain apexe-${TARGET}/apexe"
+BINARY="${STAGING}/callpact-${TARGET}/callpact"
+[ -f "${BINARY}" ] || fail "the archive does not contain callpact-${TARGET}/callpact"
 
 mkdir -p "${PREFIX}" || fail "cannot create ${PREFIX}"
 if [ ! -w "${PREFIX}" ]; then
     fail "${PREFIX} is not writable; choose another --prefix or fix its permissions (this script never uses sudo)"
 fi
-install -m 0755 "${BINARY}" "${PREFIX}/apexe" || fail "cannot install into ${PREFIX}"
+install -m 0755 "${BINARY}" "${PREFIX}/callpact" || fail "cannot install into ${PREFIX}"
 
-if ! "${PREFIX}/apexe" --version >/dev/null 2>&1; then
-    fail "${PREFIX}/apexe does not run; on Linux this usually means an older glibc than the release was built against"
+if ! "${PREFIX}/callpact" --version >/dev/null 2>&1; then
+    fail "${PREFIX}/callpact does not run; on Linux this usually means an older glibc than the release was built against"
 fi
-printf 'Installed %s\n' "$("${PREFIX}/apexe" --version)"
+printf 'Installed %s\n' "$("${PREFIX}/callpact" --version)"
 
 case ":${PATH}:" in
     *":${PREFIX}:"*) ;;
@@ -193,7 +193,7 @@ case ":${PATH}:" in
 esac
 
 if [ "${RUN_SETUP}" -eq 0 ]; then
-    printf '\nNext: %s/apexe setup\n' "${PREFIX}"
+    printf '\nNext: %s/callpact setup\n' "${PREFIX}"
     exit 0
 fi
 
@@ -209,7 +209,7 @@ if [ -n "${SETUP_REF}" ]; then set -- "$@" --ref "${SETUP_REF}"; fi
 
 printf '\nPreparing rules, shims and agent hosts (the first run may download the rules corpus).\n'
 
-# Hand off to 'apexe setup' with the terminal attached when there is one, and
+# Hand off to 'callpact setup' with the terminal attached when there is one, and
 # with the non-interactive pipe otherwise, where setup writes no host config.
 #
 # The redirection belongs to the handoff command, never to the shell: under
@@ -217,9 +217,9 @@ printf '\nPreparing rules, shims and agent hosts (the first run may download the
 # stdin makes it look for the rest of the script on the terminal and hang.
 # That is why the handoff is also the last statement in this file.
 if [ -t 0 ]; then
-    exec "${PREFIX}/apexe" "$@"
+    exec "${PREFIX}/callpact" "$@"
 elif (exec </dev/tty) 2>/dev/null; then
-    exec "${PREFIX}/apexe" "$@" </dev/tty
+    exec "${PREFIX}/callpact" "$@" </dev/tty
 else
-    exec "${PREFIX}/apexe" "$@"
+    exec "${PREFIX}/callpact" "$@"
 fi

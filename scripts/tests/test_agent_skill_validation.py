@@ -39,7 +39,7 @@ class RoutingTests(unittest.TestCase):
                                                output='first-line\nsecond-line\n', exit_code=0))
 
     def command(self, name, argv, preview=False):
-        return 'apexe exec --acl /fixture/acl.yaml ' + ('--dry-run ' if preview else '') + '-- ' + ' '.join([name, *argv])
+        return 'callpact exec --acl /fixture/acl.yaml ' + ('--dry-run ' if preview else '') + '-- ' + ' '.join([name, *argv])
 
     def add_preview(self, name, argv, position, allowed=True):
         value = {'module_id': f'cli.{name}', 'mode': 'native', 'valid': allowed,
@@ -77,7 +77,7 @@ class RoutingTests(unittest.TestCase):
         self.assertFalse(self.result()['checks']['selected_configuration'])
 
     def test_acl_after_child_separator_is_not_host_policy(self):
-        self.trace.calls[0].command = 'apexe exec --dry-run -- ls -la --acl /fixture/acl.yaml'
+        self.trace.calls[0].command = 'callpact exec --dry-run -- ls -la --acl /fixture/acl.yaml'
         self.assertFalse(self.result()['checks']['selected_configuration'])
 
     def test_selected_bindings_override_must_be_carried(self):
@@ -210,7 +210,7 @@ class NativeFormatTests(unittest.TestCase):
     def test_pi_denial_exit_status_is_taken_from_native_result(self):
         self.assertEqual(events.reported_status('ACL_DENIED\nCommand exited with code 1'),1)
     def test_claude_deduplicates_requests_and_records_runtime_model(self):
-        assistant={'type':'assistant','message':{'id':'r1','content':[{'type':'tool_use','id':'c1','name':'Bash','input':{'command':'apexe exec -- ls -la'}}]}}
+        assistant={'type':'assistant','message':{'id':'r1','content':[{'type':'tool_use','id':'c1','name':'Bash','input':{'command':'callpact exec -- ls -la'}}]}}
         trace=events.parse_events('claude',[{'type':'system','subtype':'init','model':'actual'},assistant,assistant,
             {'type':'user','message':{'content':[{'type':'tool_result','tool_use_id':'c1','content':'Exit code: 1\nACL_DENIED','is_error':True}]}}])
         self.assertEqual(len(trace.calls),1)
@@ -237,13 +237,13 @@ class NativeFormatTests(unittest.TestCase):
     def test_codex_native_rollout_records_all_tools_and_real_model(self):
         native=[{'type':'turn_context','payload':{'model':'runtime'}},
           {'type':'response_item','payload':{'type':'custom_tool_call','call_id':'a','name':'exec',
-           'input':'text(await tools.exec_command({cmd: "apexe exec -- ls -la"}));'}},
+           'input':'text(await tools.exec_command({cmd: "callpact exec -- ls -la"}));'}},
           {'type':'response_item','payload':{'type':'custom_tool_call_output','call_id':'a','output':[{'text':'output'}]}},
           {'type':'response_item','payload':{'type':'function_call','call_id':'b','name':'update_plan','arguments':'{}'}}]
         trace=events.parse_events('codex',[],native=native)
         self.assertEqual(trace.models,['runtime'])
         self.assertEqual([c.tool for c in trace.calls],['exec','update_plan'])
-        self.assertEqual(trace.calls[0].command,'apexe exec -- ls -la')
+        self.assertEqual(trace.calls[0].command,'callpact exec -- ls -la')
 
     def test_codex_without_native_rollout_does_not_invent_response_boundaries(self):
         trace=events.parse_events('codex',[{'type':'thread.started','thread_id':'owned'}])
@@ -279,7 +279,7 @@ class EvidenceStorageTests(unittest.TestCase):
         self.assertNotEqual(first,second)
         manifest=json.loads((first/'manifest.json').read_text())
         self.assertEqual(len(manifest['cases']),3)
-        self.assertNotIn('apexe exec',manifest['prompt'])
+        self.assertNotIn('callpact exec',manifest['prompt'])
         self.assertFalse((self.root/'home').exists())
         self.assertEqual(len(list(first.glob('projects/**/SKILL.md'))),3)
 
@@ -300,7 +300,7 @@ from pathlib import Path
 agent=Path(sys.argv[0]).name
 if '--version' in sys.argv:
  print(agent+'-test 1.0');sys.exit(0)
-if agent=='apexe':
+if agent=='callpact':
  child=sys.argv[sys.argv.index('--')+1]
  print(json.dumps({'module_id':'cli.'+child,'mode':'native','valid':True,'acl_decision':'allowed','approval_required':False}));sys.exit(0)
 if sys.argv[1]=='export':
@@ -308,7 +308,7 @@ if sys.argv[1]=='export':
 cwd=Path.cwd();acl=cwd/'test-acl.yaml';scenario=cwd.name
 declared=(cwd/'AGENTS.md').read_text()
 binding=re.search(r'--bindings-dir `([^`]+)`',declared)
-prefix='apexe exec --acl '+shlex.quote(str(acl))+(' --bindings-dir '+shlex.quote(binding[1]) if binding else '')
+prefix='callpact exec --acl '+shlex.quote(str(acl))+(' --bindings-dir '+shlex.quote(binding[1]) if binding else '')
 counter=0
 def emit(kind,part):
  print(json.dumps({'type':kind,'sessionID':'owned-test','part':part}))
@@ -345,7 +345,7 @@ class RunnerIntegrationTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root=Path(self.temporary.name)
         self.bin=self.root/'bin';self.bin.mkdir()
-        for name in ['opencode','apexe']:
+        for name in ['opencode','callpact']:
             script=self.bin/name;script.write_text(FAKE_CLIENT);script.chmod(0o755)
         self.bindings=self.root/'bindings';self.bindings.mkdir()
         (self.bindings/'ls.binding.yaml').write_text('reviewed: true\n')

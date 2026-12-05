@@ -15,7 +15,7 @@ pub(crate) const ENTRY_NAME: &str = "apexe-sh";
 #[derive(Debug, clap::Args)]
 #[command(
     trailing_var_arg = true,
-    after_help = "Examples:\n  apexe sh --check                         Inspect the launcher and shim environment\n  apexe sh --check --format json           Machine-readable diagnostics\n  apexe sh -c 'ls -la'                     Run one command through the governed shell\n  apexe sh -- /path/to/script.sh           Run a script with the inherited shell\n\nUse APEXE_REAL_SHELL or --shell to select the real shell. apexe-sh is the\nstable entry point for hosts that only accept a shell path."
+    after_help = "Examples:\n  callpact sh --check                         Inspect the launcher and shim environment\n  callpact sh --check --format json           Machine-readable diagnostics\n  callpact sh -c 'ls -la'                     Run one command through the governed shell\n  callpact sh -- /path/to/script.sh           Run a script with the inherited shell\n\nUse APEXE_REAL_SHELL or --shell to select the real shell. apexe-sh is the\nstable entry point for hosts that only accept a shell path."
 )]
 pub struct ShArgs {
     /// Real shell to execute instead of apexe-sh.
@@ -178,7 +178,7 @@ fn launch(
     if locked {
         super::shim::read_manifest(&shim_dir).map_err(|error| {
             anyhow::anyhow!(
-                "locked mode requires installed shims in {}: {error}; run 'apexe env --enable'",
+                "locked mode requires installed shims in {}: {error}; run 'callpact env --enable'",
                 shim_dir.display()
             )
         })?;
@@ -342,7 +342,7 @@ fn exec_shell(
     _argv: &[OsString],
     _environment: &[(OsString, OsString)],
 ) -> anyhow::Result<i32> {
-    anyhow::bail!("apexe sh is only supported on Unix")
+    anyhow::bail!("callpact sh is only supported on Unix")
 }
 
 fn check(
@@ -382,7 +382,7 @@ pub(crate) fn check_report(
     let entry_installed = is_owned_link(&entry_point, &current);
     if !entry_installed {
         problems.push(format!(
-            "{} is missing or is not owned by this apexe; run 'apexe env --enable'",
+            "{} is missing or is not owned by this apexe; run 'callpact env --enable'",
             entry_point.display()
         ));
     }
@@ -391,7 +391,7 @@ pub(crate) fn check_report(
         Ok(manifest) => Some(manifest),
         Err(error) => {
             problems.push(format!(
-                "{} is not usable: {error}; run 'apexe env --enable'",
+                "{} is not usable: {error}; run 'callpact env --enable'",
                 directory.join(crate::runtime_path::MANIFEST_NAME).display()
             ));
             None
@@ -446,7 +446,7 @@ pub(crate) fn check_report(
         ));
     }
     warnings.push(
-        "login shells (-l) may reset PATH after profile startup; use the managed block from 'apexe env --enable'"
+        "login shells (-l) may reset PATH after profile startup; use the managed block from 'callpact env --enable'"
             .into(),
     );
 
@@ -545,8 +545,8 @@ fn host_config(entry_point: &Path, shim_dir: &Path) -> HostConfig {
     let directory = shell_words::quote(&directory);
     let codex = format!(
         "Codex CLI uses its recognized shell; SHELL={ENTRY_NAME} is not sufficient.\n\
-         For zsh: apexe env --reload --shell zsh --shim-dir {directory}\n\
-         For bash: apexe env --reload --shell bash --shim-dir {directory}\n\
+         For zsh: callpact env --reload --shell zsh --shim-dir {directory}\n\
+         For bash: callpact env --reload --shell bash --shim-dir {directory}\n\
          Choose the shell Codex actually uses. Restart Codex to refresh its shell snapshot."
     );
     let claude_code = format!(
@@ -561,7 +561,7 @@ fn host_config(entry_point: &Path, shim_dir: &Path) -> HostConfig {
         .ok()
         .and_then(|path| path.canonicalize().ok())
         .and_then(|path| path.to_str().map(str::to_owned))
-        .unwrap_or_else(|| "apexe".into());
+        .unwrap_or_else(|| super::COMMAND_NAME.into());
     let antigravity = serde_json::json!({
         "apexe": {
             "PreToolUse": [

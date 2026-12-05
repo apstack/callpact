@@ -44,7 +44,7 @@ pub(crate) fn run_daemon(socket: &Path) -> anyhow::Result<i32> {
     let config = crate::config::load_config(None)?;
     let shim_dir = super::shim_directory(&config);
     let (locked, allow_path) = super::restricted_options(false, &[])?;
-    // A direct `apexe sh` session can run without installed shims (the PTY
+    // A direct `callpact sh` session can run without installed shims (the PTY
     // tests and a plain launcher use it that way). The hook's persistent mode
     // requires the manifest before it allows a call, so this is where the
     // governance boundary is enforced, not here.
@@ -174,7 +174,7 @@ struct SessionResult {
 
 impl ShellSession {
     /// Spawn the session shell with the same governed environment a
-    /// non-persistent `apexe sh` uses. Without this the daemon inherited the
+    /// non-persistent `callpact sh` uses. Without this the daemon inherited the
     /// host PATH and skipped the shim directory entirely, so the hook reported
     /// calls as governed while they ran ungoverned.
     fn spawn(

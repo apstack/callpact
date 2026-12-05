@@ -9,14 +9,14 @@ From the repository root:
 
 ```bash
 cargo build --all-features
-python3 examples/openapi_import/demo.py --apexe target/debug/apexe
+python3 examples/openapi_import/demo.py --apexe target/debug/callpact
 ```
 
 To also demonstrate authenticated specification fetching with credentials that
 are distinct from the upstream API token:
 
 ```bash
-python3 examples/openapi_import/demo.py --apexe target/debug/apexe --remote-spec
+python3 examples/openapi_import/demo.py --apexe target/debug/callpact --remote-spec
 ```
 
 Use `--surface mcp` or `--surface a2a` to run one transport. The default is both.
@@ -50,11 +50,11 @@ names only the operations the agent should call:
 
 ```bash
 # Supply your API credential in APEXE_OPENAPI_TOKEN.
-apexe serve --openapi ./openapi.json \
+callpact serve --openapi ./openapi.json \
   --openapi-base-url https://api.example.com --acl ./acl.yaml --no-log-arguments
 
 # A2A also needs an independent transport token, or uses the generated one.
-apexe a2a --openapi ./openapi.json \
+callpact a2a --openapi ./openapi.json \
   --openapi-base-url https://api.example.com --acl ./acl.yaml --no-log-arguments
 ```
 

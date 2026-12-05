@@ -1001,7 +1001,7 @@ pub(super) fn spawn_with_io(
         .args(args)
         // Pinned to the path guard's root rather than inherited. Inheriting
         // made the meaning of every relative argument depend on which
-        // directory the operator happened to launch `apexe serve` from, and
+        // directory the operator happened to launch `callpact serve` from, and
         // left the guard resolving `../../etc` against a cwd the child could
         // in principle no longer share. Setting it from the same value the
         // guard resolves against makes the two impossible to disagree.

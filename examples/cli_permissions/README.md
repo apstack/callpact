@@ -14,12 +14,12 @@ normal execution path when an MCP or A2A client calls them.
 ## Initialize from managed rules
 
 ```bash
-apexe init
-apexe list --verbose
+callpact init
+callpact list --verbose
 # Refresh rules and unchanged bindings owned by initialization.
-apexe init --refresh
+callpact init --refresh
 # Refresh an active native shim installation after binding changes.
-apexe env --reload
+callpact env --reload
 ```
 
 Use `init --overlays <SOURCE>` to override the configured source for that
@@ -37,13 +37,13 @@ From the apexe checkout, use a sibling working directory directly while editing
 overlays:
 
 ```bash
-APEXE_OVERLAY_DIRS=../cli-permissions/overlays apexe scan ls --no-cache
+APEXE_OVERLAY_DIRS=../cli-permissions/overlays callpact scan ls --no-cache
 ```
 
 This includes uncommitted edits and requires no corpus installation or update.
 The variable applies only to this scan. Repeat the scan after changing an
-overlay, then use `apexe env --reload` if enabled shims need refreshing.
-`apexe init --overlays ../cli-permissions` initializes from a managed snapshot
+overlay, then use `callpact env --reload` if enabled shims need refreshing.
+`callpact init --overlays ../cli-permissions` initializes from a managed snapshot
 of the local Git repository's committed content.
 
 ## Prerequisites
@@ -84,4 +84,4 @@ shell pipelines when every stage has a matching authoritative overlay declaring
 reviewed native capabilities. The current corpus pilot covers BSD `cat`, `head`
 and `ls` on the reviewed macOS build; it does not enable every command above.
 See [the native example](../local_execution/README.md) and
-[the shell command reference](../../docs/user-manual.md#48-apexe-env).
+[the shell command reference](../../docs/user-manual.md#48-callpact-env).

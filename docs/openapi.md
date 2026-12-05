@@ -13,7 +13,7 @@ entry points, including an actual MCP initialization and authenticated A2A calls
 
 ```bash
 cargo build --all-features
-python3 examples/openapi_import/demo.py --apexe target/debug/apexe --remote-spec
+python3 examples/openapi_import/demo.py --apexe target/debug/callpact --remote-spec
 ```
 
 See the [example walkthrough](../examples/openapi_import/README.md),
@@ -26,16 +26,16 @@ never reaches the API. All credentials and process state are temporary.
 
 ```bash
 # Local JSON or YAML, alongside the configured CLI binding directory.
-apexe serve --openapi ./openapi.yaml \
+callpact serve --openapi ./openapi.yaml \
   --openapi-base-url https://api.example.com --acl ./acl.yaml --no-log-arguments
 
 # A protected remote specification can use separate fetch-only headers.
-apexe serve --openapi https://api.example.com/openapi.json \
+callpact serve --openapi https://api.example.com/openapi.json \
   --openapi-header 'X-Spec-Key: <specification credential>' \
   --openapi-prefix api.inventory --acl ./acl.yaml --no-log-arguments
 
 # The A2A entry point accepts the same source options.
-apexe a2a --openapi ./openapi.yaml \
+callpact a2a --openapi ./openapi.yaml \
   --openapi-base-url https://api.example.com --acl ./acl.yaml --no-log-arguments
 ```
 
@@ -66,7 +66,7 @@ MCP HTTP and A2A default to token authentication. `--show-config` preserves
 the OpenAPI source, origin and namespace and omits credentials.
 
 ```bash
-apexe serve --openapi ./openapi.yaml --acl ./acl.yaml \
+callpact serve --openapi ./openapi.yaml --acl ./acl.yaml \
   --show-config claude-desktop
 ```
 
@@ -105,7 +105,7 @@ encoding cannot be represented by the proxy. Errors identify the operation and
 the affected inputs where available. Missing origins, malformed documents and
 registration collisions also fail startup. The portable import excludes
 TRACE, multipart uploads and per-input header or cookie parameters.
-OpenAPI import is available to MCP/A2A; `apexe exec` and PATH shims remain CLI
+OpenAPI import is available to MCP/A2A; `callpact exec` and PATH shims remain CLI
 execution surfaces.
 
 ## Test coverage

@@ -182,7 +182,7 @@ impl CliToolConverter {
             .unwrap_or_else(|| "unknown".to_string());
         module.annotations = Some(fields.annotations);
         // A dropped flag list is a claim that did not take effect. Recorded on
-        // the module so `apexe list --format json` reports it, instead of the
+        // the module so `callpact list --format json` reports it, instead of the
         module.documentation = fields.documentation;
         module.metadata = self.build_metadata(tool, path, help_format_name);
         // After `build_metadata`, which replaces the map: a dropped flag list is
@@ -796,7 +796,7 @@ fn property_escalates(property: &serde_json::Value) -> bool {
 /// apcore requires `^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$`, and rejects
 /// anything else at *registration* time. Deriving the id straight from the
 /// command name therefore produced ids that a scan happily wrote to disk, that
-/// `apexe list` counted, and that the server then refused: 63 of git's 142
+/// `callpact list` counted, and that the server then refused: 63 of git's 142
 /// subcommands — every hyphenated one, `cat-file` through `rev-parse` — were
 /// dropped with only a warning on stderr. Applying the charset here makes the
 /// generated surface and the served surface the same set.
@@ -1781,7 +1781,7 @@ mod tests {
     #[test]
     fn test_converter_hyphenated_subcommand_gets_registrable_id() {
         // `git cat-file` produced `cli.git.cat-file`, which apcore rejects at
-        // registration; the module was written, counted by `apexe list`, and
+        // registration; the module was written, counted by `callpact list`, and
         // then silently never served.
         let tool = make_tool("git", vec![make_command("cat-file", "git cat-file")]);
         let modules = CliToolConverter::new().convert(&tool);
@@ -1922,14 +1922,14 @@ mod tests {
 
     #[test]
     fn test_convert_all_deduplicates_module_ids_across_tools() {
-        // Regression: `apexe scan ls /bin/ls` (two path arguments that
+        // Regression: `callpact scan ls /bin/ls` (two path arguments that
         // resolve to the same command) produces two ScannedCLITool entries
         // both named "ls". convert() dedupes within one tool's own leaves;
         // convert_all flat_mapped convert() per tool, so a collision ACROSS
         // tools survived into the returned Vec -- e.g. two files on disk
         // both carrying module_id "cli.ls", which the registry then refuses
         // to register both halves of (registers one, warns and drops the
-        // other) while `apexe list` still counts both.
+        // other) while `callpact list` still counts both.
         let tool1 = make_tool("ls", vec![]);
         let tool2 = make_tool("ls", vec![]);
         let converter = CliToolConverter::new();

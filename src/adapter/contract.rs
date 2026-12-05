@@ -49,7 +49,7 @@ pub struct CommandContract {
     pub examples: Vec<String>,
 }
 
-/// The machine-readable envelope emitted by `apexe scan --format json|yaml`.
+/// The machine-readable envelope emitted by `callpact scan --format json|yaml`.
 ///
 /// Always a single document, even for a multi-tool scan, so consumers can parse
 /// stdout directly. `tools` carries the full parse tree; `commands` is the
@@ -198,7 +198,7 @@ mod tests {
     #[test]
     fn test_invocation_form_prefers_the_recorded_command_path() {
         // Regression: `command` was reverse-derived from the module id, which
-        // the id-charset fold makes lossy. `apexe scan --format json` reported
+        // the id-charset fold makes lossy. `callpact scan --format json` reported
         // `git cat_file` for 68 of git's 142 commands — a string git rejects
         // with "'cat_file' is not a git command".
         let mut module = ScannedModule::new(

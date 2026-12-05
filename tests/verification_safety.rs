@@ -57,7 +57,7 @@ impl Fixture {
     }
 
     fn command(&self) -> Command {
-        let mut command = Command::cargo_bin("apexe").unwrap();
+        let mut command = Command::cargo_bin("callpact").unwrap();
         command
             .env("HOME", self.home.path())
             .env("APEXE_OVERLAY_DIRS", "")
@@ -309,7 +309,7 @@ fn test_no_case_input_or_open_world_annotation_can_bypass_admission() {
 #[test]
 fn test_record_and_dry_run_options_require_explicit_cases() {
     for flag in ["--record", "--allow-dry-run"] {
-        Command::cargo_bin("apexe")
+        Command::cargo_bin("callpact")
             .unwrap()
             .args(["verify", flag])
             .assert()

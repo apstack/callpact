@@ -286,7 +286,7 @@ impl CliModule {
                 ),
             )
             .with_ai_guidance(
-                "Use the native argv surface with `child_exec.mode: analyze` (the shim or                  `apexe exec --`), so the child program is resolved and checked against its own                  module. The module-JSON surface never executes an exec-list without that analysis.",
+                "Use the native argv surface with `child_exec.mode: analyze` (the shim or                  `callpact exec --`), so the child program is resolved and checked against its own                  module. The module-JSON surface never executes an exec-list without that analysis.",
             ));
         }
         Ok(())
@@ -709,9 +709,9 @@ impl Module for CliModule {
     /// module.
     ///
     /// `Passthrough { Inherit }` is only ever constructed by a local shell
-    /// surface — a PATH shim or `apexe exec` with native argv — where the
+    /// surface — a PATH shim or `callpact exec` with native argv — where the
     /// caller already owns the descriptor and a pipe is the intended input.
-    /// Captured execution (`apexe serve`, MCP, A2A) builds every module with
+    /// Captured execution (`callpact serve`, MCP, A2A) builds every module with
     /// [`super::StdinMode::Null`], so no remote caller can inherit a local
     /// descriptor.
     ///

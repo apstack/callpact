@@ -56,16 +56,12 @@ uutils:
 {"long": true, "file": ["/etc/hosts"]}
 ```
 
-Inspect the input schema in Explorer or run `apexe list --verbose --format json`
+Inspect the input schema in Explorer or run `callpact list --verbose --format json`
 with the example's `--bindings-dir ./output/modules` to confirm the property.
 
-4. Click **`cli.curl`**. `url` is the operand and is required:
-```json
-{"url": "https://httpbin.org/get", "silent": true}
-```
-The generated ACL should refuse this call because `curl` is an open-world
-tool. This is the expected result; review `~/.apexe/acl.yaml` before deciding
-whether your use case merits a narrow allow rule.
+4. Check that **`cli.curl`** is absent from the tool list. The generated ACL
+   denies it because `curl` is an open-world tool. Review the matched rule
+   with `callpact acl explain cli.curl --caller @external --path ~/.apexe/acl.yaml`.
 
 5. The response includes `stdout`, `stderr`, `exit_code`, `trace_id`, and `duration_ms`
 
@@ -79,7 +75,7 @@ whether your use case merits a narrow allow rule.
 After testing with Explorer, switch to stdio for Claude Desktop:
 
 ```bash
-apexe serve --show-config claude-desktop --acl ~/.apexe/acl.yaml
+callpact serve --show-config claude-desktop --acl ~/.apexe/acl.yaml
 ```
 
 Copy the JSON into `~/Library/Application Support/Claude/claude_desktop_config.json`, restart Claude Desktop.

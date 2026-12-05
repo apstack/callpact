@@ -240,7 +240,7 @@ fn legacy_bindings_dir(dir: &Path) -> Option<std::path::PathBuf> {
 ///
 /// A server with zero modules is a server with no callable tools, and until
 /// now that arrived silently: [`crate::module::registry`] warned only when the
-/// directory was *missing*, and `apexe list` treated a missing one as "no
+/// directory was *missing*, and `callpact list` treated a missing one as "no
 /// modules yet" and said nothing at all. An empty directory and an unscanned
 /// host read identically, which is the shape the 0.8.0 upgrade turns into a
 /// certainty rather than a possibility — apcore's canonical `bindings.dir`
@@ -261,13 +261,13 @@ pub(crate) fn warn_if_no_bindings(dir: &Path, loaded: usize) {
             "No bindings here, so there are NO callable tools -- but the pre-0.8.0 \
              default directory still holds some. apexe now follows apcore's canonical \
              `bindings.dir`, which moved the default from `modules` to `bindings`. \
-             Re-run `apexe scan` to regenerate them here (recommended -- a binding \
+             Re-run `callpact scan` to regenerate them here (recommended -- a binding \
              written by an older apexe can also be missing contract keywords), or move \
              the files across."
         ),
         None => tracing::warn!(
             dir = %dir.display(),
-            "No bindings found, so there are NO callable tools. Run `apexe init` first, or `apexe scan <tool>` for a custom tool."
+            "No bindings found, so there are NO callable tools. Run `callpact init` first, or `callpact scan <tool>` for a custom tool."
         ),
     }
 }

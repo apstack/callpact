@@ -34,7 +34,7 @@ fn exempt_paths() -> HashSet<String> {
 /// apexe never removes. The builder used to expose a `validate_inputs(bool)`
 /// method that forwarded to apcore-mcp's separate pre-dispatch hook; that hook
 /// calls `McpExecutor::validate`, which `ApcoreExecutorAdapter` does not
-/// implement, so the method toggled nothing. `apexe serve --skip-validation`
+/// implement, so the method toggled nothing. `callpact serve --skip-validation`
 /// was deleted for the same reason and the library twin is now gone too.
 pub struct McpServerBuilder {
     name: String,
@@ -88,7 +88,7 @@ impl McpServerBuilder {
     /// Create a new builder with sensible defaults.
     pub fn new() -> Self {
         Self {
-            name: "apexe".to_string(),
+            name: crate::cli::COMMAND_NAME.to_string(),
             version: crate::VERSION.to_string(),
             transport: "stdio".to_string(),
             host: "127.0.0.1".to_string(),
@@ -581,7 +581,7 @@ impl McpServerBuilder {
         }
         Some(
             "\nWARNING: this is a non-loopback bind serving plain HTTP, so the credential it \
-             requires travels in cleartext and anything on the path can replay it. Put apexe \
+             requires travels in cleartext and anything on the path can replay it. Put CallPact \
              behind a TLS-terminating reverse proxy before using it across a network."
                 .to_string(),
         )
@@ -679,7 +679,7 @@ mod tests {
     #[test]
     fn test_mcp_server_builder_defaults() {
         let builder = McpServerBuilder::new();
-        assert_eq!(builder.name, "apexe");
+        assert_eq!(builder.name, "callpact");
         assert_eq!(builder.transport, "stdio");
         assert_eq!(builder.host, "127.0.0.1");
         assert_eq!(builder.port, 8000);
@@ -786,7 +786,7 @@ mod tests {
     #[test]
     fn test_mcp_server_builder_default_impl() {
         let builder = McpServerBuilder::default();
-        assert_eq!(builder.name, "apexe");
+        assert_eq!(builder.name, "callpact");
         assert_eq!(builder.transport, "stdio");
     }
 

@@ -1,8 +1,8 @@
-# apexe Feature Manifest
+# CallPact Feature Manifest
 
 ## Project Overview
 
-**apexe** is a governed execution layer for CLI tools and HTTP APIs. It
+**CallPact** is a governed execution layer for CLI tools and HTTP APIs. It
 turns discoverable CLI commands into typed apcore modules, runs CLI commands
 locally, and serves CLI and imported OpenAPI operations through MCP and A2A.
 Configured access controls, approval checks and audit records accompany the
@@ -25,14 +25,14 @@ git/docker scan tests and the macOS native example are opt-in.
 | Reviewed source initialization | `corpus`, `cli::init`; `init` | Cached rules from release archives or Git, revision pinning, version-range checks, offline use, refresh and binding/policy preservation |
 | One-step machine preparation | `cli::setup`, `scripts/install.sh`; `setup` | Composes `init`, shim installation without shell-startup edits, and host configuration for detected agents; the installer verifies the release checksum and never uses `sudo` |
 | Installed corpus management | `cli::corpus`; `corpus` | Lists installed corpora with source and identity, and removes one without touching the rest |
-| Terminal-agent execution routing | `skills/apexe/SKILL.md`, `scripts/install_agent_skill.py` | Fallback Claude Code/Antigravity/Codex/pi/OpenCode Skill for hosts without shell/hook integration; host integration uses `apexe agent` and `apexe sh`, and the Skill routes exec only when no host integration is active |
+| Terminal-agent execution routing | `skills/apexe/SKILL.md`, `scripts/install_agent_skill.py` | Fallback Claude Code/Antigravity/Codex/pi/OpenCode Skill for hosts without shell/hook integration; host integration uses `callpact agent` and `callpact sh`, and the Skill routes exec only when no host integration is active |
 | Binding and agent guidance output | `output`; `scan --skills-dir` | YAML bindings and optional Claude Skills; Rust API tool-definition export |
 | Policy authorship | `governance::acl`; `acl` | `acl init` writes a starter policy once (`--profile developer\|strict`), `acl sync` refreshes only the destructive and open-world denials, `acl explain` names the rule that decided a module. `scan` writes bindings and never policy |
 | Discovery and policy inspection | `list --verbose`, `paths` | Module schemas, annotations, ACL context, validated evidence and filesystem boundary checks |
 | Local execution | `cli::exec`, `module`, `cli::child_exec`; `exec` | Module JSON and reviewed native argv; preflight dry-run, child status and native streams; embedded child commands (`find -exec`) default to refusal, with `analyze` and per-match `delegate` policies |
 | Shell integration | `cli::env`, `shim`, `shell_init`; `env` | Eligible external-command PATH shims, startup activation, refresh, removal and diagnostics; `--scanned` routes execute the original argv after schema validation |
 | Agent shell launcher | `cli::sh`; `sh` | Executes a real shell with the installed shim environment; readiness diagnostics and host config snippets. Not a full-governance boundary |
-| Host hook translation | `cli::hook`; `hook` | Rewrites simple Claude Code (`Bash`) and Antigravity (`run_command`) calls to `apexe sh -c` through `updatedInput` / `overwrite`; stateful and compound commands rely on PATH shims |
+| Host hook translation | `cli::hook`; `hook` | Rewrites simple Claude Code (`Bash`) and Antigravity (`run_command`) calls to `callpact sh -c` through `updatedInput` / `overwrite`; stateful and compound commands rely on PATH shims |
 | Host configuration helper | `cli::agent`; `agent` | Prints OpenCode/pi/Codex/Claude Code/Antigravity setup, checks launcher/host readiness, and merges configuration only with `--write`; OpenCode/pi `--write` refuses when the launcher is not installed |
 | MCP serving | `mcp`; `serve` | stdio, streamable HTTP, legacy SSE, structured results, Explorer, client snippets and optional metrics |
 | A2A serving | `a2a`; `a2a` | Authenticated agent server and agent card over the shared executor |
@@ -84,7 +84,7 @@ CLI Tool Binary
       └──→ [SkillOutput] ──→ .claude/skills/<id>/SKILL.md  (with --skills-dir)
 ```
 
-Policy is a separate document: `apexe acl init`/`sync` (and `apexe init`) write
+Policy is a separate document: `callpact acl init`/`sync` (and `callpact init`) write
 `acl.yaml`; the scan path never touches it.
 
 Call path — MCP, A2A, local execution and the library use shared executor
@@ -154,7 +154,7 @@ src/
 │   ├── audit        AuditManager, apexe's own JSONL execution/refusal record
 │   └── path_guard   PathGuard: resolves every x-apexe-path argument and checks
 │                    it against the system/credential baselines. Always-on, no
-│                    flag; `apexe paths` reports it. CLI process controls
+│                    flag; `callpact paths` reports it. CLI process controls
 │                    are in module/executor.rs and module/io.rs
 ├── mcp/             MCP server integration
 │   └── server       McpServerBuilder wrapping apcore_mcp::APCoreMCP
@@ -239,17 +239,17 @@ Additional: ParserPipeline, SubcommandDiscovery, ScanCache, ToolResolver, progra
 ### Governance (v0.1.0 rewritten, extended through v0.7.0)
 - `AclManager`: wraps `apcore::ACL`, generates default rules from annotations; fails closed when a configured ACL is missing/malformed. **Opt-in** — a server started without `--acl` enforces no access control
 - `AuditManager`: apexe's own append-only JSONL trail (log `0o600`); records executions, refusals (`event`, `trace_id`, `caller_id`, `error_code`) and ACL allow/deny decisions. No input values, hashed or otherwise — see user-manual §9.2
-- `PathGuard` (v0.7.0): resolves every argument the schema types `x-apexe-path` and checks it against two compiled-in baselines — system paths bind writers, credential paths bind readers and writers alike. **Always-on, no flag.** `config.yaml` extends it with `additional_denied_paths` and relaxes it with `allowed_paths`; `apexe paths` reports the installed boundary
+- `PathGuard` (v0.7.0): resolves every argument the schema types `x-apexe-path` and checks it against two compiled-in baselines — system paths bind writers, credential paths bind readers and writers alike. **Always-on, no flag.** `config.yaml` extends it with `additional_denied_paths` and relaxes it with `allowed_paths`; `callpact paths` reports the installed boundary
 - `ApprovalGate`: weighs actual escalating inputs and audits refusals. Local execution installs it automatically. MCP interactive approval is opt-in via `--enable-approval`; approval stores can be supplied through the MCP/A2A library builders
 - CLI process controls: always-on in `module/executor.rs` and `module/io.rs` — env scrubbing, direct argv, captured output cap, timeout + `kill_on_drop`, plus option-injection, control-character and `x-apexe-exec` guards. Captured execution is bounded by `default_timeout`; local passthrough is unbounded by default (`local_timeout: 0`) because the caller owns a terminal. Native streams are inherited. Normal execution is unsandboxed by default; `governance::sandbox` adds opt-in per-module confinement in 0.15.0 (see below and [`sandbox.md`](sandbox.md)).
 
 ## Tool Overlays & Variant Detection (v0.4.0, extended in v0.5.0)
 
 - **Variant detection**: every scan probes the binary (`<binary> --version`) and classifies it as `bsd`, `gnu`, `apple`, `busybox` or `unknown`, surfaced as `ScannedCLITool.variant`. Same command name, different implementation (macOS `/bin/ls` vs. Homebrew GNU `ls`) now yields different, correct results instead of one overwriting the other in cache.
-- **Curated overlays**: a reviewed description of one `(command, variant, version_range)`, matched by `probe` > `platform` + `binary_globs` > `platform` alone. `mode: authoritative` replaces the scan surface; `mode: merge` overrides matching flags on top of the scan. **apexe ships none**: the corpus is the [cli-permissions](https://github.com/aiperceivable/cli-permissions) repository, read through `overlay_dirs`, `~/.apexe/overlays/*.{json,yaml}`, `apexe scan --overlay <PATH>`, or one of the packaged locations searched by default. Format defined by [`tool-overlay.schema.json`](https://github.com/aiperceivable/cli-permissions/blob/main/schemas/tool-overlay.schema.json), which lives with the corpus. That schema still pins `1.0`/`1.1`; `commands[]` and `global_flags` at `schema_version: "2.0"` are a preview this build accepts ahead of the schema. See [`docs/overlays.md`](overlays.md) for the authoring/verification procedure.
-- **Per-route grammar trust** (v0.10.0): `metadata.grammar` is stamped on every binding, `reviewed` only when every flag the route can emit, globals included, came from a curated overlay and `scanned` otherwise. Native `apexe exec` and `Verified` shims admit reviewed routes only; bindings written before the stamp fall back to `shim_contract.authoritative`. See the [threat model](threat-model.md).
+- **Curated overlays**: a reviewed description of one `(command, variant, version_range)`, matched by `probe` > `platform` + `binary_globs` > `platform` alone. `mode: authoritative` replaces the scan surface; `mode: merge` overrides matching flags on top of the scan. **apexe ships none**: the corpus is the [cli-permissions](https://github.com/aiperceivable/cli-permissions) repository, read through `overlay_dirs`, `~/.apexe/overlays/*.{json,yaml}`, `callpact scan --overlay <PATH>`, or one of the packaged locations searched by default. Format defined by [`tool-overlay.schema.json`](https://github.com/aiperceivable/cli-permissions/blob/main/schemas/tool-overlay.schema.json), which lives with the corpus. That schema still pins `1.0`/`1.1`; `commands[]` and `global_flags` at `schema_version: "2.0"` are a preview this build accepts ahead of the schema. See [`docs/overlays.md`](overlays.md) for the authoring/verification procedure.
+- **Per-route grammar trust** (v0.10.0): `metadata.grammar` is stamped on every binding, `reviewed` only when every flag the route can emit, globals included, came from a curated overlay and `scanned` otherwise. Native `callpact exec` and `Verified` shims admit reviewed routes only; bindings written before the stamp fall back to `shim_contract.authoritative`. See the [threat model](threat-model.md).
 - **Provenance requirement**: an overlay at `confidence: verified` must record how it was checked (platform, version, source document, date); the schema rejects a `verified` overlay without it.
-- **Per-flag confidence/sources**: every `ScannedFlag` records source evidence capped at `high`; runtime `verified` module confidence is earned by explicit cases with matching digests. `apexe verify --record` persists case evidence and invalidates stale binding, binary and case-file fingerprints. Dry-run and private-CLI cases require OS isolation; see [verification](verification.md).
+- **Per-flag confidence/sources**: every `ScannedFlag` records source evidence capped at `high`; runtime `verified` module confidence is earned by explicit cases with matching digests. `callpact verify --record` persists case evidence and invalidates stale binding, binary and case-file fingerprints. Dry-run and private-CLI cases require OS isolation; see [verification](verification.md).
 - **Man page `EXAMPLES` extraction** (v0.5.0): `ScannedCLITool.examples` / `CommandContract.examples` carry hand-written invocations pulled from a tool's man page.
 - **`open_world` inference** (v0.5.0, breaking): risk annotation is inferred from the executable and networked subcommand names instead of being hardcoded, so `Risk::OpenWorld` is now actually emitted (e.g. `curl`, `git push`/`pull`/`clone`).
 
@@ -271,7 +271,7 @@ Additional: ParserPipeline, SubcommandDiscovery, ScanCache, ToolResolver, progra
 
 ## Initialization
 
-`apexe init` bootstraps reviewed command coverage using the shared scanner and
+`callpact init` bootstraps reviewed command coverage using the shared scanner and
 ACL writer. Source selection, pinning and refresh use `--overlays`, `--ref` and
 `--refresh`; the old `overlays` command is removed. Initialization preserves
 existing policy and custom/edited bindings, and reports fallback coverage.

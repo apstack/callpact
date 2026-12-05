@@ -12,7 +12,7 @@ use std::io::IsTerminal;
 
 #[derive(Debug, clap::Args)]
 #[command(
-    after_help = "Examples:\n  apexe corpus list                 Show installed corpora, sources and identities\n  apexe corpus list --format json   Machine-readable inventory\n  apexe corpus remove cli-permissions\n\nRemoving a corpus deletes its snapshots and catalog entry. Bindings already\nwritten stay until a later `apexe init` or scan replaces them."
+    after_help = "Examples:\n  apexe corpus list                 Show installed corpora, sources and identities\n  apexe corpus list --format json   Machine-readable inventory\n  apexe corpus remove cli-permissions\n\nRemoving a corpus deletes its snapshots and catalog entry. Bindings already\nwritten stay until a later `callpact init` or scan replaces them."
 )]
 pub struct CorpusArgs {
     #[command(subcommand)]
@@ -125,9 +125,9 @@ fn remove(config: &ApexeConfig, args: RemoveArgs) -> anyhow::Result<()> {
     store.remove(&args.name)?;
     println!("Removed corpus '{}'.", args.name);
     if let Some(repository) = repository {
-        println!("Re-add it with: apexe init --overlays {repository}");
+        println!("Re-add it with: callpact init --overlays {repository}");
     }
-    println!("Bindings it informed remain; run 'apexe init' or a scan to rebuild them.");
+    println!("Bindings it informed remain; run 'callpact init' or a scan to rebuild them.");
     Ok(())
 }
 

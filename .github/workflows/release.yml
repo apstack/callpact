@@ -89,9 +89,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          out="apexe-${{ matrix.target }}"
+          out="callpact-${{ matrix.target }}"
           mkdir -p "$out"
-          cp "target/${{ matrix.target }}/release/apexe" "$out/"
+          cp "target/${{ matrix.target }}/release/callpact" "$out/"
           cp README.md "$out/" 2>/dev/null || true
           tar -czf "${out}.tar.gz" "$out"
           shasum -a 256 "${out}.tar.gz" > "${out}.tar.gz.sha256"
@@ -99,10 +99,10 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: apexe-${{ matrix.target }}
+          name: callpact-${{ matrix.target }}
           path: |
-            apexe-${{ matrix.target }}.tar.gz
-            apexe-${{ matrix.target }}.tar.gz.sha256
+            callpact-${{ matrix.target }}.tar.gz
+            callpact-${{ matrix.target }}.tar.gz.sha256
           if-no-files-found: error
 
   release:

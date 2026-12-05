@@ -18,7 +18,7 @@ import unittest
 from pathlib import Path
 
 REPOSITORY = Path(__file__).resolve().parents[2]
-APEXE = REPOSITORY / "target/debug/apexe"
+APEXE = REPOSITORY / "target/debug/callpact"
 NAME = "cli-permissions"
 COMMAND = "corpus-replace-fixture"
 

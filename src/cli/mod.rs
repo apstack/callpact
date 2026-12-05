@@ -39,25 +39,49 @@ use clap::{Parser, Subcommand};
 use tracing::info;
 
 use crate::config::{load_config, ApexeConfig};
+
+pub const COMMAND_NAME: &str = env!("CARGO_PKG_NAME");
+
+fn is_main_command_name(name: &std::ffi::OsStr) -> bool {
+    matches!(
+        name.to_str(),
+        Some(COMMAND_NAME | "callpact.exe" | "apexe" | "apexe.exe")
+    )
+}
+
 pub fn is_shim_invocation(raw: &[std::ffi::OsString]) -> bool {
     raw.first()
         .and_then(|value| std::path::Path::new(value).file_name())
-        .is_some_and(|name| name != "apexe" && name != "apexe.exe")
+        .is_some_and(|name| !is_main_command_name(name))
+}
+
+#[cfg(test)]
+mod invocation_tests {
+    use super::*;
+
+    #[test]
+    fn test_main_command_names_are_never_shims() {
+        for name in ["callpact", "callpact.exe", "apexe", "apexe.exe"] {
+            assert!(!is_shim_invocation(&[name.into()]), "{name}");
+            assert!(!shim::valid_name(name), "{name}");
+        }
+        assert!(is_shim_invocation(&["git".into()]));
+    }
 }
 
 pub fn run_shim(raw: &[std::ffi::OsString]) -> anyhow::Result<i32> {
     shim::try_execute(raw).ok_or_else(|| anyhow::anyhow!("Not a shim invocation"))?
 }
 
-/// apexe -- Governed execution for CLI tools and HTTP APIs.
+/// CallPact governs execution of CLI tools and HTTP APIs.
 ///
 /// Runs CLI commands locally and serves CLI and OpenAPI operations via MCP/A2A.
 #[derive(Debug, Parser)]
 #[command(
-    name = "apexe", version,
+    name = COMMAND_NAME, version,
     about = env!("CARGO_PKG_DESCRIPTION"),
     long_about = None,
-    after_help = "Getting started:\n  apexe init                         Prepare bindings and a starter ACL\n  apexe list --verbose               Inspect schemas and access rules\n  apexe exec --dry-run -- ls -la      Preview a reviewed native command\n\nNative execution requires matching reviewed rules. To expose tools to an AI client:\n  apexe serve --acl ~/.apexe/acl.yaml\n\nUse 'apexe <command> --help' for command-specific options."
+    after_help = "Getting started:\n  callpact init                         Prepare bindings and a starter ACL\n  callpact list --verbose               Inspect schemas and access rules\n  callpact exec --dry-run -- ls -la      Preview a reviewed native command\n\nNative execution requires matching reviewed rules. To expose tools to an AI client:\n  callpact serve --acl ~/.apexe/acl.yaml\n\nUse 'apexe <command> --help' for command-specific options."
 )]
 pub struct Cli {
     /// Failure output on stderr: text (default) or a versioned JSON envelope.
@@ -336,7 +360,7 @@ pub struct ScanArgs {
     /// not write.
     ///
     /// `scan` never removed anything, so a route an overlay no longer declares
-    /// kept its binding file and stayed in `apexe list` — the declared surface
+    /// kept its binding file and stayed in `callpact list` — the declared surface
     /// was true at scan time and false on disk. Only files this build generated
     /// (`metadata.generated_by` starts with `apexe `) and that belong to a tool
     /// scanned in this run are considered, so a hand-authored binding is never
@@ -356,7 +380,7 @@ pub struct ScanArgs {
     /// `scan` produces an inventory: bindings, whose annotations describe what a
     /// command does. It is not a decision about who may run what, and writing
     /// one used to happen here on every scan, so a policy silently changed as a
-    /// side effect of learning about a tool. That now belongs to `apexe acl`:
+    /// side effect of learning about a tool. That now belongs to `callpact acl`:
     /// `acl init` writes a starter policy once, and `acl sync` refreshes the
     /// destructive and open-world denials — and nothing else.
     ///
@@ -412,7 +436,7 @@ impl ScanArgs {
         let modules = converter.convert_all(&outcome.tools);
 
         // These are the command's deliverables. A failed write must surface as
-        // a non-zero exit, not a swallowed warning — otherwise `apexe scan`
+        // a non-zero exit, not a swallowed warning — otherwise `callpact scan`
         // reports success with no bindings (or, worse, no ACL policy) written.
         self.write_bindings(&modules, &output_dir)?;
         if self.prune {
@@ -625,7 +649,7 @@ impl ScanArgs {
     }
 
     /// Write the ACL policy, merging into an existing file rather than
-    /// replacing it wholesale — `apexe scan` covers only the tools named on
+    /// replacing it wholesale — `callpact scan` covers only the tools named on
     /// this command line, so overwriting would discard every earlier scan's
     /// rules (and any the operator hand-authored). See
     /// [`AclManager::merge_default`](crate::governance::AclManager::merge_default),
@@ -646,14 +670,14 @@ impl ScanArgs {
             // of the last scan rather than a reviewed document.
             info!(
                 path = %acl_path.display(),
-                "ACL policy not written; `apexe acl init` writes a starter policy and \
-                 `apexe acl sync` refreshes the denials"
+                "ACL policy not written; `callpact acl init` writes a starter policy and \
+                 `callpact acl sync` refreshes the denials"
             );
             return Ok(());
         }
         tracing::warn!(
-            "`scan --write-acl` is deprecated; use `apexe acl init` (once) and \
-             `apexe acl sync` (denials only)"
+            "`scan --write-acl` is deprecated; use `callpact acl init` (once) and \
+             `callpact acl sync` (denials only)"
         );
         if self.dry_run {
             info!(path = %acl_path.display(), "Would write ACL policy");
@@ -776,7 +800,7 @@ pub struct ServeArgs {
     pub bindings_dir: Option<PathBuf>,
 
     /// MCP server name
-    #[arg(long, default_value = "apexe")]
+    #[arg(long, default_value = COMMAND_NAME)]
     pub name: String,
 
     /// Print integration config snippet and exit. The snippet reproduces the
@@ -1098,7 +1122,7 @@ pub struct A2aArgs {
     pub bindings_dir: Option<PathBuf>,
 
     /// A2A agent name
-    #[arg(long, default_value = "apexe")]
+    #[arg(long, default_value = COMMAND_NAME)]
     pub name: String,
 
     /// Enable browser-based Explorer UI
@@ -1265,7 +1289,7 @@ pub struct ListArgs {
     /// ACL policy file to evaluate against in `--verbose` output, and to
     /// check for targets that match no loaded module in `--diagnostics`.
     ///
-    /// Defaults to `<config_dir>/acl.yaml` -- the policy `apexe acl init`
+    /// Defaults to `<config_dir>/acl.yaml` -- the policy `callpact acl init`
     /// writes -- when that file exists. This is a read-only report: unlike
     /// `--acl` on `serve`/`a2a`, naming a file here does not enable enforcement
     /// anywhere.
@@ -1274,10 +1298,10 @@ pub struct ListArgs {
 
     /// Caller identity the `--verbose` ACL decision is evaluated as.
     ///
-    /// Defaults to `local` -- the caller a shim and `apexe exec` run as on this
+    /// Defaults to `local` -- the caller a shim and `callpact exec` run as on this
     /// machine -- so the report answers "will this run here?". Pass `@external`
     /// to answer the server-facing question instead: that is what an
-    /// unauthenticated `apexe serve` / `apexe a2a` client would get, and a
+    /// unauthenticated `callpact serve` / `callpact a2a` client would get, and a
     /// policy scoped to `callers: ['local']` denies every module under it.
     #[arg(long, default_value = "local")]
     pub caller: String,
@@ -1286,7 +1310,7 @@ pub struct ListArgs {
     ///
     /// `granted` — bound and allowed for `--caller`; `denied` — bound and
     /// refused by the policy; `unscanned` — on `PATH` with no binding at all,
-    /// which is the only one of the three that `apexe scan <tool>` fixes.
+    /// which is the only one of the three that `callpact scan <tool>` fixes.
     /// Reads directory entries and the policy only: it never scans or executes
     /// anything, so it is cheap enough to run whenever a command "does not
     /// work here".
@@ -1296,11 +1320,11 @@ pub struct ListArgs {
     /// Only list modules whose underlying binary is still reachable on this
     /// machine.
     ///
-    /// A binding file's `target` is a snapshot taken at `apexe scan` time --
+    /// A binding file's `target` is a snapshot taken at `callpact scan` time --
     /// the tool it names can be uninstalled, moved, or the `bindings_dir`
     /// copied to a different host since. Off by default so `list` still shows
     /// everything ever scanned (e.g. to review before moving to a new
-    /// machine); `apexe serve`/`apexe a2a` apply this check unconditionally,
+    /// machine); `callpact serve`/`callpact a2a` apply this check unconditionally,
     /// since a server should never advertise a tool it cannot run.
     #[arg(long)]
     pub available_only: bool,
@@ -1316,7 +1340,7 @@ impl ListArgs {
         }
         if modules.is_empty() {
             return self.print_empty(config,
-                "No modules found. Run 'apexe init' first, or 'apexe scan <tool>' for a custom tool.");
+                "No modules found. Run 'callpact init' first, or 'callpact scan <tool>' for a custom tool.");
         }
 
         if self.available_only {
@@ -1618,7 +1642,7 @@ impl ListArgs {
 
         let acl_header = match &acl_path {
             Some(path) => format!("ACL policy: {}", path.display()),
-            None => "ACL policy: none (pass --acl, or run `apexe acl init` to write a \
+            None => "ACL policy: none (pass --acl, or run `callpact acl init` to write a \
                  starter policy)"
                 .to_string(),
         };
@@ -2406,8 +2430,8 @@ mod tests {
     fn test_a2a_build_server_wires_the_surface_filters() {
         // The three a2a filter tests all drive `A2aServerBuilder` directly, so
         // the CLI-to-builder wiring was unguarded: dropping either `if let` arm
-        // left every test green while `apexe a2a --prefix` served the whole
-        // scanned surface. That matters more here than on `apexe serve` —
+        // left every test green while `callpact a2a --prefix` served the whole
+        // scanned surface. That matters more here than on `callpact serve` —
         // Authentication and filtering both restrict the registered surface, which also
         // limits what an anonymous caller can reach.
         let cli =
@@ -2903,7 +2927,7 @@ mod tests {
     }
 
     /// A policy scoped to `callers: ['local']` decides what a shim and
-    /// `apexe exec` may run, so `list --verbose` must evaluate as `local` by
+    /// `callpact exec` may run, so `list --verbose` must evaluate as `local` by
     /// default. Evaluating as `@external` reported the whole installation
     /// denied while `exec --dry-run` and `env --check` reported it allowed.
     #[test]
@@ -3127,10 +3151,10 @@ mod tests {
 
     #[test]
     fn test_write_acl_merges_with_an_existing_policy_instead_of_overwriting_it() {
-        // Regression: a second `apexe scan` used to truncate-overwrite
+        // Regression: a second `callpact scan` used to truncate-overwrite
         // acl.yaml from the current batch alone, discarding every rule an
-        // earlier scan (or the operator by hand) had put there. `apexe scan
-        // ls` then `apexe scan echo` must leave cli.ls's allow rule intact.
+        // earlier scan (or the operator by hand) had put there. `callpact scan
+        // ls` then `callpact scan echo` must leave cli.ls's allow rule intact.
         let tmp = tempfile::TempDir::new().unwrap();
         let config = ApexeConfig {
             config_dir: tmp.path().to_path_buf(),

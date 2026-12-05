@@ -143,7 +143,7 @@ deliberately *not* rejected — they are already neutralised on output by `traci
 
 ### 4.4 Fail-closed ACL — when one is loaded
 
-`apexe acl init` writes `~/.apexe/acl.yaml` with `default_effect: "deny"`.
+`callpact acl init` writes `~/.apexe/acl.yaml` with `default_effect: "deny"`.
 Modules annotated `readonly` get an explicit allow rule; modules annotated
 `destructive` get an explicit deny rule. Everything else — including everything
 the scanner could not classify — falls through to deny for callers the starter
@@ -167,7 +167,7 @@ Two policies, selected by execution surface:
 - **Captured** (MCP/A2A and module JSON): `env_clear()` plus a base allowlist
   and `LC_*` locale variables. Secrets in the parent environment do not reach
   wrapped tools.
-- **Local** (native `exec`, PATH shims, `apexe sh`): inherits the caller's
+- **Local** (native `exec`, PATH shims, `callpact sh`): inherits the caller's
   environment so credential helpers such as `GH_TOKEN`, `AWS_PROFILE`,
   `KUBECONFIG` and `SSH_AUTH_SOCK` keep working. `LD_PRELOAD`,
   `LD_LIBRARY_PATH` and `DYLD_*` are removed before the child starts.
@@ -176,12 +176,12 @@ The local policy is a trust decision, not isolation: a wrapped tool can read
 and use the caller's credentials, and commands it starts inherit the same
 environment.
 
-**Every local call is one caller.** Native `exec`, PATH shims and `apexe sh`
+**Every local call is one caller.** Native `exec`, PATH shims and `callpact sh`
 present the same `local` caller, so no ACL rule can tell the operator's terminal
 from an agent the operator started. What the shims do give you is a split by
 *activation*, not by identity: a shell with the shim directory on `PATH` is
-governed, one without it is not. That is why `apexe env --enable --no-rc`
-together with `apexe agent <host> --write` leaves the human shell outside the
+governed, one without it is not. That is why `callpact env --enable --no-rc`
+together with `callpact agent <host> --write` leaves the human shell outside the
 boundary while the agent's `apexe-sh` is inside it. Anything stronger needs an
 identity the wrapped process cannot mint: a separate Unix user, or a container
 with its own ACL and bindings, or the MCP/A2A caller identities, which are
@@ -305,7 +305,7 @@ and skipping any one makes the guard decorative:
    `Command::current_dir` is set to, so the guard and the child cannot disagree
    about where `../../etc/passwd` lands. Before this, the child inherited
    apexe's own working directory, and the meaning of every relative argument
-   depended on where the operator happened to launch `apexe serve` from.
+   depended on where the operator happened to launch `callpact serve` from.
 2. **Symlinks** are followed. `/tmp/x -> /etc` makes `rm -rf /tmp/x/` a request
    to delete `/etc`, and no string comparison on `/tmp/x` sees it. The longest
    existing prefix is canonicalized, so a destination that does not exist yet
@@ -362,24 +362,24 @@ circuit and deny `cli.rm` to everyone else.
 Unlike `--acl` and `--enable-approval`, this is **on by default and has no
 off switch** (§5.3 does not apply to it).
 
-**The boundary is inspectable without running a server.** `apexe paths` prints
+**The boundary is inspectable without running a server.** `callpact paths` prints
 the guard as installed — both compiled-in baselines, whatever
 `additional_denied_paths` added, the `allowed_paths` carve-outs, and the derived
 temp-directory exemption — read off the live guard rather than re-derived from
 `config.yaml`, so it cannot describe a policy other than the one in force.
-`apexe paths --path <p> --mode read|write` calls the guard's own `check`, the
+`callpact paths --path <p> --mode read|write` calls the guard's own `check`, the
 same call a wrapped tool's argument goes through:
 
 ```bash
-apexe paths                                   # the whole boundary
-apexe paths --path /etc/passwd                # refused to a writer
-apexe paths --path /etc/passwd --mode read    # allowed to a readonly module
-apexe paths --path ~/.ssh/id_rsa --mode read  # refused: credentials bind readers
+callpact paths                                   # the whole boundary
+callpact paths --path /etc/passwd                # refused to a writer
+callpact paths --path /etc/passwd --mode read    # allowed to a readonly module
+callpact paths --path ~/.ssh/id_rsa --mode read  # refused: credentials bind readers
 ```
 
 This matters for review rather than enforcement: §5.2's remedy is "check the
 classification", and until now checking what a given module could actually reach
-meant standing up `apexe serve` and driving it with an MCP client.
+meant standing up `callpact serve` and driving it with an MCP client.
 
 ### 4.9 Flag-level risk, for the two things a scan cannot infer
 
@@ -475,19 +475,19 @@ classifications for tools you rely on.
 ### 5.3 Policy selection at startup
 
 For manual startup, supply `--acl` and `--enable-approval` to enable those
-gates. A bare `apexe serve`
+gates. A bare `callpact serve`
 gives you the contract (schema validation), CLI process controls (§4.1, §4.2,
 §4.5, §4.6), typed-path checks and the audit trail — and **no ACL or approval
 policy**: every registered module is
 callable by every caller.
 
-`apexe agent --mcp-only` requires a loadable ACL and always includes its path
-in the generated server arguments. `apexe setup` records the selected ACL in
+`callpact agent --mcp-only` requires a loadable ACL and always includes its path
+in the generated server arguments. `callpact setup` records the selected ACL in
 the shim manifest, so removing that file causes covered invocations to fail.
 For a manually started MCP server with ACL and approval, use the following.
 
 ```bash
-apexe serve --acl ~/.apexe/acl.yaml --enable-approval
+callpact serve --acl ~/.apexe/acl.yaml --enable-approval
 ```
 
 ### 5.3.1 The approval gate additionally needs client support
@@ -501,7 +501,7 @@ is deliberate (refusing beats silently proceeding) but means the gate's behaviou
 depends on the connected client.
 
 There is **no approval gate on the A2A surface at all** — A2A has no elicitation
-channel, and `apexe a2a` rejects the flag rather than accepting it and doing
+channel, and `callpact a2a` rejects the flag rather than accepting it and doing
 nothing.
 
 For a boundary that needs no human and works on every surface, use `--acl`.
@@ -643,14 +643,14 @@ module with a missing or incompatible format produces a rescan warning. The
 producer stamp `metadata.generated_by` is retained as provenance, while the
 format number is what the runtime compares. Existing bindings remain loadable:
 a warning identifies the gap, but does not repair missing markers or certify
-that a tool still matches its schema. Re-run `apexe scan` after a format warning.
+that a tool still matches its schema. Re-run `callpact scan` after a format warning.
 
 Trust in a binding's grammar is stamped per route, not per tool:
 `metadata.grammar` is `reviewed` only when every flag the route can emit came
 from a curated overlay, and `scanned` otherwise — including a route that
 declares no flags at all, since nothing about it was read. `metadata.grammar`
 replaces `shim_contract.authoritative` as the gate for a `Verified` shim route
-and for native `apexe exec`, which admits reviewed routes only; a binding
+and for native `callpact exec`, which admits reviewed routes only; a binding
 written before the stamp falls back to the tool-level contract, the stricter of
 the two. The distinction exists because one boolean per tool cannot describe a
 command with 142 subcommands: it made `git` either wholly reviewed or not at
@@ -658,8 +658,8 @@ all, and neither answer is true.
 
 ### 5.11 Local execution and the remaining Stage 2 boundaries
 
-Module-mode `apexe exec` executes declared modules with captured output and
-null stdin. Native `apexe exec -- <command>` and Stage 2 shims share reviewed
+Module-mode `callpact exec` executes declared modules with captured output and
+null stdin. Native `callpact exec -- <command>` and Stage 2 shims share reviewed
 argument resolution and passthrough streams. See the
 [execution surface matrix](user-manual.md#execution-surfaces) for stdin and
 sandbox defaults. Native
@@ -710,8 +710,8 @@ describes the shipped stdin and shim boundaries:
   trail, not enforcement; it is a real boundary only where `PATH` and the
   filesystem are controlled externally (a container, a CI runner image).
 - **A host pre-tool hook is fail-open and rewrites only simple commands.**
-  `apexe hook claude` can deny a `Bash` call and rewrite a simple external
-  command to `apexe sh -c '<command>'`, but Claude Code treats a hook that
+  `callpact hook claude` can deny a `Bash` call and rewrite a simple external
+  command to `callpact sh -c '<command>'`, but Claude Code treats a hook that
   cannot start, exits with a code other than 2, or emits an unknown protocol as
   a warning and runs the original command (verified with 2.1.318 on
   2026-11-05). It leaves builtins, pipelines and compound commands unchanged,
@@ -736,7 +736,7 @@ backend is available. `advisory` is a diagnostic, not a run mode.
    list — and then **pass it explicitly**. It is not applied for you (§5.3):
 
    ```bash
-   apexe serve --acl ~/.apexe/acl.yaml --enable-approval
+   callpact serve --acl ~/.apexe/acl.yaml --enable-approval
    ```
 
 4. Confirm your MCP client supports elicitation, or the approval gate refuses
@@ -749,10 +749,10 @@ backend is available. `advisory` is a diagnostic, not a run mode.
    it casually.
 6. Ship `audit.jsonl` somewhere the agent cannot write, and know what it does and
    does not contain (§5.5).
-7. Re-review the ACL after every `apexe scan`. A rescan merges freshly generated
+7. Re-review the ACL after every `callpact scan`. A rescan merges freshly generated
    rules into the existing file, so new commands arrive with heuristic
    classifications you have not read yet (§5.2).
-8. **Re-run `apexe scan` after every apexe upgrade**, before trusting the path
+8. **Re-run `callpact scan` after every apexe upgrade**, before trusting the path
    guard, the approval gate or log redaction on that host. All three read
    keywords out of the binding file, so a binding written by an earlier release
    silently carries none of them and the control enforces nothing (§5.10). A

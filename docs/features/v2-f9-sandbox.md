@@ -41,10 +41,10 @@ operator selects.
 | Selection | by **module ID**, never by command name; explicit list only |
 | Modes | `off`, `required`, `auto`; **no `advisory` execution mode** |
 | Fail-closed | unavailable backend, inexpressible policy, missing Docker image, translation error → refuse before spawn under `required`/`auto` |
-| Dry-run | `apexe exec --dry-run` reports the backend, enforcement, launch argv/spec, policy digest and refusal reason |
-| Actual execution | `apexe exec` and PATH shims run through the selected backend. MCP/A2A external routing is reserved for 0.16. |
+| Dry-run | `callpact exec --dry-run` reports the backend, enforcement, launch argv/spec, policy digest and refusal reason |
+| Actual execution | `callpact exec` and PATH shims run through the selected backend. MCP/A2A external routing is reserved for 0.16. |
 | Audit | `sandbox_backend`, `sandbox_enforcement`, `sandbox_outcome`, `sandbox_policy_digest`, `sandbox_reason`; `sandbox_probe` governance event |
-| Diagnostics | `apexe sandbox check` (table/JSON), static probe |
+| Diagnostics | `callpact sandbox check` (table/JSON), static probe |
 | Contract | `PathPolicy` → `PathSpelling` → `MountPlan` → `LaunchSpec` → `SandboxChild`; one executor spawn |
 | Tests | unit + integration; A/B/C/canonical/NoAccess/WriteOnly/DenyWithinGrant/selection/audit/fail-closed |
 
@@ -143,9 +143,9 @@ sandbox:
 ## 5. CLI surface
 
 ```bash
-apexe sandbox check
-apexe sandbox check --format json
-apexe exec --dry-run -- sed -i 's/a/b/' file
+callpact sandbox check
+callpact sandbox check --format json
+callpact exec --dry-run -- sed -i 's/a/b/' file
 ```
 
 `exec --dry-run` adds:
@@ -193,11 +193,11 @@ hashes the translated invocation, not the YAML.
 
 ## 8. Acceptance criteria
 
-1. `apexe config --init` includes `sandbox:` with `default: off`.
-2. `apexe sandbox check` reports the selected backend, enforcement, capabilities
+1. `callpact config --init` includes `sandbox:` with `default: off`.
+2. `callpact sandbox check` reports the selected backend, enforcement, capabilities
    and reason in table and JSON.
-3. `apexe exec --dry-run` reports the sandbox plan without executing.
-4. `apexe exec` runs a selected module through the selected backend and returns
+3. `callpact exec --dry-run` reports the sandbox plan without executing.
+4. `callpact exec` runs a selected module through the selected backend and returns
    the child exit status.
 5. `systemd-run`, `bwrap`, `sandbox-exec`, `docker` translators produce the
    documented argv/spec for a fixture `PathPolicy`.

@@ -42,7 +42,7 @@ impl Fixture {
     }
 
     fn std_command(&self) -> std::process::Command {
-        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_apexe"));
+        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_callpact"));
         command
             .env("APEXE_OFFLINE", "true")
             .env("HOME", self.home.path())
@@ -57,7 +57,7 @@ impl Fixture {
     }
 
     fn command(&self) -> Command {
-        let mut command = Command::cargo_bin("apexe").unwrap();
+        let mut command = Command::cargo_bin("callpact").unwrap();
         command
             .env("APEXE_OFFLINE", "true")
             .env("HOME", self.home.path())
@@ -152,7 +152,7 @@ impl Fixture {
     }
 
     fn pty_command(&self, args: &[&str]) -> std::process::Command {
-        let executable = PathBuf::from(env!("CARGO_BIN_EXE_apexe"));
+        let executable = PathBuf::from(env!("CARGO_BIN_EXE_callpact"));
         #[cfg(target_os = "macos")]
         let mut command = {
             let mut command = std::process::Command::new("script");
@@ -420,7 +420,7 @@ fn test_persistent_session_preserves_state_and_exit_codes() {
     let home = TempDir::new().unwrap();
     let socket = home.path().join("session.sock");
     let run = |command: &str| {
-        let mut process = std::process::Command::new(env!("CARGO_BIN_EXE_apexe"));
+        let mut process = std::process::Command::new(env!("CARGO_BIN_EXE_callpact"));
         process
             .args(["sh", "-c", command])
             .env("HOME", home.path())
@@ -475,7 +475,7 @@ fn test_persistent_session_preserves_state_and_exit_codes() {
     let failed = run("false");
     assert_eq!(failed.status.code(), Some(1));
 
-    let stop = std::process::Command::new(env!("CARGO_BIN_EXE_apexe"))
+    let stop = std::process::Command::new(env!("CARGO_BIN_EXE_callpact"))
         .args(["sh", "-c", "stop"])
         .env("HOME", home.path())
         .env("APEXE_SESSION_SOCKET", &socket)

@@ -86,14 +86,13 @@ class BasicExampleTests(unittest.TestCase):
 
                 def call(url, method, params=None, token=None):
                     if method == "initialize":
-                        return {"result": {"serverInfo": {"name": "apexe"}}}
+                        return {"result": {"serverInfo": {"name": "callpact"}}}
                     if method == "tools/list":
                         return {"result": {"tools": [
                             {"name": "cli.ls", "inputSchema": {"properties": {
                                 name: {"type": "boolean", "x-apexe-flag-aliases": ["-l"]},
                                 "file": {"type": "array", "items": {"type": "string"}},
                             }}},
-                            {"name": "cli.curl"},
                         ]}}
                     if params["name"] == "cli.curl":
                         return {"error": {"message": "ACL_DENIED: Access denied"}}

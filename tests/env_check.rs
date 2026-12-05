@@ -31,7 +31,7 @@ impl Fixture {
     }
 
     fn command(&self) -> Command {
-        let mut command = Command::cargo_bin("apexe").unwrap();
+        let mut command = Command::cargo_bin("callpact").unwrap();
         command
             .env("HOME", self.home.path())
             .env("SHELL", "/bin/sh")
@@ -169,7 +169,7 @@ fn test_env_check_reports_inactive_path() {
         .assert()
         .code(1)
         .stdout(contains("[FAIL] PATH"))
-        .stdout(contains("apexe env"));
+        .stdout(contains("callpact env"));
 }
 
 #[test]
@@ -473,7 +473,7 @@ fn test_env_check_rejects_mutating_or_ignored_options() {
 #[test]
 fn test_env_check_missing_installation_creates_only_diagnostic_logs() {
     let home = TempDir::new().unwrap();
-    Command::cargo_bin("apexe")
+    Command::cargo_bin("callpact")
         .unwrap()
         .env("HOME", home.path())
         .env_remove("APEXE_SHIM_DIR")

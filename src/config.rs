@@ -290,7 +290,7 @@ pub struct ApexeConfig {
     pub schema_version: u32,
 
     /// Which built-in defaults this file was seeded from, for upgrade
-    /// comparison. Reported by `apexe config check`; never enforced.
+    /// comparison. Reported by `callpact config check`; never enforced.
     #[serde(default)]
     pub defaults_revision: u32,
 
@@ -306,7 +306,7 @@ pub struct ApexeConfig {
     ///
     /// `None` means the file did not describe one, and the compiled-in baseline
     /// is the policy — that is the state of a fresh install before
-    /// `apexe config init`, and it is deliberately *not* the same as an empty
+    /// `callpact config init`, and it is deliberately *not* the same as an empty
     /// policy: an empty `paths:` section is a policy that protects nothing.
     ///
     /// Vocabulary follows the systems that own the idea: `read_only` is
@@ -408,7 +408,7 @@ pub struct ToolNames {
 /// reviewed it.
 ///
 /// Key names are apcore's `ModuleAnnotations` fields, unchanged, so a reader can
-/// match this file against `apexe list --verbose` output word for word. Each
+/// match this file against `callpact list --verbose` output word for word. Each
 /// entry is a matcher *name* plus a list: `command_path_words` (exact, any word
 /// of the command path), `command_path_substrings` (case-insensitive, anywhere
 /// in the path), `tool_names` (exact executable name) and `flags` (arguments
@@ -434,7 +434,7 @@ pub struct AnnotationDefaults {
     pub runs_other_commands: ToolNames,
 }
 
-/// The commented template `apexe config init` writes.
+/// The commented template `callpact config init` writes.
 ///
 /// Kept in `docs/` rather than in this crate so the file an operator receives
 /// and the file the manual points at cannot drift apart; `include_str!` makes
@@ -651,8 +651,8 @@ pub(crate) fn parse_log_level(value: &str) -> Result<String, String> {
 /// answers `./bindings` for a configuration that declares nothing, so taking
 /// its result unconditionally would replace apexe's absolute default with a
 /// working-directory-relative path on every machine that has an `apcore.yaml`
-/// at all -- `apexe scan` would write beside wherever the operator happened to
-/// be standing, and `apexe serve` from another directory would find nothing.
+/// at all -- `callpact scan` would write beside wherever the operator happened to
+/// be standing, and `callpact serve` from another directory would find nothing.
 /// Comparing against `Config::default_for` is what separates "the operator
 /// asked for this" from "apcore filled in its own default".
 fn apply_core_bindings(config: &mut ApexeConfig) {
@@ -1518,8 +1518,8 @@ mod tests {
     /// answers the canonical `./bindings` for a configuration that declares
     /// nothing. Taking that unconditionally would swap apexe's absolute default
     /// for a working-directory-relative path on every machine that merely *has*
-    /// an apcore.yaml -- `apexe scan` would write beside wherever the operator
-    /// was standing, and `apexe serve` elsewhere would find nothing.
+    /// an apcore.yaml -- `callpact scan` would write beside wherever the operator
+    /// was standing, and `callpact serve` elsewhere would find nothing.
     #[test]
     fn test_an_undeclared_bindings_dir_does_not_override_apexe() {
         let _lock = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());

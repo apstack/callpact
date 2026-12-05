@@ -299,7 +299,7 @@ impl<'a> Analysis<'a> {
                                 && !route.tombstone
                         })),
                 "Embedded command '{program}' is not installed as a shim; delegate mode runs \
-                 each match through the installed shim, so install it with `apexe env --enable` \
+                 each match through the installed shim, so install it with `callpact env --enable` \
                  (add `--also {program}` for a command the default policy leaves out) or use \
                  `child_exec.mode: analyze`"
             );

@@ -87,7 +87,7 @@ fn build_manifest(
 
 /// The route a reviewed binding contributes to native execution.
 ///
-/// A route whose grammar is heuristic is left out deliberately. `apexe exec` is
+/// A route whose grammar is heuristic is left out deliberately. `callpact exec` is
 /// the reviewed path — `--scanned` is a shim policy, not a namespace — so a
 /// module the scan only guessed at must surface as a coverage gap ("unmanaged")
 /// rather than execute because some other surface admitted it.
@@ -145,7 +145,7 @@ fn retain_installed_routes(
 /// it is admissible through the shim that installed it, not through `apexe
 /// exec`. Inserting the name with an empty route list made `manifest_route_name`
 /// treat it as a native route, so the refusal came out of the shim's resolver —
-/// advising `apexe env --reload --scanned all`, a flag this subcommand does not
+/// advising `callpact env --reload --scanned all`, a flag this subcommand does not
 /// have and a policy that cannot reach native execution. An absent entry falls
 /// through to the honest answer: the binding exists, its grammar is not
 /// reviewed, so the route is a coverage gap.
@@ -257,7 +257,7 @@ async fn resolve_invocation(
     unmanaged_invocation(name, &binary, &args[1..], policy, config)
 }
 
-/// The refusal an `apexe exec` caller gets for a route the scan only guessed at.
+/// The refusal an `callpact exec` caller gets for a route the scan only guessed at.
 ///
 /// Native execution is the reviewed path, so the message names the binding the
 /// caller actually asked for and the two surfaces that would work — its shim in
@@ -275,7 +275,7 @@ fn coverage_gap_error(name: &str, module_id: Option<&str>) -> apcore::ModuleErro
         |module_id| format!("call {module_id} with --input"),
     );
     super::super::shim::coverage_refusal(format!(
-        "{subject} but no reviewed grammar for this route: `apexe exec` executes \
+        "{subject} but no reviewed grammar for this route: `callpact exec` executes \
          reviewed grammar only, and --unmanaged cannot substitute for coverage. Run it \
          through its shim in a governed shell, or {call}; to make native argv available, \
          cover the route in a curated overlay and rescan"
@@ -328,8 +328,8 @@ fn selected_binding<'a>(
 ///
 /// A binding can exist with no route: `binding_route` withholds every module
 /// whose grammar the scan only guessed at. Reporting the binding's name anyway
-/// turned that gap into "Shim 'git' has no registered route; re-run apexe env
-/// --enable", which is `apexe exec` misdescribing itself as a shim and pointing
+/// turned that gap into "Shim 'git' has no registered route; re-run callpact env
+/// --enable", which is `callpact exec` misdescribing itself as a shim and pointing
 /// at the wrong remedy. Falling through instead reaches the honest answer:
 /// the command is unmanaged because nothing covers it with reviewed grammar.
 fn manifest_route_name(
@@ -539,11 +539,11 @@ mod tests {
 
     #[test]
     fn test_extend_with_verified_routes_skips_a_command_whose_routes_are_all_scanned() {
-        // `apexe env --enable --scanned all` installs `bun: 6 scanned`. Those
+        // `callpact env --enable --scanned all` installs `bun: 6 scanned`. Those
         // routes are admissible through the shim, not through native execution,
         // and the name must not become an empty native entry: that entry is what
-        // routed the refusal through the shim's resolver and told an `apexe exec`
-        // caller to re-run `apexe env --reload --scanned all`.
+        // routed the refusal through the shim's resolver and told an `callpact exec`
+        // caller to re-run `callpact env --reload --scanned all`.
         let mut commands: BTreeMap<String, Vec<Route>> = BTreeMap::new();
         let installed = BTreeMap::from([(
             "bun".to_string(),

@@ -14,7 +14,7 @@ From the repository root:
 
 ```bash
 cargo build --all-features
-python3 examples/local_execution/demo.py --apexe target/debug/apexe
+python3 examples/local_execution/demo.py --apexe target/debug/callpact
 ```
 
 For Stage 2, provide the real reviewed companion corpus. The current native
@@ -22,11 +22,11 @@ pilot is BSD cat/head on macOS; other variants require their own verified
 native capabilities. The example refuses when either tool is ineligible.
 
 ```bash
-python3 examples/local_execution/demo.py --apexe target/debug/apexe \
+python3 examples/local_execution/demo.py --apexe target/debug/callpact \
   --corpus ../cli-permissions/overlays --shims
 ```
 
-The Stage 2 path runs `apexe env --enable` to install shims and configure a
+The Stage 2 path runs `callpact env --enable` to install shims and configure a
 temporary bash startup file, starts a new interactive bash that automatically loads them,
 executes `cat sample.txt | head -n1`, and uninstalls the owned links and startup
 block. Expected native output is `one\n`. The final JSON summary reports the
@@ -36,12 +36,12 @@ For your own shell, initialize with reviewed rules and inspect the generated ACL
 before activating shims:
 
 ```bash
-apexe init --overlays /path/to/cli-permissions
-apexe exec cli.cat --input '{"file":["README.md"]}' --dry-run
+callpact init --overlays /path/to/cli-permissions
+callpact exec cli.cat --input '{"file":["README.md"]}' --dry-run
 # Install the helpers once, then activate this terminal.
-apexe env --enable
+callpact env --enable
 source ~/.apexe/bin/apexe-activate.sh
-apexe env --check
+callpact env --check
 printf 'one\ntwo\n' | cat | head -n1
 # Update the installed shims after later scans.
 source ~/.apexe/bin/apexe-activate.sh
@@ -66,7 +66,7 @@ Read the scanned schema rather than assuming a property name across variants.
 Only explicitly marked modules inherit stdin. Builtins, aliases, functions,
 absolute paths and `command -p` can bypass shims; plain `command cat` still
 uses the activated PATH. See the [F8 specification](../../docs/features/v2-f8-local-execution.md)
-and [command reference](../../docs/user-manual.md#47-apexe-exec).
+and [command reference](../../docs/user-manual.md#47-callpact-exec).
 
 ## Automated checks
 

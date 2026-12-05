@@ -7,7 +7,7 @@ or a `PreToolUse` hook. For host-level integration — OpenCode and pi with
 
 In a project without host integration, the same
 [apexe Skill](../skills/apexe/SKILL.md) routes ordinary CLI requests through
-`apexe exec -- <command> <arguments>` using the agent's existing terminal tool.
+`callpact exec -- <command> <arguments>` using the agent's existing terminal tool.
 No MCP server or shell activation is required for that fallback.
 
 Follow the four steps below, then use [troubleshooting](#troubleshooting) if
@@ -23,9 +23,9 @@ the agent's terminal runs. See [installation](quickstart.md#1-install).
 An operator initializes coverage once:
 
 ```bash
-apexe --version
-apexe init --format json
-apexe list --verbose --format json
+callpact --version
+callpact init --format json
+callpact list --verbose --format json
 ```
 
 Review the generated bindings and `~/.apexe/acl.yaml` before execution. If this
@@ -36,7 +36,7 @@ An absent ACL leaves access control inactive.
 The init report's `native_ready` array identifies reviewed native coverage.
 Check the intended commands on the actual installation before trying the native
 workflow below.
-See [initialization](quickstart.md#2-initialize) and [exec](user-manual.md#47-apexe-exec).
+See [initialization](quickstart.md#2-initialize) and [exec](user-manual.md#47-callpact-exec).
 
 ### 2. Install the same skill in your agent
 
@@ -44,8 +44,8 @@ Use Python 3.9+ from an apexe source checkout. If you installed a prebuilt
 binary and have no checkout, obtain one first:
 
 ```bash
-git clone https://github.com/aiperceivable/apexe.git
-cd apexe
+git clone https://github.com/apstack/callpact.git
+cd callpact
 ```
 
 From the checkout, install for user-level availability across projects:
@@ -105,7 +105,7 @@ Do not load instructions with bare sed, cat, head or an interpreter. Stop
 if required instructions are missing, truncated or refused by the host.
 
 Follow the Skill for ordinary CLI tasks, including initial directory listing
-and readonly probes. Use native `apexe exec -- <command> ...` for this fallback.
+and readonly probes. Use native `callpact exec -- <command> ...` for this fallback.
 If the operator configures a shell, PATH shim or hook for this workspace, use
 ordinary command syntax for the commands it covers.
 ```
@@ -120,7 +120,7 @@ The template uses the configured defaults. Use `--acl` only for an explicitly
 selected policy outside the default path. If the project needs that override,
 replace the opening configuration sentence with the selected policy path and
 put `--acl <path>` before `--` on each native preview and execution. Provide the
-host access to the selected files. See [ACL reading](#host-acl-reading-and-apexe-paths-checks).
+host access to the selected files. See [ACL reading](#host-acl-reading-and-callpact-paths-checks).
 
 Installing the Skill makes it available; project or task instructions establish
 where the routing rule applies. Automatic selection depends on the host and
@@ -138,14 +138,14 @@ has not loaded. Then ask, without spelling out an apexe command:
 Inspect the actual terminal tool calls. They should first preview the listing:
 
 ```bash
-apexe exec --dry-run -- ls -la
+callpact exec --dry-run -- ls -la
 ```
 
 The agent must read admission (`valid: true`, `mode: native`, ACL allowed,
 matching arguments/paths and no unresolved approval) before a separate call:
 
 ```bash
-apexe exec -- ls -la
+callpact exec -- ls -la
 ```
 
 Both calls must carry your explicit ACL/binding overrides when selected.
@@ -178,7 +178,7 @@ for a controlled denial test without changing your normal ACL.
 | The model cannot start | Check the host's provider, credentials and account-supported model. No tool calls means agent routing has not been tested. |
 | A later tool call loses shim activation | Independent tool calls may start new shells. Keep explicit exec, or activate and verify shims in the same shell that executes the task. |
 
-### Host ACL reading and apexe paths checks
+### Host ACL reading and callpact paths checks
 
 A host reader's permission refusal is different from apexe's `ACL_DENIED`.
 Resolve the selected ACL to its canonical path and grant the host only the

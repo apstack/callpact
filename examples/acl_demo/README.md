@@ -11,23 +11,24 @@ integrations (see [`axum-apcore/examples/acl_demo`](https://github.com/aiperceiv
 | --- | --- | --- |
 | `orders.delete` | *(none — anonymous)* | **denied** |
 | `orders.delete` | `user` | **denied** |
-| `orders.delete` | `admin` | **allowed** |
+| `orders.delete` | `admin` | ACL allows the request. Core denies execution without approval. |
 | `orders.list` | *(any)* | **allowed** (read is public) |
 
 ## How it works
 
 1. `build_demo_executor()` registers two apexe `CliModule`s with explicit IDs
    — `orders.delete` (`destructive: true, requires_approval: true`) and
-   `orders.list` (`readonly: true`) — via the exact pipeline `apexe scan`
+   `orders.list` (`readonly: true`) — via the exact pipeline `callpact scan`
    produces: build a `ScannedModule`, write it as a `.binding.yaml` with
    [`YamlOutput`](../../src/output/yaml.rs), then load it back through
    [`apexe::module::build_executor`](../../src/module/registry.rs) with
-   [`acl.yaml`](./acl.yaml) attached — the same function `apexe serve --acl`
-   and `apexe a2a --acl` call under the hood.
+   [`acl.yaml`](./acl.yaml) attached — the same function `callpact serve --acl`
+   and `callpact a2a --acl` call under the hood.
 2. Each call is made with an explicit `apcore::Context` built from an
    `Identity` carrying zero, one, or the `admin` role (`ctx_with_roles`),
    directly against `Executor::call(...)`.
-3. A denied call surfaces as an `ACLDenied` `ModuleError`.
+3. The SDK returns `ACLDenied` for a denied role and `ApprovalDenied` when an
+   admitted destructive call has no approval handler.
 
 `acl.yaml` (first-match-wins, `default_effect: deny`):
 
@@ -37,11 +38,10 @@ integrations (see [`axum-apcore/examples/acl_demo`](https://github.com/aiperceiv
 
 `orders.delete` is also marked `requires_approval: true`. ACL and approval
 are independent gates: this demo builds the executor with
-`enable_approval: false`, so an admin's call clears the ACL check and then
-skips the (unconfigured) approval gate — apcore logs a warning about that at
-`RUST_LOG=warn`. Pass `enable_approval: true` in `ExecutorOptions` (the option
-behind `apexe serve --enable-approval`) to additionally require human approval
-even for admins. The `apexe a2a` command has no interactive elicitation
+`enable_approval: false`. APCore 0.34.1 blocks an admin's call at the approval
+gate after the ACL admits it. `callpact serve --enable-approval` provides an
+interactive approval path with a compatible MCP client. The `callpact a2a`
+command has no interactive elicitation
 transport, so it does not expose an `--enable-approval` flag; A2A approval is a
 library-only integration using an `ApprovalStore`.
 
@@ -53,7 +53,7 @@ cargo run --example acl_demo
 
 ```
 === orders.delete (admins only) ===
-  admin     -> ALLOWED
+  admin     -> DENIED (ApprovalDenied)
   user      -> DENIED (ACLDenied)
   anonymous -> DENIED (ACLDenied)
 

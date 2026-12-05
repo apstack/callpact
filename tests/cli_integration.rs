@@ -7,8 +7,8 @@ use predicates::prelude::*;
 /// (where `acl.yaml` and `apcore.yaml` live) and `audit_log` -- from
 /// `dirs::home_dir()`, and neither has a CLI flag or an `APEXE_*` env
 /// override. Without this, every test that spawns the real binary reads and
-/// writes the developer's own `~/.apexe`: `apexe init`/`apexe acl init` write
-/// `~/.apexe/acl.yaml`, and `apexe serve` appends to `~/.apexe/audit.jsonl`.
+/// writes the developer's own `~/.apexe`: `callpact init`/`callpact acl init` write
+/// `~/.apexe/acl.yaml`, and `callpact serve` appends to `~/.apexe/audit.jsonl`.
 /// `--output-dir` / `--bindings-dir` only redirect bindings, never those two.
 ///
 /// The temporary directory backing `$HOME` is deliberately not cleaned up
@@ -17,7 +17,7 @@ use predicates::prelude::*;
 /// having to thread a guard value through.
 fn apexe() -> Command {
     let home = tempfile::tempdir().unwrap().keep();
-    let mut cmd = Command::cargo_bin("apexe").unwrap();
+    let mut cmd = Command::cargo_bin("callpact").unwrap();
     cmd.env("HOME", home).env("APEXE_OFFLINE", "true");
     // Isolate the filter from the developer's terminal configuration.
     for name in [
@@ -63,7 +63,7 @@ fn test_help_leads_with_setup_discovery_and_execution() {
         .filter_map(|line| line.split_whitespace().next())
         .collect();
     assert_eq!(&commands[..3], &["setup", "init", "list"]);
-    assert!(help.contains("apexe exec --dry-run -- ls -la"));
+    assert!(help.contains("callpact exec --dry-run -- ls -la"));
 }
 
 #[test]
@@ -241,7 +241,7 @@ fn test_version_flag() {
         .arg("--version")
         .assert()
         .success()
-        .stdout(predicate::str::contains("apexe"));
+        .stdout(predicate::str::starts_with("callpact "));
 }
 
 #[test]
@@ -298,7 +298,7 @@ fn test_a2a_default_startup_discloses_incomplete_wire_support() {
         .unwrap()
         .local_addr()
         .unwrap();
-    let mut server = std::process::Command::new(env!("CARGO_BIN_EXE_apexe"))
+    let mut server = std::process::Command::new(env!("CARGO_BIN_EXE_callpact"))
         .env_clear()
         .env("HOME", home.path())
         .env("PATH", "/usr/bin:/bin")
@@ -381,8 +381,8 @@ fn test_a2a_failed_startup_writes_only_the_json_error() {
 
 #[test]
 fn test_a2a_help_shows_expected_flags() {
-    // Regression for the WARNING finding: `apexe a2a` had no CLI integration
-    // test at all, unlike `apexe serve`. Mirrors
+    // Regression for the WARNING finding: `callpact a2a` had no CLI integration
+    // test at all, unlike `callpact serve`. Mirrors
     // test_serve_help_shows_expected_flags for the a2a subcommand's flags.
     apexe()
         .args(["a2a", "--help"])
@@ -486,7 +486,7 @@ fn captured_module_output(home: &std::path::Path, module_id: &str) -> serde_json
 
 /// Regression: one unscannable name used to abort the whole batch.
 ///
-/// `apexe scan` propagated the first error, so a single bad name discarded
+/// `callpact scan` propagated the first error, so a single bad name discarded
 /// every tool already scanned *and* every tool not yet reached — the command
 /// wrote no bindings at all and its message did not say which name failed.
 #[test]
@@ -532,7 +532,7 @@ fn test_scan_writes_bindings_for_the_tools_that_succeeded() {
 // `serve --show-config` (issue #37.3)
 // --------------------------------------------------------------------------
 
-/// Run `apexe serve --show-config …` and parse stdout as JSON.
+/// Run `callpact serve --show-config …` and parse stdout as JSON.
 fn show_config(extra: &[&str]) -> serde_json::Value {
     let output = apexe()
         .args(["serve", "--show-config"])
@@ -570,9 +570,9 @@ fn test_show_config_stdio_carries_every_surface_flag() {
         "/etc/apexe/acl.yaml",
         "--enable-approval",
     ]);
-    let args = args_of(&config, "apexe");
+    let args = args_of(&config, "callpact");
 
-    assert_eq!(config["mcpServers"]["apexe"]["command"], "apexe");
+    assert_eq!(config["mcpServers"]["callpact"]["command"], "callpact");
     for pair in [
         ["--bindings-dir", "/srv/apexe/modules"],
         ["--prefix", "cli.git"],
@@ -593,10 +593,10 @@ fn test_show_config_stdio_carries_every_surface_flag() {
 fn test_show_config_cursor_honours_http_transport() {
     let config = show_config(&["cursor", "--transport", "http", "--port", "9111"]);
     assert_eq!(
-        config["mcpServers"]["apexe"]["url"],
+        config["mcpServers"]["callpact"]["url"],
         "http://127.0.0.1:9111/mcp"
     );
-    assert!(config["mcpServers"]["apexe"]["command"].is_null());
+    assert!(config["mcpServers"]["callpact"]["command"].is_null());
 }
 
 /// An unknown target used to print `Unknown config format: vscode` to stdout
@@ -835,7 +835,7 @@ fn test_a_non_zero_exit_is_not_reported_as_an_mcp_error() {
     );
 }
 
-/// `apexe --man` is the one thing `apcore-cli` is a dependency for.
+/// `callpact --man` is the one thing `apcore-cli` is a dependency for.
 ///
 /// README.md and docs/FEATURE_MANIFEST.md both name it as the reason the crate
 /// is in the manifest, and this branch bumped that dependency and added a guard
@@ -858,7 +858,7 @@ fn test_man_flag_emits_a_man_page() {
         "roff output must carry a title header: {}",
         &man[..man.len().min(200)]
     );
-    assert!(man.contains("apexe"), "the page must name the program");
+    assert!(man.contains("callpact"), "the page must name the program");
     assert!(
         man.contains(env!("CARGO_PKG_DESCRIPTION")),
         "the man page must use the current package description"
@@ -885,7 +885,7 @@ fn test_man_flag_emits_a_man_page() {
 fn test_the_explorer_prefills_only_required_keys() {
     let port = 8_931;
     let home = tempfile::tempdir().unwrap().keep();
-    let mut server = std::process::Command::new(env!("CARGO_BIN_EXE_apexe"))
+    let mut server = std::process::Command::new(env!("CARGO_BIN_EXE_callpact"))
         .env("HOME", home)
         .args([
             "serve",
@@ -1006,7 +1006,7 @@ fn test_scan_dry_run_writes_nothing() {
 #[test]
 fn test_dry_run_progress_messages_do_not_pollute_json_stdout() {
     // Regression: the three dry-run branches used `println!`, sharing stdout
-    // with print_results' `--format json` document. `apexe scan --dry-run
+    // with print_results' `--format json` document. `callpact scan --dry-run
     // --format json` is exactly the pipeline/CI combination the flag exists
     // for, and it produced a stream that was not valid JSON.
     let tmp = tempfile::tempdir().unwrap();
@@ -1136,7 +1136,7 @@ fn test_openapi_show_config_preserves_source_and_omits_credentials() {
 #[test]
 fn test_failed_explicit_source_writes_no_policy_or_bindings() {
     let home = tempfile::tempdir().unwrap();
-    let mut command = Command::cargo_bin("apexe").unwrap();
+    let mut command = Command::cargo_bin("callpact").unwrap();
     command
         .env("HOME", home.path())
         .env("APEXE_OFFLINE", "true")
@@ -1236,7 +1236,7 @@ fn fixture_command(home: &std::path::Path) -> Command {
         home.join("bin").display(),
         std::env::var("PATH").unwrap_or_default()
     );
-    let mut command = Command::cargo_bin("apexe").unwrap();
+    let mut command = Command::cargo_bin("callpact").unwrap();
     command
         .env("HOME", home)
         .env("PATH", path)

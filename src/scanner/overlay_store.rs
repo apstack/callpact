@@ -509,7 +509,7 @@ mod tests {
     /// does with a corpus that speaks its format. A checkout whose corpus still
     /// declares the previous `schema_version` has not been migrated yet, and
     /// failing here would report a migration TODO as a code defect. The
-    /// migration itself is corpus-side work; until it lands, `apexe scan` loads
+    /// migration itself is corpus-side work; until it lands, `callpact scan` loads
     /// no corpus overlay at all, which is visible in its report.
     fn corpus_store() -> Option<OverlayStore> {
         let dir = corpus_dir()?;

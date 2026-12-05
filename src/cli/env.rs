@@ -13,7 +13,7 @@ mod check;
 /// Enable, reload, disable or check governed shims, or print shell activation.
 #[derive(Debug, Default, clap::Args, Serialize, Deserialize)]
 #[command(
-    after_help = "Examples (default paths, bash/zsh):\n  apexe env --enable                         Install reviewed command shims\n  source ~/.apexe/bin/apexe-activate.sh        Activate in this terminal\n  apexe env --check                           Check installation and activation\n  source ~/.apexe/bin/apexe-deactivate.sh      Remove shims and restore this terminal\n\nEnabling cannot change the parent shell; source the activation helper.\nPATH shims cover eligible external commands; builtins and absolute paths can bypass them."
+    after_help = "Examples (default paths, bash/zsh):\n  callpact env --enable                         Install reviewed command shims\n  source ~/.apexe/bin/apexe-activate.sh        Activate in this terminal\n  callpact env --check                           Check installation and activation\n  source ~/.apexe/bin/apexe-deactivate.sh      Remove shims and restore this terminal\n\nEnabling cannot change the parent shell; source the activation helper.\nPATH shims cover eligible external commands; builtins and absolute paths can bypass them."
 )]
 pub struct EnvArgs {
     /// Install or update shims and configure automatic activation in new terminals.
@@ -46,7 +46,7 @@ pub struct EnvArgs {
     /// terminal, where login-time tooling (pyenv, nvm, brew) then resolves its
     /// own `rm`/`ln`/`sort` through the shims and fails wherever the policy
     /// denies them. Use this for a host that reaches apexe through `apexe-sh`
-    /// (`apexe agent <host> --write`), so only the agent's shell is governed.
+    /// (`callpact agent <host> --write`), so only the agent's shell is governed.
     /// Blocks a previous installation left behind are removed.
     #[arg(long, requires = "startup_config", conflicts_with = "rc_file")]
     #[serde(default)]
@@ -510,7 +510,7 @@ fn report_disable(config: &ApexeConfig, directory: &Path, installed: Option<(usi
         ),
         None => eprintln!(
             "Removed the apexe shim layer from {}; commands now run ungoverned until \
-             'apexe env --enable' is run again.",
+             'callpact env --enable' is run again.",
             directory.display()
         ),
     }
@@ -887,7 +887,7 @@ fn verify_entry(
     anyhow::ensure!(
         replace_unowned,
         "Refusing to overwrite unowned entry point {}: it is {}, and no installation \
-         record ({}) claims it. Run 'apexe env --enable --replace-unowned' to replace \
+         record ({}) claims it. Run 'callpact env --enable --replace-unowned' to replace \
          it, or move it aside and retry.",
         entry.display(),
         describe_occupant(&entry),

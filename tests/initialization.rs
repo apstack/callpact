@@ -49,7 +49,7 @@ impl Fixture {
         Command::from(self.process())
     }
     fn process(&self) -> std::process::Command {
-        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_apexe"));
+        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_callpact"));
         command
             .env("HOME", &self.home)
             .env("RUST_LOG", "error")

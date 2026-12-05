@@ -74,7 +74,7 @@ fn test_all_cli_parameters_have_passing_runtime_scenarios() {
     let mut check = assert_cmd::Command::new(python);
     check
         .arg(repository.join("scripts/validate_cli.py"))
-        .args(["--apexe", env!("CARGO_BIN_EXE_apexe"), "--manifest"])
+        .args(["--apexe", env!("CARGO_BIN_EXE_callpact"), "--manifest"])
         .arg(manifest)
         .arg("--report")
         .arg(output.join("cli.json"))

@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 /// is the wrong granularity for a command with subcommands: `git` can have its
 /// `status` grammar reviewed and 130 heuristic siblings, and a single flag
 /// cannot say that. Each module is stamped on its own so eligibility, the shim
-/// tier and `apexe exec` can decide per route.
+/// tier and `callpact exec` can decide per route.
 pub const GRAMMAR_KEY: &str = "grammar";
 
 /// How a route's argv surface was established.

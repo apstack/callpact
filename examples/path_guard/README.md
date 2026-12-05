@@ -1,4 +1,4 @@
-# apexe path guard demo
+# CallPact path guard demo
 
 Shows what a wrapped tool may be **pointed at** — the boundary that sits below
 the ACL and applies to every call on every surface.
@@ -11,19 +11,19 @@ answer different questions:
 | Decides | *who* may call *which module* | what *one call* may touch |
 | Reads | the caller's `Identity.roles` | the argument values |
 | Configured with | `--acl acl.yaml` | nothing — it is on by default |
-| Reachable over `apexe serve` | not yet (see that README's caveat) | yes, always |
+| Reachable over `callpact serve` | yes, configure JWT to supply roles | yes, built in |
 
-That last row is the reason they are not one page. `acl_demo`'s `admin`/`user`
-distinction is currently only reachable from a library call, because the served
-transports do not populate a per-caller `Identity`. The path guard has no such
-gap: it needs no flag, has no off switch, and behaves the same over MCP, A2A
-and direct `Executor::call`.
+The examples supply callers directly through `Executor::call`. JWT supplies
+roles on served MCP and A2A calls. The path guard applies to calls on all
+three entry points.
 
 ## What it shows
 
 Two modules with an identical schema — one variadic operand typed as a path —
 differing only in their `readonly` annotation. That annotation selects which of
-the guard's two lists binds the call.
+the guard's two lists binds the call. Both probes invoke `echo` without
+changing the path. A destructive module has to clear Core's approval gate
+before it reaches the same path guard.
 
 | Call | Path | Result |
 | --- | --- | --- |

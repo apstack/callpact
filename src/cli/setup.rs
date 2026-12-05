@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 /// of them reaches `setup` without a parallel code path to keep in sync.
 #[derive(Debug, clap::Args)]
 #[command(
-    after_help = "Examples:\n  apexe setup                 Prepare rules, shims and detected agent hosts\n  apexe setup --dry-run       Print the plan and change nothing\n  apexe setup --yes           Configure detected hosts without asking\n  apexe setup --no-hosts      Prepare rules and shims only\n  apexe setup --overlays https://github.com/acme/team-corpus\n\nShims are installed without editing shell startup files. A host that accepts\na custom shell is configured through `apexe agent <host> --write`; Codex needs\nits login shell, so it is reported rather than changed."
+    after_help = "Examples:\n  callpact setup                 Prepare rules, shims and detected agent hosts\n  callpact setup --dry-run       Print the plan and change nothing\n  callpact setup --yes           Configure detected hosts without asking\n  callpact setup --no-hosts      Prepare rules and shims only\n  callpact setup --overlays https://github.com/acme/team-corpus\n\nShims are installed without editing shell startup files. A host that accepts\na custom shell is configured through `callpact agent <host> --write`; Codex needs\nits login shell, so it is reported rather than changed."
 )]
 pub struct SetupArgs {
     /// Configure detected agent hosts without asking.
@@ -74,9 +74,9 @@ impl SetupArgs {
         let failures = self.configure_hosts(&hosts, config)?;
         println!();
         println!("Existing shell startup configuration was preserved.");
-        println!("Run 'apexe env --enable' to govern every new terminal.");
+        println!("Run 'callpact env --enable' to govern every new terminal.");
         println!("Review the ACL at {} before execution.", acl.display());
-        println!("Next: apexe list --verbose, then apexe exec or apexe env --check.");
+        println!("Next: callpact list --verbose, then callpact exec or callpact env --check.");
         anyhow::ensure!(
             failures == 0,
             "{failures} agent host(s) could not be configured; the steps above say what to run"
@@ -137,7 +137,7 @@ impl SetupArgs {
                 }
                 HostAction::Manual => {
                     println!(
-                        "  {name:<8} {}  needs its login shell: apexe agent {name} --write",
+                        "  {name:<8} {}  needs its login shell: callpact agent {name} --write",
                         plan.binary.display()
                     );
                 }
@@ -145,7 +145,7 @@ impl SetupArgs {
                     let accepted = self.yes || confirm(plan)?;
                     if !accepted {
                         println!(
-                            "  {name:<8} {}  skipped: apexe agent {name} --write",
+                            "  {name:<8} {}  skipped: callpact agent {name} --write",
                             plan.binary.display()
                         );
                         continue;
@@ -170,7 +170,7 @@ impl SetupArgs {
             }
         }
         if hosts.is_empty() {
-            println!("  none detected on PATH; use apexe env --enable for this shell, or configure a host later");
+            println!("  none detected on PATH; use callpact env --enable for this shell, or configure a host later");
         }
         Ok(failures)
     }

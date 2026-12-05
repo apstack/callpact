@@ -18,7 +18,7 @@ use apexe::output::YamlOutput;
 use serde_json::json;
 use tempfile::TempDir;
 
-/// Write a real `cli.echo` binding into `dir`, as `apexe scan` would.
+/// Write a real `cli.echo` binding into `dir`, as `callpact scan` would.
 fn write_echo_binding(dir: &Path) {
     let module = ScannedModule::new(
         "cli.echo".to_string(),
@@ -169,9 +169,9 @@ fn write_true_binding(dir: &Path) {
 
 /// `--prefix` must narrow the A2A surface, not just the card.
 ///
-/// `apexe serve` gained registration-level filtering in #28; `apexe a2a` was
+/// `callpact serve` gained registration-level filtering in #28; `callpact a2a` was
 /// left with `ModuleFilter::default()` hardcoded, so the A2A surface could not
-/// be narrowed at all. That gap matters more here than on MCP: `apexe a2a` has
+/// be narrowed at all. That gap matters more here than on MCP: `callpact a2a` has
 /// no authenticator wired, so choosing the exposed binaries limits what an
 /// anonymous caller can reach.
 #[tokio::test]
@@ -356,7 +356,7 @@ fn write_denying_acl(dir: &Path, module_id: &str) -> std::path::PathBuf {
 ///
 /// Builds the router from the exact governed `Executor` **and config** `serve`
 /// assembles (`A2aServerBuilder::executor` / `::config`), so the ACL, the audit
-/// sink and the refusal-disclosure policy are the ones a live `apexe a2a` would
+/// sink and the refusal-disclosure policy are the ones a live `callpact a2a` would
 /// apply. Deriving either half here instead would test a server apexe does not
 /// serve — which is how the `disclose_refusal_reason` wiring first went
 /// unnoticed.
@@ -444,7 +444,7 @@ async fn test_a2a_acl_denial_tells_the_caller_it_was_denied() {
         "the refusal must not be reported as a missing task id: {text}"
     );
     // Since apcore-a2a 0.6 the refusal *class* is the JSON-RPC code rather
-    // than a prefix spliced into the message, and `apexe a2a` sets
+    // than a prefix spliced into the message, and `callpact a2a` sets
     // `disclose_refusal_reason` so apcore's own text comes through with it.
     assert!(
         text.contains("Access denied"),

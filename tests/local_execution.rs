@@ -29,7 +29,7 @@ fn fixture() -> TempDir {
 }
 
 fn command(home: &TempDir) -> Command {
-    let mut cmd = Command::cargo_bin("apexe").unwrap();
+    let mut cmd = Command::cargo_bin("callpact").unwrap();
     cmd.env("HOME", home.path())
         .env_remove("APEXE_BINDINGS_DIR")
         .env_remove("APCORE_CONFIG")

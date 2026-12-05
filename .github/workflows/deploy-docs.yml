@@ -36,13 +36,13 @@ jobs:
       - run: pip install mkdocs-material
 
       - name: Prepare docs for MkDocs
-        run: python3 scripts/prepare_docs.py --output "$RUNNER_TEMP/apexe-docs"
+        run: python3 scripts/prepare_docs.py --output "$RUNNER_TEMP/callpact-docs"
 
-      - run: mkdocs build --strict --config-file "$RUNNER_TEMP/apexe-docs/mkdocs.yml"
+      - run: mkdocs build --strict --config-file "$RUNNER_TEMP/callpact-docs/mkdocs.yml"
 
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4.0.0
         with:
-          path: ${{ runner.temp }}/apexe-docs/site
+          path: ${{ runner.temp }}/callpact-docs/site
 
   deploy:
     needs: build

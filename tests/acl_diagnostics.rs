@@ -1,6 +1,6 @@
 #![cfg(unix)]
 
-//! What `apexe list --diagnostics` reports about a loaded ACL, and what
+//! What `callpact list --diagnostics` reports about a loaded ACL, and what
 //! `AclManager::merge_default` retires when a tool is rescanned.
 //!
 //! The CLI half is here because the defect it covers is only observable through
@@ -8,7 +8,7 @@
 //! surface at all. The merge half is here rather than only in `acl.rs` because
 //! the public seam is what `scan` itself calls, and asserting through
 //! `explain`/`merge_default` keeps the test independent of an installed tool:
-//! `ScanArgs::write_acl` is `pub(super)`, so driving a real `apexe scan` would
+//! `ScanArgs::write_acl` is `pub(super)`, so driving a real `callpact scan` would
 //! mean depending on one machine's `--help` output.
 
 use apcore::ModuleAnnotations;
@@ -43,7 +43,7 @@ impl Fixture {
     }
 
     fn command(&self) -> Command {
-        let mut command = Command::cargo_bin("apexe").unwrap();
+        let mut command = Command::cargo_bin("callpact").unwrap();
         command
             .env("APEXE_OFFLINE", "true")
             .env("HOME", self.home.path())

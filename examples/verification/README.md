@@ -8,12 +8,12 @@ No destructive command or external corpus is required.
 
 ```bash
 cargo build --all-features
-python3 examples/verification/demo.py --apexe target/debug/apexe
+python3 examples/verification/demo.py --apexe target/debug/callpact
 ```
 
 The demo checks untouched original bindings, successful dry-run/isolated cases,
 recorded confidence, and automatic invalidation after case-file or executable
-changes. It uses `apexe list --verbose --format json` to inspect module metadata.
+changes. It uses `callpact list --verbose --format json` to inspect module metadata.
 The verbose JSON report contains a `modules` array with `id`, `x-confidence`
 and valid `x-verification` evidence. All files are discarded afterward.
 

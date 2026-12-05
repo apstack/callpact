@@ -57,7 +57,7 @@ pub enum UnmanagedPolicy {
 /// Execute native argv or a module with JSON input through shared governance.
 #[derive(Debug, clap::Args, serde::Serialize, serde::Deserialize)]
 #[command(
-    after_help = "Examples:\n  apexe exec --dry-run -- ls -la             Preview reviewed native arguments\n  apexe exec -- ls -la                       Execute with native output\n  apexe exec cli.ls --input '{}'             Execute a module with JSON input\n  apexe exec cli.ls --input-file request.json  Read a JSON input file\n  cat request.json | apexe exec cli.ls --input-file - --error-format json\n\nUse 'apexe list --verbose --format json' to discover module schemas.\nPut apexe options before '--' and child arguments after it."
+    after_help = "Examples:\n  callpact exec --dry-run -- ls -la             Preview reviewed native arguments\n  callpact exec -- ls -la                       Execute with native output\n  callpact exec cli.ls --input '{}'             Execute a module with JSON input\n  callpact exec cli.ls --input-file request.json  Read a JSON input file\n  cat request.json | callpact exec cli.ls --input-file - --error-format json\n\nUse 'callpact list --verbose --format json' to discover module schemas.\nPut CallPact options before '--' and child arguments after it."
 )]
 pub struct ExecArgs {
     /// Scanned module ID for captured JSON execution.
@@ -358,7 +358,7 @@ impl ExecArgs {
             }
             // A grammar that classified every token runs the caller's argv
             // verbatim, exactly as the shim does. Rendering it here instead
-            // would make `apexe exec -- find . -L -name x` and the `find` shim
+            // would make `callpact exec -- find . -L -name x` and the `find` shim
             // disagree about the same call.
             None => match replay {
                 Some(replay) => {

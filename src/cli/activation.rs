@@ -68,7 +68,7 @@ pub(super) fn generate_deactivation(directory: &Path) -> anyhow::Result<String> 
          # Only this shell changes: the shim directory is removed from PATH and\n\
          # commands stop resolving through it. Entries added after activation\n\
          # stay in PATH. Nothing on disk is removed -- uninstalling is\n\
-         # `apexe env --disable`, a separate and deliberate\n\
+         # `callpact env --disable`, a separate and deliberate\n\
          # action. Sourcing this twice is harmless.\n\
          if [ \"${{_APEXE_ACTIVE_SHIM_DIR+x}}\" = x ]; then\n\
            if [ \"$_APEXE_ACTIVE_SHIM_DIR\" != {directory} ]; then\n\
@@ -81,7 +81,7 @@ pub(super) fn generate_deactivation(directory: &Path) -> anyhow::Result<String> 
            fi\n\
          fi\n\
          {RESTORE_ENVIRONMENT}\n\
-         printf '%s\\n' 'This shell no longer resolves shims. The installation is unchanged; remove it with apexe env --disable' >&2\n"
+         printf '%s\\n' 'This shell no longer resolves shims. The installation is unchanged; remove it with callpact env --disable' >&2\n"
     ))
 }
 
@@ -114,7 +114,7 @@ pub(super) fn verify_existing(
                 // than asking.
                 anyhow::ensure!(
                     replace_unowned,
-                    "Refusing to overwrite unowned activation script {}; run 'apexe env \
+                    "Refusing to overwrite unowned activation script {}; run 'callpact env \
                      --enable --replace-unowned' to regenerate it",
                     path.display()
                 );

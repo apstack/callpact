@@ -19,7 +19,7 @@ use std::sync::Arc;
 use tempfile::TempDir;
 
 /// Write a real `cli.echo` binding (targeting `/bin/echo`) into `dir`, the same
-/// artifact `apexe scan` produces and `serve` loads.
+/// artifact `callpact scan` produces and `serve` loads.
 fn write_echo_binding(dir: &Path) {
     let module = ScannedModule::new(
         "cli.echo".to_string(),
@@ -122,7 +122,7 @@ async fn test_validation_diagnostics_reach_both_protocol_adapters() {
     }
 }
 
-/// Write a binding the way `apexe scan` actually produces one — through
+/// Write a binding the way `callpact scan` actually produces one — through
 /// `CliToolConverter`, which runs the `DisplayResolver` that computes
 /// `metadata["display"]` (including the MCP alias).
 ///
@@ -342,7 +342,7 @@ async fn test_subcommand_module_runs_the_subcommand_not_the_tool_name_twice() {
 async fn test_hyphenated_subcommand_registers_and_runs() {
     // Regression (#19): `git cat-file` generated the id `cli.git.cat-file`,
     // which apcore rejects at registration. The scan reported success and
-    // `apexe list` counted it, but the module never reached a client — 63 of
+    // `callpact list` counted it, but the module never reached a client — 63 of
     // git's 142 subcommands vanished this way. The id is now folded, and the
     // hyphen still has to reach argv.
     let dir = TempDir::new().unwrap();
@@ -464,7 +464,7 @@ async fn test_mcp_tools_call_option_injection_blocked() {
 
 /// A binding whose operand is typed as a path, in the shape a real scan
 /// produces: `x-apexe-path` sits on `items`, not on the property. Verified
-/// against `apexe scan rm`, whose `file` operand renders exactly this.
+/// against `callpact scan rm`, whose `file` operand renders exactly this.
 fn write_path_operand_binding(dir: &Path) {
     let module = ScannedModule::new(
         "cli.pathtool".to_string(),
@@ -587,7 +587,7 @@ async fn test_mcp_tools_call_unknown_module_errors() {
     assert!(result.is_err(), "unknown module should error");
 }
 
-/// Drive one JSON-RPC request through a real `apexe serve --transport stdio`
+/// Drive one JSON-RPC request through a real `callpact serve --transport stdio`
 /// process and return the parsed response.
 ///
 /// Closing stdin after the request gives the transport its EOF, so the child
@@ -599,7 +599,7 @@ fn stdio_jsonrpc_roundtrip(bindings_dir: &Path, request: &serde_json::Value) -> 
     use std::process::{Command, Stdio};
 
     let home = TempDir::new().unwrap();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_apexe"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_callpact"))
         .env("HOME", home.path())
         .env_remove("APCORE_CONFIG")
         .env_remove("APEXE_BINDINGS_DIR")
@@ -609,7 +609,7 @@ fn stdio_jsonrpc_roundtrip(bindings_dir: &Path, request: &serde_json::Value) -> 
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .expect("apexe serve should start");
+        .expect("callpact serve should start");
 
     {
         let stdin = child.stdin.as_mut().expect("stdin should be piped");
@@ -650,7 +650,7 @@ fn stdio_session_with_options(
 ) -> Vec<serde_json::Value> {
     use std::io::{BufRead, BufReader, Write};
     use std::process::{Command, Stdio};
-    let mut child = Command::new(env!("CARGO_BIN_EXE_apexe"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_callpact"))
         .env("HOME", home)
         .env_remove("APCORE_CONFIG")
         .env_remove("APEXE_BINDINGS_DIR")
@@ -1033,7 +1033,7 @@ fn test_mcp_structured_child_status_and_post_redaction_validation() {
 }
 
 #[test]
-fn test_mcp_initialize_reports_the_apexe_version() {
+fn test_mcp_initialize_reports_the_callpact_name_and_version() {
     // #35 item 4: `serverInfo.version` reported 0.17.2 — apcore-mcp's crate
     // version — so a client could not learn which apexe it was talking to.
     let dir = TempDir::new().unwrap();
@@ -1059,7 +1059,7 @@ fn test_mcp_initialize_reports_the_apexe_version() {
         Some(apexe::VERSION),
         "serverInfo.version must be apexe's version: {response}"
     );
-    assert_eq!(server_info["name"].as_str(), Some("apexe"));
+    assert_eq!(server_info["name"].as_str(), Some("callpact"));
 }
 
 #[test]

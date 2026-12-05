@@ -366,7 +366,7 @@ impl CorpusStore {
 fn name_conflict(name: &str, requested: &str, installed: &str) -> CorpusError {
     if bootstrap::same_repository(requested, installed) {
         CorpusError::State(format!(
-            "Corpus '{name}' is installed; use apexe init --overlays {requested} --refresh"
+            "Corpus '{name}' is installed; use callpact init --overlays {requested} --refresh"
         ))
     } else {
         CorpusError::NameConflict {

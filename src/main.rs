@@ -3,7 +3,7 @@ use clap::{ArgMatches, CommandFactory, FromArgMatches};
 
 mod logging;
 
-use apexe::cli::Cli;
+use apexe::cli::{Cli, COMMAND_NAME};
 use apexe::errors::{ApexeError, CliErrorEnvelope, ErrorFormat};
 
 /// Print apexe's man page, when `--man` is present in raw argv.
@@ -21,7 +21,7 @@ fn print_man_page_if_requested(raw_args: &[String]) -> bool {
     let cmd = Cli::command();
     let man = apcore_surfaces::cli::build_program_man_page(
         &cmd,
-        "apexe",
+        COMMAND_NAME,
         apexe::VERSION,
         Some(env!("CARGO_PKG_DESCRIPTION")),
         apcore_surfaces::cli::get_docs_url().as_deref(),
@@ -126,7 +126,7 @@ fn main() {
 
 /// Restore the default SIGPIPE disposition for the CLI process.
 ///
-/// Rust ignores SIGPIPE, which turns a closed reader such as `apexe list |
+/// Rust ignores SIGPIPE, which turns a closed reader such as `callpact list |
 /// head` into an `EPIPE` write error; `println!` then panics instead of the
 /// process ending quietly the way a normal Unix filter does. Children already
 /// get the default disposition through `CommandExt::pre_exec`; this covers
@@ -144,7 +144,7 @@ fn restore_sigpipe() {
 fn restore_sigpipe() {}
 
 fn run(format: ErrorFormat) -> anyhow::Result<i32> {
-    apcore_surfaces::cli::set_docs_url(Some("https://github.com/aiperceivable/apexe".to_string()));
+    apcore_surfaces::cli::set_docs_url(Some(env!("CARGO_PKG_REPOSITORY").to_owned()));
 
     let raw_os_args: Vec<std::ffi::OsString> = std::env::args_os().collect();
     if apexe::cli::is_entry_invocation(&raw_os_args) {

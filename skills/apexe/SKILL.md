@@ -1,6 +1,6 @@
 ---
 name: apexe
-description: Route external CLI commands through explicit apexe exec when a project or operator has selected apexe and the agent lacks a configured shell or hook. Use the configured entry point directly when shell or MCP integration is already active.
+description: Route external CLI commands through explicit callpact exec when a project or operator has selected apexe and the agent lacks a configured shell or hook. Use the configured entry point directly when shell or MCP integration is already active.
 license: Apache-2.0
 ---
 
@@ -39,8 +39,8 @@ override through every preview, execution and pipeline stage. In native mode,
 put those options before `--`. If a submitted call omitted a required
 override, stop and report what already ran under the wrong configuration.
 
-For discovery, run apexe itself directly. `apexe config --show` reports
-configuration, and `apexe list --verbose --format json` reports module IDs,
+For discovery, run apexe itself directly. `callpact config --show` reports
+configuration, and `callpact list --verbose --format json` reports module IDs,
 schemas and ACL context. Supply the selected binding and ACL overrides to
 `list` when applicable. Check `native_ready` in an existing init report or
 preflight the invocation to establish native coverage. If the selected
@@ -59,7 +59,7 @@ the sole tool request in its assistant response. Read the result before
 requesting execution in a separate response.
 
 ```bash
-apexe exec --dry-run -- ls -la
+callpact exec --dry-run -- ls -la
 ```
 
 Execute the same arguments and configuration when the plan has `valid: true`,
@@ -67,7 +67,7 @@ Execute the same arguments and configuration when the plan has `valid: true`,
 unresolved approval.
 
 ```bash
-apexe exec -- ls -la
+callpact exec -- ls -la
 ```
 
 Preflight cannot grant approval. For flag-derived annotations,
@@ -78,12 +78,12 @@ controlling terminal and refuses when one is required and unavailable.
 For pipelines, preview one stage at a time in order. Briefly state each
 stage's decision after reading its result. Request each later stage in a
 new response. Keep preflights, execution and task tracking in separate
-responses. For example, preview `apexe exec --dry-run -- cat input.txt` and
-`apexe exec --dry-run -- head -n 2`. After both are admitted, use a shell with
+responses. For example, preview `callpact exec --dry-run -- cat input.txt` and
+`callpact exec --dry-run -- head -n 2`. After both are admitted, use a shell with
 `pipefail` or collect all stage statuses.
 
 ```bash
-set -o pipefail && apexe exec -- cat input.txt | apexe exec -- head -n 2
+set -o pipefail && callpact exec -- cat input.txt | callpact exec -- head -n 2
 ```
 
 The shell handles redirections outside apexe's typed-path checks. Native

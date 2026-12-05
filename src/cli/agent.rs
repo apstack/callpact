@@ -12,7 +12,7 @@ use super::sh::{self, CheckFormat, CheckReport, ENTRY_NAME};
 /// Print host configuration or check the installed launcher for one host.
 #[derive(Debug, clap::Args)]
 #[command(
-    after_help = "Examples:\n  apexe agent opencode                    Print the OpenCode shell configuration\n  apexe agent antigravity                 Print the Antigravity hooks.json configuration\n  apexe agent --check pi                  Check pi launcher and config readiness\n  apexe agent --check claude --format json\n\nHosts that accept a custom shell use the installed apexe-sh entry. Codex,\nClaude Code and Antigravity cannot replace their shell; their output explains\nthe supported PATH or PreToolUse hook integration."
+    after_help = "Examples:\n  callpact agent opencode                    Print the OpenCode shell configuration\n  callpact agent antigravity                 Print the Antigravity hooks.json configuration\n  callpact agent --check pi                  Check pi launcher and config readiness\n  callpact agent --check claude --format json\n\nHosts that accept a custom shell use the installed apexe-sh entry. Codex,\nClaude Code and Antigravity cannot replace their shell; their output explains\nthe supported PATH or PreToolUse hook integration."
 )]
 pub struct AgentArgs {
     /// Host to configure or check.
@@ -97,7 +97,7 @@ fn install(
     if write {
         anyhow::ensure!(
             report.problems.is_empty(),
-            "refusing to write {} configuration: {} installation problem(s). Run 'apexe agent --check {}'.",
+            "refusing to write {} configuration: {} installation problem(s). Run 'callpact agent --check {}'.",
             host_name(host),
             report.problems.len(),
             host_name(host)
@@ -120,7 +120,7 @@ fn load_acl(
 ) -> anyhow::Result<(PathBuf, apcore::ACL)> {
     let path = selected.map_or_else(|| config.config_dir.join("acl.yaml"), Path::to_path_buf);
     let policy = crate::governance::AclManager::from_config(&path).with_context(|| {
-        format!("Cannot load ACL at {}. Restore or repair the selected policy, or run 'apexe init' to prepare a missing default ACL", path.display())
+        format!("Cannot load ACL at {}. Restore or repair the selected policy, or run 'callpact init' to prepare a missing default ACL", path.display())
     })?;
     Ok((std::path::absolute(path)?, policy.into_inner()))
 }
@@ -130,7 +130,7 @@ fn check_shell_acl(report: &mut CheckReport, config: &ApexeConfig) {
         match load_acl(report.shims.acl.as_deref(), config) {
             Err(error) => report.problems.push(format!("{error:#}")),
             Ok((path, _)) if !report.shims.acl_pinned => report.problems.push(format!(
-                "ACL {} is not pinned in this shim installation; run 'apexe env --reload --shim-dir {}' to bind the policy",
+                "ACL {} is not pinned in this shim installation; run 'callpact env --reload --shim-dir {}' to bind the policy",
                 path.display(), report.shims.directory.display()
             )),
             Ok(_) => {}
@@ -288,7 +288,7 @@ fn mcp(
             );
         }
         AgentHost::Pi => {
-            println!("pi has no stable MCP-only profile in the tested version; use `apexe agent pi` for shellPath integration.");
+            println!("pi has no stable MCP-only profile in the tested version; use `callpact agent pi` for shellPath integration.");
             anyhow::ensure!(!write, "pi MCP configuration is not generated");
         }
         AgentHost::Antigravity => {
@@ -400,7 +400,7 @@ fn verify_opencode_permission_sources(
     rules: &Value,
 ) -> anyhow::Result<()> {
     verify_opencode_permissions(path, scope.unwrap_or(AgentScope::Project), rules).map_err(|error| anyhow::anyhow!(
-        "Cannot verify OpenCode MCP-only permissions for {}: {error:#}. Use 'apexe agent opencode --mcp-only' and configure permissions manually",
+        "Cannot verify OpenCode MCP-only permissions for {}: {error:#}. Use 'callpact agent opencode --mcp-only' and configure permissions manually",
         path.display()
     ))
 }
@@ -635,7 +635,10 @@ fn write_codex(report: &CheckReport) -> anyhow::Result<()> {
         .args(["env", "--reload", "--shell", name, "--shim-dir"])
         .arg(&report.shims.directory)
         .status()?;
-    anyhow::ensure!(status.success(), "apexe env --reload --shell {name} failed");
+    anyhow::ensure!(
+        status.success(),
+        "callpact env --reload --shell {name} failed"
+    );
     println!("Reloaded {name} startup configuration for Codex; restart Codex to refresh its shell snapshot");
     Ok(())
 }
@@ -658,7 +661,7 @@ fn host_config_path(host: AgentHost, scope: Option<AgentScope>) -> anyhow::Resul
         (AgentHost::Claude, AgentScope::User) => home.join(".claude/settings.json"),
         (AgentHost::Antigravity, AgentScope::Project) => cwd.join(".agents/hooks.json"),
         (AgentHost::Antigravity, AgentScope::User) => home.join(".gemini/config/hooks.json"),
-        (AgentHost::Codex, _) => anyhow::bail!("Codex configuration is written by apexe env"),
+        (AgentHost::Codex, _) => anyhow::bail!("Codex configuration is written by callpact env"),
     };
     if host == AgentHost::Opencode && !path.exists() {
         let jsonc = path.with_extension("jsonc");
@@ -719,8 +722,8 @@ fn publish_json(path: &Path, root: &Value) -> anyhow::Result<()> {
 
 fn hook_arguments(command: &str, host: &str) -> Option<Vec<String>> {
     let arguments = shell_words::split(command).ok()?;
-    let executable = Path::new(arguments.first()?).file_stem()?.to_str()?;
-    let owned = executable == "apexe"
+    let executable = Path::new(arguments.first()?).file_name()?;
+    let owned = super::is_main_command_name(executable)
         && arguments.get(1).is_some_and(|argument| argument == "hook")
         && arguments.get(2).is_some_and(|argument| argument == host)
         && (arguments.len() == 3 || arguments.len() == 4 && arguments[3] == "--persistent");
@@ -879,7 +882,7 @@ fn inspect_host(host: AgentHost, launcher: &CheckReport) -> HostReport {
             binary,
             config: first_existing,
             configured: true,
-            note: "Claude Code has no apexe hook, but this process PATH contains the shim directory; Bash calls that resolve through PATH are governed".into(),
+            note: "Claude Code has no callpact hook, but this process PATH contains the shim directory; Bash calls that resolve through PATH are governed".into(),
         };
     }
 
@@ -888,7 +891,7 @@ fn inspect_host(host: AgentHost, launcher: &CheckReport) -> HostReport {
         binary,
         config: first_existing,
         configured: false,
-        note: "no matching current apexe host configuration found; after `apexe env --enable`, run `apexe agent <host> --write` to install or repair the selected scope".into(),
+        note: "no matching current apexe host configuration found; after `callpact env --enable`, run `callpact agent <host> --write` to install or repair the selected scope".into(),
     }
 }
 
@@ -915,7 +918,7 @@ fn inspect_configuration_file(
         let note = if configured {
             configured_note(host)
         } else {
-            "OpenCode's effective shell selection does not match this installation; inspect this configuration or run `apexe agent opencode --write` for the same scope".into()
+            "OpenCode's effective shell selection does not match this installation; inspect this configuration or run `callpact agent opencode --write` for the same scope".into()
         };
         return Some((configured, note));
     }
@@ -923,10 +926,10 @@ fn inspect_configuration_file(
         return Some((true, configured_note(host)));
     }
     if host == AgentHost::Claude && !claude_hooks(&text).is_empty() {
-        return Some((false, "Claude hook selects a stale apexe executable; run `apexe env --enable`, then `apexe agent claude --write` for the same scope".into()));
+        return Some((false, "Claude hook selects a stale apexe executable; run `callpact env --enable`, then `callpact agent claude --write` for the same scope".into()));
     }
     if host == AgentHost::Antigravity && !antigravity_hooks(&text).is_empty() {
-        return Some((false, "Antigravity hook selects a stale apexe executable; run `apexe env --enable`, then `apexe agent antigravity --write` for the same scope".into()));
+        return Some((false, "Antigravity hook selects a stale apexe executable; run `callpact env --enable`, then `callpact agent antigravity --write` for the same scope".into()));
     }
     None
 }
@@ -1068,15 +1071,15 @@ pub(crate) fn warn_if_host_depends_on_removed_shims(shim_dir: &Path) {
             if host_text_configured(host, &text, shim_dir) {
                 match host {
                     AgentHost::Claude => {
-                        eprintln!("Warning: claude still has an apexe hook in {}; without shims it will refuse Bash calls. Run 'apexe env --enable' to restore the installation, or explicitly remove that hook to stop routing through apexe.", path.display());
+                        eprintln!("Warning: claude still has a callpact hook in {}; without shims it will refuse Bash calls. Run 'callpact env --enable' to restore the installation, or explicitly remove that hook to stop routing through apexe.", path.display());
                     }
                     AgentHost::Antigravity => {
-                        eprintln!("Warning: antigravity still has an apexe hook in {}; without shims it will refuse run_command calls. Run 'apexe env --enable' to restore the installation, or explicitly remove that hook to stop routing through apexe.", path.display());
+                        eprintln!("Warning: antigravity still has a callpact hook in {}; without shims it will refuse run_command calls. Run 'callpact env --enable' to restore the installation, or explicitly remove that hook to stop routing through apexe.", path.display());
                     }
                     _ => {
                         eprintln!(
                             "Warning: {} still selects {} as its shell; disabling it broke that host. \
-                             Run 'apexe env --enable' to restore it, or remove the setting from {}.",
+                             Run 'callpact env --enable' to restore it, or remove the setting from {}.",
                             host_name(host),
                             shim_dir.join(ENTRY_NAME).display(),
                             path.display()
@@ -1184,14 +1187,14 @@ fn hint_lines(hosts: &[DetectedHost]) -> Vec<String> {
 /// The step that host needs, phrased so it can be pasted as-is.
 fn remedy(host: AgentHost) -> &'static str {
     match host {
-        AgentHost::Opencode => "apexe agent opencode --write --scope user",
-        AgentHost::Pi => "apexe agent pi --write",
+        AgentHost::Opencode => "callpact agent opencode --write --scope user",
+        AgentHost::Pi => "callpact agent pi --write",
         AgentHost::Codex => {
-            "no configuration file: run 'apexe env --reload --shell <the shell Codex uses>', \
+            "no configuration file: run 'callpact env --reload --shell <the shell Codex uses>', \
              then restart Codex"
         }
-        AgentHost::Claude => "apexe agent claude --write --scope user",
-        AgentHost::Antigravity => "apexe agent antigravity --write --scope user",
+        AgentHost::Claude => "callpact agent claude --write --scope user",
+        AgentHost::Antigravity => "callpact agent antigravity --write --scope user",
     }
 }
 
@@ -1332,7 +1335,7 @@ mod tests {
         let lines = hint_lines(&hosts);
         assert_eq!(lines.len(), 1);
         assert!(lines[0].starts_with("pi "));
-        assert!(lines[0].contains("apexe agent pi --write"));
+        assert!(lines[0].contains("callpact agent pi --write"));
     }
 
     #[test]
@@ -1362,7 +1365,7 @@ mod tests {
         let lines = hint_lines(&[detected(AgentHost::Codex, false)]);
         assert_eq!(lines.len(), 1);
         assert!(lines[0].contains("no configuration file"));
-        assert!(lines[0].contains("apexe env --reload --shell"));
+        assert!(lines[0].contains("callpact env --reload --shell"));
     }
 
     #[test]

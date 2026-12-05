@@ -101,7 +101,7 @@ def demonstrate(apexe):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--apexe", type=Path, default=Path("target/debug/apexe"))
+    parser.add_argument("--apexe", type=Path, default=Path("target/debug/callpact"))
     arguments = parser.parse_args()
     print(json.dumps(demonstrate(arguments.apexe.resolve()), indent=2))
 

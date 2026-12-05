@@ -1,5 +1,5 @@
 [package]
-name = "apexe"
+name = "callpact"
 version = "0.16.0"
 edition = "2021"
 # Compile integration tests together instead of linking one binary per file.
@@ -9,8 +9,8 @@ license = "Apache-2.0"
 readme = "README.md"
 authors = ["aiperceivable <team@aiperceivable.com>"]
 homepage = "https://aiperceivable.com"
-repository = "https://github.com/aiperceivable/apexe"
-documentation = "https://aiperceivable.github.io/apexe/"
+repository = "https://github.com/apstack/callpact"
+documentation = "https://apexe.apstack.org/"
 keywords = ["mcp", "cli", "agent", "governance", "scanner"]
 categories = ["command-line-utilities", "development-tools"]
 
@@ -94,8 +94,11 @@ path = "tests/it.rs"
 name = "cli_runtime_validation"
 path = "tests/cli_runtime_validation.rs"
 
-[[bin]]
+[lib]
 name = "apexe"
+
+[[bin]]
+name = "callpact"
 path = "src/main.rs"
 
 [[example]]

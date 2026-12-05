@@ -1,13 +1,13 @@
 # Verify scanned CLI contracts
 
-`apexe verify` compares stored bindings with freshly read CLI help, man pages
+`callpact verify` compares stored bindings with freshly read CLI help, man pages
 and completions. Explicit cases additionally test concrete invocations. Start
 with a scan of a trusted installed CLI:
 
 ```bash
-apexe scan cat --no-cache
-apexe verify --report ./drift-report.json
-apexe verify --cases ./readonly-cases.json --record --report ./verification.json
+callpact scan cat --no-cache
+callpact verify --report ./drift-report.json
+callpact verify --cases ./readonly-cases.json --record --report ./verification.json
 ```
 
 The source baseline is captured before overlays. Breaking, unclassified or
@@ -73,7 +73,7 @@ must give `--allow-dry-run`.
 ```bash
 # Calculate the installed executable's SHA-256 for the reviewed case file.
 shasum -a 256 /absolute/path/to/cleanup
-apexe verify --cases ./dry-run-cases.json --allow-dry-run \
+callpact verify --cases ./dry-run-cases.json --allow-dry-run \
   --isolation required --record --report ./dry-run-report.json
 ```
 
@@ -131,7 +131,7 @@ source contract and matching recorded digests. `metadata.verification.scope`
 is `explicit_cases`: it identifies the tested cases rather than certifying every
 possible invocation or all flag behavior.
 
-Inspect `apexe list --verbose --format json` for validated runtime evidence.
+Inspect `callpact list --verbose --format json` for validated runtime evidence.
 Its `modules` array uses `id` for the module ID and exposes `x-confidence`
 and, when evidence is valid, `x-verification`. These are extensions retained
 by the SDK detail renderer; raw internal `metadata` is not part of this output.

@@ -111,7 +111,7 @@ impl ScanCache {
 /// the key has to name both. Without this component an upgrade was invisible to
 /// the cache: every field added to the scanned model is `#[serde(default)]`, so
 /// a document written by an older build still deserializes and is returned
-/// before any parsing runs. A user who upgraded and re-ran `apexe scan git`
+/// before any parsing runs. A user who upgraded and re-ran `callpact scan git`
 /// got the pre-fix result — overstriked documentation, a flag named
 /// `--exec-path[`, a property keyed `unknown`, subcommands carrying the tool's
 /// global flags — at exit 0, with nothing saying the new scanner never ran.

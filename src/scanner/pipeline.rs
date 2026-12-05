@@ -42,7 +42,7 @@ impl ParserPipeline {
     /// but that hook sat below the layer where the tool's *variant* is known,
     /// so it could not express "BSD `ls`, but not the Homebrew GNU one". It has
     /// been lifted into [`crate::scanner::OverlayStore`], which owns the single
-    /// override path (`apexe scan --overlay <PATH>`).
+    /// override path (`callpact scan --overlay <PATH>`).
     pub fn parse(&self, help_text: &str, tool_name: &str) -> ParsedHelp {
         // Normalize line endings once here so every parser sees `\n`. The
         // parsers rely on `(?m)^...$`-anchored regexes and byte-offset section

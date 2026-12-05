@@ -7,12 +7,12 @@ use crate::config::ApexeConfig;
 
 const MAX_HOOK_INPUT_BYTES: u64 = 1024 * 1024;
 const MISSING_SHIMS_MESSAGE: &str = "apexe shims are not installed for this environment; \
-    run 'apexe env --enable' before relying on the hook";
+    run 'callpact env --enable' before relying on the hook";
 
 /// Translate a host hook event into a governed execution request.
 #[derive(Debug, clap::Args)]
 #[command(
-    after_help = "Reads one JSON event from stdin and writes the host's hook response to stdout.\n\nClaude Code: configure `apexe hook claude` as a PreToolUse hook for Bash.\nAntigravity: configure `apexe hook antigravity` as a PreToolUse hook for run_command.\nSimple external commands are rewritten to `apexe sh -c '<command>'`; shell builtins, pipelines, redirections and compound commands are left unchanged and rely on the installed PATH shims."
+    after_help = "Reads one JSON event from stdin and writes the host's hook response to stdout.\n\nClaude Code: configure `callpact hook claude` as a PreToolUse hook for Bash.\nAntigravity: configure `callpact hook antigravity` as a PreToolUse hook for run_command.\nSimple external commands are rewritten to `callpact sh -c '<command>'`; shell builtins, pipelines, redirections and compound commands are left unchanged and rely on the installed PATH shims."
 )]
 pub struct HookArgs {
     /// Hook protocol to serve.
@@ -249,14 +249,16 @@ fn is_routed(command: &str, executable: &Path) -> bool {
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or(first);
-    name == "apexe" || name == "apexe-sh" || executable.to_str().is_some_and(|path| first == path)
+    super::is_main_command_name(name.as_ref())
+        || name == "apexe-sh"
+        || executable.to_str().is_some_and(|path| first == path)
 }
 
 /// Rewrite only single simple commands.
 ///
 /// Stateful builtins must stay in the host's persistent shell. Pipelines,
 /// redirections, command substitution and compound commands may mix builtins
-/// and externals, which a one-shot `apexe sh -c` would not preserve; those keep
+/// and externals, which a one-shot `callpact sh -c` would not preserve; those keep
 /// relying on the installed PATH shims.
 fn should_rewrite(command: &str) -> bool {
     if command.chars().any(|character| {
@@ -382,7 +384,11 @@ mod tests {
     #[test]
     fn test_routed_commands_are_not_rewritten_again() {
         let executable = Path::new("/opt/apexe/bin/apexe");
-        for command in ["apexe sh -c 'ls'", "apexe-sh -c 'ls'", "apexe exec -- ls"] {
+        for command in [
+            "callpact sh -c 'ls'",
+            "apexe-sh -c 'ls'",
+            "callpact exec -- ls",
+        ] {
             assert!(is_routed(command, executable), "{command}");
         }
         assert!(!is_routed("ls -la", executable));

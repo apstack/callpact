@@ -1,15 +1,13 @@
-# Access-control rules for the apexe ACL demo.
+# Access-control rules for the CallPact ACL demo.
 #
 # Loaded via `apexe::module::ExecutorOptions::acl_path` (the same mechanism
-# `apexe serve --acl` / `apexe a2a --acl` use) and enforced by the apcore
+# `callpact serve --acl` / `callpact a2a --acl` use) and enforced by the apcore
 # Executor on every module call. Rules are evaluated first-match-wins; a call
 # that matches no rule falls through to `default_effect`.
 #
 # The `roles` condition matches the roles carried by the calling `Context`'s
-# `Identity` -- in this demo that's whatever `Identity::new(...)` the example
-# constructs directly; a served MCP/A2A transport would need to populate
-# `Identity.roles` itself (e.g. from a JWT claim) for this to apply over the
-# wire, which apexe does not yet wire up. See README.md.
+# `Identity`. The demo supplies identity directly. Configuring JWT
+# authentication lets MCP/A2A populate the same role data. See README.md.
 default_effect: deny
 
 rules:

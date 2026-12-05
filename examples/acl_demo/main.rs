@@ -156,26 +156,31 @@ mod tests {
         let user = ctx_with_roles(vec!["user".to_string()]);
         let anon = ctx_with_roles(vec![]);
 
-        // admin may delete
-        let ok = executor
+        // The ACL admits the admin, and Core still requires approval.
+        let held = executor
             .call(
                 "orders.delete",
                 json!({ "order_id": 1 }),
                 Some(&admin),
                 None,
             )
-            .await;
-        assert!(ok.is_ok(), "admin delete should succeed: {ok:?}");
+            .await
+            .unwrap_err();
+        assert_eq!(held.code, apcore::ErrorCode::ApprovalDenied);
 
         // anonymous + non-admin denied
-        assert!(executor
-            .call("orders.delete", json!({ "order_id": 1 }), Some(&user), None)
-            .await
-            .is_err());
-        assert!(executor
-            .call("orders.delete", json!({ "order_id": 1 }), Some(&anon), None)
-            .await
-            .is_err());
+        for caller in [&user, &anon] {
+            let denied = executor
+                .call(
+                    "orders.delete",
+                    json!({ "order_id": 1 }),
+                    Some(caller),
+                    None,
+                )
+                .await
+                .unwrap_err();
+            assert_eq!(denied.code, apcore::ErrorCode::ACLDenied);
+        }
 
         // anyone may read the public list
         assert!(executor

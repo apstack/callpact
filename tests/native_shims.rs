@@ -38,7 +38,7 @@ impl Fixture {
         self.home.path().join(".apexe/bin")
     }
     fn std_command(&self) -> std::process::Command {
-        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_apexe"));
+        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_callpact"));
         command
             .env("APEXE_OFFLINE", "true")
             .env("HOME", self.home.path())
@@ -311,7 +311,7 @@ fn test_activation_script_name_is_reserved_from_shim_routes() {
 /// `deactivate` leaves the governed shell; it does not uninstall apexe.
 ///
 /// Python's `deactivate` restores the shell and leaves the venv on disk. This
-/// used to call `apexe env --disable`, so sourcing a per-shell helper removed
+/// used to call `callpact env --disable`, so sourcing a per-shell helper removed
 /// every shim, the entry point and the startup blocks for the whole machine —
 /// a destructive, global action behind a name that reads like a local one.
 fn test_deactivation_script_restores_the_shell_without_uninstalling() {
@@ -396,7 +396,7 @@ fn test_deactivation_restores_the_shell_even_when_the_startup_block_changed() {
 fn test_activation_bootstrap_enables_disables_and_reenables_from_source() {
     let fixture = Fixture::new();
     fixture.write("cli.cat", "cat", "/bin/cat", file_schema(), true);
-    let executable = assert_cmd::cargo::cargo_bin("apexe");
+    let executable = assert_cmd::cargo::cargo_bin("callpact");
     let path = std::env::join_paths([
         executable.parent().unwrap(),
         Path::new("/usr/bin"),
@@ -424,7 +424,7 @@ fn test_activation_bootstrap_enables_disables_and_reenables_from_source() {
 
 /// `scripts/deactivate.sh` must not guess which installation to remove.
 ///
-/// It used to fall through to `apexe env --disable` with the default directory
+/// It used to fall through to `callpact env --disable` with the default directory
 /// when neither variable was set, so sourcing it from a shell whose HOME held a
 /// real installation disabled *that* one — twice, because the fallback ran
 /// again on the second source. Nothing in the helper's input named it.
@@ -462,7 +462,7 @@ fn test_deactivation_helper_refuses_without_a_selected_directory() {
 fn test_deactivation_bootstrap_restores_environment_after_manual_disable() {
     let fixture = Fixture::new();
     fixture.write("cli.cat", "cat", "/bin/cat", file_schema(), true);
-    let executable = assert_cmd::cargo::cargo_bin("apexe");
+    let executable = assert_cmd::cargo::cargo_bin("callpact");
     let path = std::env::join_paths([
         executable.parent().unwrap(),
         Path::new("/usr/bin"),
@@ -471,7 +471,7 @@ fn test_deactivation_bootstrap_restores_environment_after_manual_disable() {
     .unwrap();
     Command::new("/bin/sh").env("HOME", fixture.home.path()).env("SHELL", "/bin/sh")
         .env("PATH", &path).env_remove("APEXE_SHIM_DIR").current_dir(fixture.home.path())
-        .args(["-c", "original=$PATH; . \"$1\" || exit; command apexe env --disable || exit; . \"$2\" || exit; test \"$PATH\" = \"$original\" && test -z \"${APEXE_SHIM_DIR+x}\" && test -z \"${_APEXE_ACTIVE_SHIM_DIR+x}\"", "shell"])
+        .args(["-c", "original=$PATH; . \"$1\" || exit; command callpact env --disable || exit; . \"$2\" || exit; test \"$PATH\" = \"$original\" && test -z \"${APEXE_SHIM_DIR+x}\" && test -z \"${_APEXE_ACTIVE_SHIM_DIR+x}\"", "shell"])
         .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/activate.sh"))
         .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/deactivate.sh"))
         .assert().success();
@@ -547,7 +547,7 @@ fn test_deactivation_fallback_keeps_path_entries_added_after_activation() {
     let fixture = Fixture::new();
     fixture.write("cli.cat", "cat", "/bin/cat", file_schema(), true);
     fixture.enable();
-    let executable = assert_cmd::cargo::cargo_bin("apexe");
+    let executable = assert_cmd::cargo::cargo_bin("callpact");
     Command::new("/bin/sh")
         .env("HOME", fixture.home.path())
         .env("SHELL", "/bin/sh")
@@ -1290,7 +1290,7 @@ fn test_reload_adds_commands_without_evaluating_activation() {
         .args(["--noprofile", "--rcfile"])
         .arg(fixture.home.path().join(".bashrc"))
         .args(["-i", "-c", "\"$1\" env --reload && newcmd", "bash"])
-        .arg(env!("CARGO_BIN_EXE_apexe"))
+        .arg(env!("CARGO_BIN_EXE_callpact"))
         .assert()
         .success()
         .stdout("daily update\n");
@@ -2415,7 +2415,7 @@ fn test_shim_find_exec_tail_is_refused_with_the_module_hint() {
         .assert()
         .failure()
         .stderr(predicates::str::contains("cannot be classified"))
-        .stderr(predicates::str::contains("apexe exec cli.find --input"));
+        .stderr(predicates::str::contains("callpact exec cli.find --input"));
 }
 
 #[test]

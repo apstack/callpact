@@ -74,7 +74,7 @@ impl Fixture {
     }
 
     fn command(&self) -> Command {
-        let mut command = Command::cargo_bin("apexe").unwrap();
+        let mut command = Command::cargo_bin("callpact").unwrap();
         command
             .env("HOME", self.home.path())
             .env("SHELL", "/bin/zsh")

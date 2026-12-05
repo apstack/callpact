@@ -331,7 +331,7 @@ async fn test_cli_mcp_discovers_and_forwards_effective_openapi_parameters() {
         "PetQuery":{"name":"q","in":"query","required":true,"schema":{"type":"string"}}
     });
     let source = source(&dir, &spec, &server.base_url);
-    let mut child = tokio::process::Command::new(env!("CARGO_BIN_EXE_apexe"))
+    let mut child = tokio::process::Command::new(env!("CARGO_BIN_EXE_callpact"))
         .env("HOME", dir.path())
         .env("NO_PROXY", LOOPBACK_NO_PROXY)
         .env("no_proxy", LOOPBACK_NO_PROXY)

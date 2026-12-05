@@ -149,7 +149,7 @@ pub struct ExecutorOptions<'a> {
     /// store) resolves the decision later by calling
     /// `ApprovalStore::resolve`.
     ///
-    /// Library-only — there is no `apexe serve --approval-store` CLI flag,
+    /// Library-only — there is no `callpact serve --approval-store` CLI flag,
     /// since a generic CLI can't construct an arbitrary `Arc<dyn
     /// ApprovalStore>`. `apcore-mcp`'s `InMemoryApprovalStore` is explicitly
     /// documented as unsuitable for production (state is lost on restart
@@ -506,7 +506,7 @@ fn admit_modules(modules: Vec<ScannedModule>, filter: &ModuleFilter) -> Vec<Scan
             tags = ?filter.tags,
             loaded,
             "Module filter excluded every loaded module; this server has NO callable \
-             tools. Check the spelling of --tags/--prefix against `apexe list`."
+             tools. Check the spelling of --tags/--prefix against `callpact list`."
         );
     } else {
         tracing::info!(
@@ -521,7 +521,7 @@ fn admit_modules(modules: Vec<ScannedModule>, filter: &ModuleFilter) -> Vec<Scan
 
 /// Drop modules whose binary is no longer reachable on this machine.
 ///
-/// A module's `target` is a snapshot taken at `apexe scan` time; the binding
+/// A module's `target` is a snapshot taken at `callpact scan` time; the binding
 /// file can outlive the tool it wraps (uninstalled since, moved, or the
 /// `bindings_dir` copied to a different host). Registering it anyway would
 /// advertise a tool over MCP/A2A that fails every call with
@@ -587,8 +587,8 @@ fn install_middleware(
 /// naming any *other* tool "matches no registered module" by construction —
 /// a fact about the scope of this process, not about the policy. Emitting it
 /// per call produced eleven warnings per `ls` (1.3 GB of log in a day) while
-/// saying nothing the operator could act on. `apexe env --check` and
-/// `apexe list --verbose` still report the same findings against the full
+/// saying nothing the operator could act on. `callpact env --check` and
+/// `callpact list --verbose` still report the same findings against the full
 /// installed module set, which is the surface where the answer means
 /// something. Fatal findings (a target that is a typo of a registered id) are
 /// still refused on every surface.
@@ -661,7 +661,7 @@ pub(crate) fn validate_approval_backend(
         )
         .with_retryable(false)
         .with_ai_guidance(
-            "Use 'apexe serve --enable-approval' with an elicitation-capable MCP client, \
+            "Use 'callpact serve --enable-approval' with an elicitation-capable MCP client, \
              or configure an approval store in the server builder.",
         ));
     }
@@ -926,7 +926,7 @@ fn register_modules_with_io(
     for scanned in modules {
         if !crate::output::has_current_scan_format(scanned) {
             tracing::warn!(module_id = %scanned.module_id,
-                "Binding uses a missing or incompatible apexe scan format; governance markers may be stale. Re-run apexe scan for this tool.");
+                "Binding uses a missing or incompatible callpact scan format; governance markers may be stale. Re-run callpact scan for this tool.");
         }
         let cli_module = match CliModule::from_scanned(scanned, timeout_ms) {
             Ok(cli_module) => cli_module
@@ -1152,7 +1152,7 @@ mod tests {
         assert_eq!(err.code, ErrorCode::ModuleNotFound);
     }
 
-    /// Deny every caller access to `module_id`, as `apexe --acl` would.
+    /// Deny every caller access to `module_id`, as `callpact --acl` would.
     fn write_denying_acl(dir: &Path, module_id: &str) -> std::path::PathBuf {
         let path = dir.join("acl.yaml");
         std::fs::write(
@@ -1230,7 +1230,7 @@ mod tests {
 
     #[test]
     fn test_module_filter_never_admits_an_empty_tag() {
-        // The property `apexe serve --tags` relies on when it refuses a
+        // The property `callpact serve --tags` relies on when it refuses a
         // trailing comma (see `crate::cli::parse_tag_list`): an empty tag is
         // unsatisfiable against any registry, so the whole surface goes away.
         let dir = TempDir::new().unwrap();

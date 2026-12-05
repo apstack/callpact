@@ -99,7 +99,7 @@ F4 (MCP Server) required both F2 and F3. F5 (Governance) required F2.
 F7 (Config Integration) was the last of the original set, requiring F4 and F5.
 
 ### Phase 5: Local execution (F8)
-Stage 1 (`apexe exec` plus a preflight that reports every governance decision)
+Stage 1 (`callpact exec` plus a preflight that reports every governance decision)
 reuses the executor for both module JSON and native argv. Native exec requires
 no activation and defaults to denying unregistered commands; explicit unmanaged
 policies retain ACL and audit with no schema-based path guard. Stage 2 (PATH
@@ -109,8 +109,8 @@ need an order-independence review before admission.
 
 ### Phase 6: Sandbox delegation (F9)
 Opt-in per-module confinement for the modules named in `sandbox.modules`.
-`docs/sandbox.md` owns the contract; `apexe sandbox check` reports the selected
-backend and `apexe exec --dry-run` reports the translated plan. Four built-in
+`docs/sandbox.md` owns the contract; `callpact sandbox check` reports the selected
+backend and `callpact exec --dry-run` reports the translated plan. Four built-in
 backends: `systemd-run` (system/root only), `bwrap`, `sandbox-exec` and
 `docker`. `required` and `auto` refuse before spawn when no enforcing backend is
 available. Normal execution stays unsandboxed unless a module is selected.
@@ -159,7 +159,7 @@ F7        Config
 F8        Executor                                                                (none yet)
 ```
 
-`apcore-cli` contributes only `build_program_man_page` for `apexe --man`. F5's
+`apcore-cli` contributes only `build_program_man_page` for `callpact --man`. F5's
 draft planned to use its `AuditLogger` and `Sandbox`; neither was adopted — see
 F5 §4 and §5.
 

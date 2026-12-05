@@ -64,7 +64,7 @@ pub(super) fn read_manifest(directory: &Path) -> anyhow::Result<Manifest> {
     let manifest: Manifest = serde_json::from_slice(&std::fs::read(path)?)?;
     anyhow::ensure!(
         manifest.version == MANIFEST_VERSION,
-        "Unsupported shim manifest version; re-run apexe env --enable"
+        "Unsupported shim manifest version; re-run callpact env --enable"
     );
     Ok(manifest)
 }
@@ -104,8 +104,7 @@ pub(super) fn valid_name(name: &str) -> bool {
         && name.len() <= 200
         && name != "."
         && name != ".."
-        && name != "apexe"
-        && name != "apexe.exe"
+        && !super::is_main_command_name(name.as_ref())
         && name != crate::cli::sh::ENTRY_NAME
         && name != "apexe-sh.exe"
         && name
@@ -277,7 +276,7 @@ fn invocation(raw: &[OsString]) -> Option<anyhow::Result<(PathBuf, String)>> {
     let name = Path::new(raw.first()?).file_name()?.to_str()?;
     #[cfg(windows)]
     let name = name.strip_suffix(".exe").unwrap_or(name);
-    if name == "apexe" {
+    if super::is_main_command_name(name.as_ref()) {
         return None;
     }
     Some((|| {
@@ -375,7 +374,7 @@ pub(super) fn resolve_route<'a>(
 )> {
     let routes = manifest.commands.get(name).ok_or_else(|| {
         coverage_refusal(format!(
-            "Shim '{name}' has no registered route; re-run apexe env --enable"
+            "Shim '{name}' has no registered route; re-run callpact env --enable"
         ))
     })?;
     let candidates = route_candidates(routes, manifest, modules);
@@ -461,7 +460,7 @@ fn route_schema<'a>(
 
 /// Explain a route miss with the remedy that applies to it.
 ///
-/// "Re-run apexe scan" is the wrong advice when the binding is current but the
+/// "Re-run callpact scan" is the wrong advice when the binding is current but the
 /// route was withheld: `git add` under `--scanned readonly` has a fresh binding
 /// and no route, and telling the operator to rescan a scanned tool sends them
 /// in a circle. Naming the module and the policy is what makes the refusal
@@ -500,13 +499,13 @@ fn unmatched_route_message(name: &str, args: &[String], modules: &[ScannedModule
     }
     match (withheld, requested) {
         (Some(module), Some(token)) => format!(
-            "Shim '{name}' has no route for '{name} {token}'. The binding {} exists but no route was installed for it, which usually means the shims were installed with --scanned off|readonly and this route is heuristic or outside that policy. Re-run `apexe env --reload --scanned all` to admit scanned routes, or scan the tool with an overlay that covers this command. No native fallback is permitted",
+            "Shim '{name}' has no route for '{name} {token}'. The binding {} exists but no route was installed for it, which usually means the shims were installed with --scanned off|readonly and this route is heuristic or outside that policy. Re-run `callpact env --reload --scanned all` to admit scanned routes, or scan the tool with an overlay that covers this command. No native fallback is permitted",
             module.module_id
         ),
         _ => format!(
             "'{name}' has no matching declared command_path for this invocation. If a curated \
              overlay covers '{name}', open this route in that overlay's commands[] and rescan; \
-             otherwise run `apexe scan {name}`. No native fallback is permitted"
+             otherwise run `callpact scan {name}`. No native fallback is permitted"
         ),
     }
 }
@@ -767,7 +766,7 @@ fn audit_delegation(
 /// A shim stands in for the command the caller typed, so the caller's stdin is
 /// the command's stdin: `... | grep x` must read the pipe, exactly as the
 /// unwrapped `grep` would. Every passthrough call site is a local shell
-/// surface (shim or `apexe exec` native argv); captured execution — `apexe
+/// surface (shim or `callpact exec` native argv); captured execution — `apexe
 /// serve`, MCP, A2A — never reaches here and keeps [`StdinMode::Null`].
 ///
 /// This used to be gated on the module's `x-apexe-streaming-stdin-safe`
@@ -950,7 +949,7 @@ mod tests {
 
     /// A binding that `eligible` accepts only when `authoritative` is set.
     ///
-    /// Mirrors what `apexe scan` writes for a subcommand route: current format,
+    /// Mirrors what `callpact scan` writes for a subcommand route: current format,
     /// matching variant, contract capabilities agreeing with the schema markers,
     /// and a `command_path` that agrees with the target's argv tail.
     fn module(module_id: &str, path: &[&str], authoritative: bool) -> ScannedModule {
@@ -1155,7 +1154,7 @@ mod tests {
     #[test]
     fn test_unmatched_route_names_a_binding_that_was_withheld_by_policy() {
         // `git add` has a binding but no route under `--scanned readonly`.
-        // "Re-run apexe scan" would be circular advice; the message has to name
+        // "Re-run callpact scan" would be circular advice; the message has to name
         // the module and the policy that withheld it.
         let modules = [module("cli.git.add", &["git", "add"], false)];
         let message = unmatched_route_message(
@@ -1166,7 +1165,7 @@ mod tests {
         assert!(message.contains("cli.git.add"), "{message}");
         assert!(message.contains("--scanned"), "{message}");
         assert!(
-            !message.contains("Re-run apexe scan;"),
+            !message.contains("Re-run callpact scan;"),
             "a current binding must not be answered with a rescan: {message}"
         );
     }
@@ -1193,7 +1192,7 @@ mod tests {
     fn test_unmatched_route_fallback_does_not_blame_a_shim() {
         // Reached when the binding carries no `scan_inventory` — an older or
         // hand-edited binding. The advice still has to be the overlay remedy,
-        // and `apexe exec` must not be described as a shim it is not.
+        // and `callpact exec` must not be described as a shim it is not.
         let modules = [module("cli.git.status", &["git", "status"], true)];
         let message = unmatched_route_message("git", &["log".to_string()], &modules);
         assert!(!message.contains("Shim"), "{message}");

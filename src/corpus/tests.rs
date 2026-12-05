@@ -22,14 +22,14 @@ struct Fixture {
 /// the first directory that actually contains one covers both layouts, and the
 /// environment variable stays the contract when it exists.
 fn apexe_binary() -> PathBuf {
-    if let Some(path) = std::env::var_os("CARGO_BIN_EXE_apexe") {
+    if let Some(path) = std::env::var_os("CARGO_BIN_EXE_callpact") {
         return PathBuf::from(path);
     }
     let executable = std::env::current_exe().expect("test binary path");
     let directory = executable.parent().expect("test binary directory");
     find_binary_upwards(directory).unwrap_or_else(|| {
         panic!(
-            "could not locate the apexe binary from {}; build it first (cargo build) or set CARGO_BIN_EXE_apexe",
+            "could not locate the apexe binary from {}; build it first (cargo build) or set CARGO_BIN_EXE_callpact",
             executable.display()
         )
     })
@@ -39,7 +39,7 @@ fn apexe_binary() -> PathBuf {
 fn find_binary_upwards(start: &Path) -> Option<PathBuf> {
     let mut directory = start.to_path_buf();
     loop {
-        let candidate = directory.join(format!("apexe{}", std::env::consts::EXE_SUFFIX));
+        let candidate = directory.join(format!("callpact{}", std::env::consts::EXE_SUFFIX));
         if candidate.is_file() {
             return Some(candidate);
         }
@@ -232,7 +232,7 @@ impl Fixture {
             .arg(binary)
             // These cases are about what a *scan* derives from the corpus, so
             // they take the deprecated ACL write deliberately: `scan` itself no
-            // longer authors policy (that is `apexe acl init` / `acl sync`), and
+            // longer authors policy (that is `callpact acl init` / `acl sync`), and
             // the compat flag is what still turns annotations into a file.
             .arg("--write-acl")
             .args(["--format", "json"]);
@@ -815,12 +815,12 @@ fn test_finds_the_binary_from_the_build_dir_layout() {
     // nothing lives; walking up reaches the profile directory that holds the
     // binary.
     let temporary = tempfile::tempdir().unwrap();
-    let out = temporary.path().join("debug/build/apexe/abc123/out");
+    let out = temporary.path().join("debug/build/callpact/abc123/out");
     std::fs::create_dir_all(&out).unwrap();
     let binary = temporary
         .path()
         .join("debug")
-        .join(format!("apexe{}", std::env::consts::EXE_SUFFIX));
+        .join(format!("callpact{}", std::env::consts::EXE_SUFFIX));
     std::fs::write(&binary, b"").unwrap();
 
     assert_eq!(find_binary_upwards(&out), Some(binary));

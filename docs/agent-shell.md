@@ -1,6 +1,6 @@
-# Connect terminal agents with the apexe shell
+# Connect terminal agents with the CallPact shell
 
-`apexe-sh` is the stable shell entry point installed by `apexe env --enable`.
+`apexe-sh` is the stable shell entry point installed by `callpact env --enable`.
 Hosts that allow a custom shell path can use it directly. Hosts that do not can
 use PATH shims, a pre-tool hook, or an MCP-only deployment.
 
@@ -31,22 +31,22 @@ are not. This is not a sandbox.
 
 ## One-time setup
 
-After a binary-only install, run `apexe setup` to initialize bindings, create
+After a binary-only install, run `callpact setup` to initialize bindings, create
 a `strict` starter ACL on fresh installations, bind the policy to the shims,
 and offer to configure detected hosts. Review the summary and ACL. For Codex,
 follow the login-shell step below.
 These commands prepare and inspect the components individually.
 
 ```bash
-apexe init
-apexe env --enable
-apexe sh --check
+callpact init
+callpact env --enable
+callpact sh --check
 ```
 
-`apexe sh --check` reports the real shell, the entry point, the manifest, ACL
+`callpact sh --check` reports the real shell, the entry point, the manifest, ACL
 state, verified and scanned routes, and host configuration snippets. For one
-host, `apexe agent opencode` (or `pi`, `codex`, `claude`, `antigravity`) prints
-the supported configuration, and `apexe agent --check <host>` checks launcher
+host, `callpact agent opencode` (or `pi`, `codex`, `claude`, `antigravity`) prints
+the supported configuration, and `callpact agent --check <host>` checks launcher
 and host readiness without writing files. The entry point is normally:
 
 ```text
@@ -76,7 +76,7 @@ Verify inside OpenCode by asking it to run:
 
 ```text
 command -v ls
-apexe exec -- ls -la
+callpact exec -- ls -la
 ```
 
 `command -v ls` should print `~/.apexe/bin/ls`, and `~/.apexe/audit.jsonl`
@@ -116,7 +116,7 @@ login shell (for example `/bin/zsh -lc`), so the supported integration is PATH
 activation:
 
 ```bash
-apexe env --reload --shell zsh
+callpact env --reload --shell zsh
 # Restart Codex.
 ```
 
@@ -165,7 +165,7 @@ Add a `PreToolUse` hook matching `Bash` in `.claude/settings.json` (project) or
 ```
 
 Use the real `apexe` executable path, not `apexe-sh`: `apexe-sh` forwards its
-arguments to the shell, while `apexe hook` is a normal subcommand.
+arguments to the shell, while `callpact hook` is a normal subcommand.
 
 The hook rewrites simple external commands to
 `<apexe> sh -c '<command>'` through `updatedInput` and returns
@@ -243,22 +243,22 @@ hook's remedy text. Note that Antigravity's Terminal Sandbox blocks
 error 1`), so disable Terminal Sandbox for the project or allow access to
 `~/.apexe` when using the local hook integration.
 
-`apexe setup` and `apexe agent --check antigravity` detect Antigravity through
+`callpact setup` and `callpact agent --check antigravity` detect Antigravity through
 `agy`/`antigravity` on `PATH` or an existing `~/.gemini/antigravity*`
 directory (covering Antigravity Desktop and IDE installations that do not put a
 CLI binary on `PATH`).
 
 ## Automatic host configuration
 
-`apexe agent <host> --write` merges the supported configuration into the host's
+`callpact agent <host> --write` merges the supported configuration into the host's
 JSON file without replacing unrelated keys:
 
 ```bash
-apexe agent opencode --write
-apexe agent claude --write
-apexe agent antigravity --write
-apexe agent pi --write
-apexe agent codex --write
+callpact agent opencode --write
+callpact agent claude --write
+callpact agent antigravity --write
+callpact agent pi --write
+callpact agent codex --write
 ```
 
 - OpenCode writes `shell` to the project `opencode.json`; use
@@ -274,16 +274,16 @@ apexe agent codex --write
   shell's noninteractive login startup file rather than accepting a block from
   an unrelated shell or an interactive-only `.bashrc`/`.zshrc`.
   Restart Codex afterwards. If Codex explicitly selects a different shell,
-  configure that shell with `apexe env --reload --shell <shell>` instead.
+  configure that shell with `callpact env --reload --shell <shell>` instead.
 
 The writer refuses invalid JSON and OpenCode refuses when `opencode.jsonc`
 already exists. OpenCode, pi and Claude hook installation also refuse an
 incomplete launcher installation: a missing entry point breaks shell-path
 hosts, and a missing manifest makes the Claude hook deny Bash calls. Invalid
 Claude hook container types are refused without changing the file. Shell
-configuration writes and `apexe agent --check` also require a loadable ACL
+configuration writes and `callpact agent --check` also require a loadable ACL
 recorded in the shim manifest. For an older installation with an implicit
-default ACL, run `apexe env --reload` to bind it. Use the installed `--shim-dir`
+default ACL, run `callpact env --reload` to bind it. Use the installed `--shim-dir`
 if you chose a custom directory. Review the host file after writing.
 
 ### Repair stale integration without bypassing policy
@@ -291,14 +291,14 @@ if you chose a custom directory. Review the host file after writing.
 Run the checks from the terminal that will launch the agent:
 
 ```bash
-apexe sh --check
-apexe env --reload
-apexe agent <host> --write
-apexe agent --check <host> --format json
+callpact sh --check
+callpact env --reload
+callpact agent <host> --write
+callpact agent --check <host> --format json
 ```
 
 Reload preserves the recorded bindings, ACL and filters when the manifest is
-valid. If the manifest is missing or corrupt, restore with `apexe env --enable`
+valid. If the manifest is missing or corrupt, restore with `callpact env --enable`
 and the original `--shim-dir`, `--bindings-dir`, `--acl` and policy options;
 do not substitute a default policy for a previously selected one.
 Use the same `--scope user` or project scope as the original installation,
@@ -309,13 +309,13 @@ is invalid or points elsewhere. A project file with no `shell` inherits the
 user selection; unreadable or malformed project JSON cannot establish readiness.
 pi's supported leading `~/` is expanded before comparison, including when
 checking for host settings that depend on shims being uninstalled.
-Claude `--write` updates recognized apexe hook commands to the current binary
+Claude `--write` updates recognized callpact hook commands to the current binary
 without adding another hook, including quoted paths and `--persistent`. Other
 hooks and permission rules are preserved. A stale hook is reported even when
 PATH already contains shims, because PATH cannot repair a hook executable.
 
 Do not repair an installation by filling `apexe-sh` with a hand-written shell
-wrapper. Do not clear an ACL or ignore a governance refusal. Plain `apexe sh`
+wrapper. Do not clear an ACL or ignore a governance refusal. Plain `callpact sh`
 continues to run a real shell without an installation; that is not evidence of
 governed execution, and the hook retains its fail-closed prerequisite check.
 Existing MCP-only `tools.bash: false` or `permissions.deny: ["Bash"]` settings
@@ -325,7 +325,7 @@ ordinary shell access is intended.
 ## Experimental persistent session
 
 The Claude Code hook normally rewrites only simple external commands, because a
-one-shot `apexe sh -c` does not preserve shell state. `--persistent` keeps a
+one-shot `callpact sh -c` does not preserve shell state. `--persistent` keeps a
 governed shell alive across calls:
 
 ```json
@@ -354,7 +354,7 @@ id and project directory, exits after 30 minutes idle by default
 (`APEXE_SESSION_IDLE_SECONDS`), and can be stopped with:
 
 ```bash
-APEXE_SESSION_STOP=1 apexe sh -c stop
+APEXE_SESSION_STOP=1 callpact sh -c stop
 ```
 
 Limitations: commands that read stdin are not supported; output is text; one
@@ -369,10 +369,10 @@ reload before relying on it as a boundary. It is not suitable for agents that
 must do arbitrary coding.
 
 ```bash
-apexe agent opencode --mcp-only --write
-apexe agent claude --mcp-only --write
-apexe agent antigravity --mcp-only --write --scope user
-apexe agent codex --mcp-only
+callpact agent opencode --mcp-only --write
+callpact agent claude --mcp-only --write
+callpact agent antigravity --mcp-only --write --scope user
+callpact agent codex --mcp-only
 ```
 
 - OpenCode: merges `mcp.servers.apexe` and a V2 `shell` deny rule. Automatic edits
@@ -406,7 +406,7 @@ A manifest whose binding pattern differs from the active apcore configuration
 stops generation. MCP applies its own tool filters and the selected ACL.
 A missing or malformed policy stops generation before host files are changed.
 The generator also stops if that policy requires human approval. Configure an
-elicitation-capable MCP client with `apexe serve --enable-approval` to use
+elicitation-capable MCP client with `callpact serve --enable-approval` to use
 that policy.
 Regenerate older MCP configurations to include the selected ACL and bindings.
 
@@ -416,7 +416,7 @@ For a shell or hook deployment, check the host configuration and selected ACL
 before starting a fresh agent session.
 
 ```bash
-apexe agent --check <host> --format json
+callpact agent --check <host> --format json
 ```
 
 Confirm that the host is configured and the report lists the intended ACL and
@@ -437,11 +437,11 @@ that the child command did not run.
 
 ## Boundaries and troubleshooting
 
-- `apexe env --enable` must have run; without the manifest the launcher still
+- `callpact env --enable` must have run; without the manifest the launcher still
   starts a shell, but no command is governed.
-- `apexe sh --check` fails when the entry point or manifest is missing and
+- `callpact sh --check` fails when the entry point or manifest is missing and
   warns when no ACL is loaded.
-- `apexe env --disable` warns when OpenCode/pi still selects `apexe-sh`, or a
+- `callpact env --disable` warns when OpenCode/pi still selects `apexe-sh`, or a
   Claude/Antigravity hook remains and would refuse shell tool calls without its
   manifest. Re-enable the installation, or explicitly remove the corresponding
   host setting/hook. Uninstall does not silently edit another application's
@@ -450,5 +450,5 @@ that the child command did not run.
   `path_helper` or use the hook.
 - A host upgrade can change config discovery or shell behavior. Re-run the
   verification steps and record the new version.
-- On Windows, `apexe sh` is not available; use MCP-only or PATH integration per
+- On Windows, `callpact sh` is not available; use MCP-only or PATH integration per
   host.

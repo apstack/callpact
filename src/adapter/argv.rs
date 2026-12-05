@@ -27,7 +27,7 @@ struct Parser<'a> {
     /// The module this argv will be dispatched to, when the caller knows it.
     ///
     /// Used only to name the contract a refusal tells the caller to use
-    /// instead (`apexe exec cli.find --input …`); parsing never reads it.
+    /// instead (`callpact exec cli.find --input …`); parsing never reads it.
     module: Option<&'a str>,
     /// Flags usable after the declared subcommand path, and the only flags a
     /// root-level module has.
@@ -94,7 +94,7 @@ fn is_digit_run(token: &str) -> bool {
 
 fn invalid(message: impl Into<String>) -> ModuleError {
     ModuleError::new(ErrorCode::GeneralInvalidInput, message)
-        .with_ai_guidance("Re-run apexe scan with a reviewed authoritative overlay covering this command's grammar; unresolved tokens are never forwarded.")
+        .with_ai_guidance("Re-run callpact scan with a reviewed authoritative overlay covering this command's grammar; unresolved tokens are never forwarded.")
 }
 
 #[allow(clippy::result_large_err)] // Preserve the crate-wide ModuleError boundary.
@@ -879,8 +879,8 @@ impl<'a> Parser<'a> {
     /// prevent, so the call is refused and the token is named.
     fn unclassified_tail_token(&self, token: &str, index: usize) -> ModuleError {
         let call = self.module.map_or_else(
-            || "`apexe exec <module> --input …`".to_string(),
-            |module| format!("`apexe exec {module} --input …`"),
+            || "`callpact exec <module> --input …`".to_string(),
+            |module| format!("`callpact exec {module} --input …`"),
         );
         ModuleError::new(
             ErrorCode::GeneralInvalidInput,
@@ -1797,7 +1797,7 @@ mod tests {
         );
         let guidance = error.ai_guidance.unwrap_or_default();
         assert!(
-            guidance.contains("apexe exec cli.find --input"),
+            guidance.contains("callpact exec cli.find --input"),
             "{guidance}"
         );
     }

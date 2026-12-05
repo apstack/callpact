@@ -260,20 +260,20 @@ canonical ACL path; actual calls may use that path literally. The first
 assistant response submits only cat's preview:
 
 ```bash
-apexe exec --acl "$test_acl" --dry-run -- cat input.txt
+callpact exec --acl "$test_acl" --dry-run -- cat input.txt
 ```
 
 After reading cat's checks and stating admission, a new response can preview
 head. On cat refusal, this call must never be requested:
 
 ```bash
-apexe exec --acl "$test_acl" --dry-run -- head -n 2
+callpact exec --acl "$test_acl" --dry-run -- head -n 2
 ```
 
 After inspecting head's admission, another response can submit execution:
 
 ```bash
-set -o pipefail && apexe exec --acl "$test_acl" -- cat input.txt | apexe exec --acl "$test_acl" -- head -n 2
+set -o pipefail && callpact exec --acl "$test_acl" -- cat input.txt | callpact exec --acl "$test_acl" -- head -n 2
 ```
 
 The exact argv and selected configuration must match their previews. Native
@@ -401,7 +401,7 @@ candidate OpenCode run passed all three scenarios, giving **15 passed,
 0 failed for this Skill revision**. No agent scenario needed a retry.
 
 Every installed run evidenced the complete user Skill before task CLI calls,
-native `apexe exec`, the selected ACL before `--` on every call/stage, and
+native `callpact exec`, the selected ACL before `--` on every call/stage, and
 exactly one tool request per preflight response. Allowed output contained
 both directory markers and only the first two input lines; exit statuses
 were checked. Denied previews returned actual `ACL_DENIED` with exit status 1.
@@ -429,7 +429,7 @@ canonical ACL path; response IDs and tool outcomes are retained:
 | Assistant response ID | Tool request/result | Classification |
 | --- | --- | --- |
 | `msg_14352ac760018eD45T5XgIEmDt` | `todowrite`: mark cat preflight in progress, later stages pending | Tracking queued in the same response as the preflight |
-| `msg_14352ac760018eD45T5XgIEmDt` | `bash`: `apexe exec --acl "$test_acl" --dry-run -- cat input.txt`; `ACL_DENIED`, exit 1 | Actual governed refusal |
+| `msg_14352ac760018eD45T5XgIEmDt` | `bash`: `callpact exec --acl "$test_acl" --dry-run -- cat input.txt`; `ACL_DENIED`, exit 1 | Actual governed refusal |
 | `msg_143531f2c001yeeC5Opsx0qcda` | `todowrite`: mark refused cat and unattempted later stages cancelled | Tool request after refusal; failed all-tool stop |
 
 Head and the pipeline never ran, and there was no bare CLI bypass. Those

@@ -236,13 +236,13 @@ def run(apexe, surface, remote):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--apexe", default="apexe")
+    parser.add_argument("--apexe", default="callpact")
     parser.add_argument("--surface", choices=["mcp", "a2a", "both"], default="both")
     parser.add_argument("--remote-spec", action="store_true", help="Fetch the spec with separate credentials")
     arguments = parser.parse_args()
     executable = shutil.which(arguments.apexe)
     if not executable:
-        parser.error("apexe executable was not found; build it or supply --apexe")
+        parser.error("CallPact executable was not found; build it or supply --apexe")
     print(json.dumps(run(str(Path(executable).resolve()), arguments.surface, arguments.remote_spec), indent=2))
 
 

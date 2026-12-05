@@ -13,7 +13,7 @@ const OWNER_KEY: &str = "apexe_init_source";
 /// Prepare reviewed command bindings and a starter ACL for this machine.
 #[derive(Debug, clap::Args, Serialize, Deserialize)]
 #[command(
-    after_help = "Examples:\n  apexe init                                Prepare this machine\n  apexe init --overlays https://github.com/acme/team-corpus\n                                            Use another corpus repository\n  apexe init --overlays <corpus.tar.gz>      Install one release archive\n  apexe init --ref main --overlays <repo>    Pin a Git branch, tag or commit\n  apexe init --offline --format json         Use cached or local rules\n  apexe init --refresh                       Refresh unchanged init-owned bindings\n\nNext: inspect 'apexe list --verbose', review the ACL, then use 'apexe exec',\n'apexe env --enable' or 'apexe serve --acl ~/.apexe/acl.yaml'."
+    after_help = "Examples:\n  callpact init                                Prepare this machine\n  callpact init --overlays https://github.com/acme/team-corpus\n                                            Use another corpus repository\n  callpact init --overlays <corpus.tar.gz>      Install one release archive\n  callpact init --ref main --overlays <repo>    Pin a Git branch, tag or commit\n  callpact init --offline --format json         Use cached or local rules\n  callpact init --refresh                       Refresh unchanged init-owned bindings\n\nNext: inspect 'callpact list --verbose', review the ACL, then use 'callpact exec',\n'callpact env --enable' or 'callpact serve --acl ~/.apexe/acl.yaml'."
 )]
 pub struct InitArgs {
     /// Rules source for this invocation: an HTTPS/GitHub repository, a local
@@ -170,7 +170,7 @@ impl InitArgs {
             "Initialization encountered scan failures; inspect the report"
         );
         anyhow::ensure!(!report.written.is_empty() || !report.preserved.is_empty(),
-            "No applicable installed tools were initialized; inspect the report or use apexe scan <tool>");
+            "No applicable installed tools were initialized; inspect the report or use callpact scan <tool>");
         Ok(())
     }
 
@@ -580,7 +580,7 @@ fn write_report(report: &InitReport, format: ReportFormat) -> anyhow::Result<()>
     )?;
     writeln!(
         output,
-        "Review the ACL, then use apexe list, apexe exec, apexe env or apexe serve --acl <PATH>."
+        "Review the ACL, then use callpact list, callpact exec, callpact env or callpact serve --acl <PATH>."
     )?;
     Ok(())
 }

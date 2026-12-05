@@ -22,7 +22,7 @@ pub(super) fn acl_path(
     }
 }
 
-/// The caller id every local surface runs as: a PATH shim, `apexe exec`, and
+/// The caller id every local surface runs as: a PATH shim, `callpact exec`, and
 /// the ACL report that predicts what those surfaces may run.
 ///
 /// One constant, because a diagnostic that evaluates as a different caller than

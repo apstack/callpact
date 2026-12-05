@@ -72,9 +72,9 @@ Rules:
    `advisory` is a diagnostic state reported by `sandbox check`, not a run mode;
    no call is silently downgraded from `enforcing` to `advisory`.
 
-Where the level is surfaced: `apexe sandbox check`, `apexe exec --dry-run`, and
-every audit record. `apexe paths` reports the argument-level boundary and
-`apexe list --diagnostics` reports scan/policy coverage; neither reports the
+Where the level is surfaced: `callpact sandbox check`, `callpact exec --dry-run`, and
+every audit record. `callpact paths` reports the argument-level boundary and
+`callpact list --diagnostics` reports scan/policy coverage; neither reports the
 sandbox enforcement level.
 
 ---
@@ -276,7 +276,7 @@ container/VM, and never chooses an `advisory` path for a selected module.
 Rules:
 
 1. **An empty `modules:` list means nothing is confined.** The default install
-   confines nothing; `apexe sandbox recommend` (planned) prints the modules the
+   confines nothing; `callpact sandbox recommend` (planned) prints the modules the
    corpus believes compute their own paths, so the operator can start from a
    reviewed list rather than a guess.
 2. `modules:` names **module ids**, the same vocabulary `acl.yaml` targets use,
@@ -408,7 +408,7 @@ in force when this ran" without correlating files.
 
 ### 8.1 Startup record (`event: "sandbox_probe"`)
 
-In 0.15.0 `apexe sandbox check` writes this record. A `serve`/`a2a` startup
+In 0.15.0 `callpact sandbox check` writes this record. A `serve`/`a2a` startup
 probe lands with the external routing in 0.16; each local execution still
 records the five fields below.
 
@@ -460,7 +460,7 @@ be answered without relitigating this document.
 
 ## 11. Testing
 
-In 0.15.0 `apexe sandbox check` is **static** (`probe: static`): it reports the
+In 0.15.0 `callpact sandbox check` is **static** (`probe: static`): it reports the
 selected backend, capabilities and Docker image, not that A/B/C passed. The A/B/C
 cases are the conformance acceptance; run them on the target host before
 accepting a backend. This is why `required`/`auto` refuse an unavailable backend

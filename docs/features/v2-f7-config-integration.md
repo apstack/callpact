@@ -16,7 +16,7 @@
 
 ## 1. Purpose
 
-Integrate apcore's `Config` system into `ApexeConfig` so that ecosystem-shared settings (log level, timeout, registry configuration) use the standard apcore configuration mechanism while apexe-specific settings (scan depth, cache directory, bindings directory) remain on the apexe config struct. Also adopt apcore-cli's 4-tier `ConfigResolver` precedence: CLI flags > env vars > config file > defaults.
+Integrate apcore's `Config` system into `ApexeConfig` so that ecosystem-shared settings (log level, timeout, registry configuration) use the standard apcore configuration mechanism while apexe-specific settings (scan depth, cache directory, bindings directory) remain on the callpact config struct. Also adopt apcore-cli's 4-tier `ConfigResolver` precedence: CLI flags > env vars > config file > defaults.
 
 ---
 
@@ -101,7 +101,7 @@ pub fn load_config(
 ) -> Result<ApexeConfig, ModuleError> {
     let mut config = ApexeConfig::default();
 
-    // Step 1: Load from apexe config file (YAML)
+    // Step 1: Load from callpact config file (YAML)
     let file_path = config_path
         .map(PathBuf::from)
         .unwrap_or_else(|| config.config_dir.join("config.yaml"));
@@ -250,12 +250,12 @@ pub struct Cli {
 
 | File | Purpose | Created By |
 |---|---|---|
-| `~/.apexe/config.yaml` | apexe-specific settings | `apexe config --init` |
+| `~/.apexe/config.yaml` | apexe-specific settings | `callpact config --init` |
 | `~/.apexe/apcore.yaml` | apcore ecosystem settings (optional) | Manual or `apcore config` |
-| `~/.apexe/acl.yaml` | ACL rules | `apexe init` / `apexe acl init` |
-| `~/.apexe/audit.jsonl` | Audit log | `apexe serve` (auto-appended) |
-| `~/.apexe/bindings/*.binding.yaml` | Binding files | `apexe scan` |
-| `~/.apexe/cache/` | Scanner cache files | `apexe scan` |
+| `~/.apexe/acl.yaml` | ACL rules | `callpact init` / `callpact acl init` |
+| `~/.apexe/audit.jsonl` | Audit log | `callpact serve` (auto-appended) |
+| `~/.apexe/bindings/*.binding.yaml` | Binding files | `callpact scan` |
+| `~/.apexe/cache/` | Scanner cache files | `callpact scan` |
 
 ---
 
@@ -312,16 +312,16 @@ The 14 existing config tests are modified to account for the new `core_config` f
 
 ### Backward Compatibility
 
-- Existing `~/.apexe/config.yaml` files are fully backward compatible. The `core_config` field is `#[serde(skip)]` so it is never read from or written to the apexe config file.
+- Existing `~/.apexe/config.yaml` files are fully backward compatible. The `core_config` field is `#[serde(skip)]` so it is never read from or written to the callpact config file.
 - All existing environment variables continue to work.
-- The `apexe config --show` output adds no new fields (core_config is skipped).
-- The `apexe config --init` output is unchanged.
+- The `callpact config --show` output adds no new fields (core_config is skipped).
+- The `callpact config --init` output is unchanged.
 
 ### New Capability
 
 - `APEXE_SCAN_DEPTH` environment variable (was only available via CLI override before).
 - `--timeout` global flag (was only available via env var before).
-- `--verify` and `--dry-run` flags on `apexe scan`.
+- `--verify` and `--dry-run` flags on `callpact scan`.
 - Optional `~/.apexe/apcore.yaml` for ecosystem-wide settings.
 
 ### Return Type Change

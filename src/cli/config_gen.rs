@@ -1,4 +1,4 @@
-//! Integration config snippets printed by `apexe serve --show-config`.
+//! Integration config snippets printed by `callpact serve --show-config`.
 //!
 //! A snippet has to launch (or address) a server that serves the *same* tool
 //! surface as the invocation the operator just typed. Emitting a fixed
@@ -18,7 +18,7 @@ use serde_json::json;
 use thiserror::Error;
 
 /// `--name` default; a snippet only spells the flag out when it differs.
-const DEFAULT_SERVER_NAME: &str = "apexe";
+const DEFAULT_SERVER_NAME: &str = super::COMMAND_NAME;
 
 /// Client whose configuration file a snippet targets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,7 +48,7 @@ impl ConfigFormat {
 /// Failure modes of snippet generation.
 ///
 /// An unknown format must be an error rather than a printed sentence:
-/// `apexe serve --show-config vscode > mcp.json` used to write
+/// `callpact serve --show-config vscode > mcp.json` used to write
 /// `Unknown config format: vscode` into the config file and exit 0.
 #[derive(Debug, Error)]
 pub enum ConfigGenError {
@@ -56,7 +56,7 @@ pub enum ConfigGenError {
     UnknownFormat { format: String },
 }
 
-/// The `apexe serve` invocation a snippet has to reproduce.
+/// The `callpact serve` invocation a snippet has to reproduce.
 ///
 /// Deliberately carries **no credential**. `--auth-token` and `--jwt-secret`
 /// are excluded by construction, not by a filter that could be forgotten: a
@@ -230,7 +230,7 @@ fn generate_stdio_config(invocation: &ServeInvocation) -> String {
     let config = json!({
         "mcpServers": {
             invocation.name.as_str(): {
-                "command": "apexe",
+                "command": super::COMMAND_NAME,
                 "args": invocation.stdio_args()
             }
         }
@@ -309,9 +309,12 @@ mod tests {
     fn test_generate_config_stdio_emits_command_block() {
         let snippet = generate_config("claude-desktop", &stdio_invocation()).unwrap();
         let parsed = parse(&snippet);
-        assert_eq!(parsed["mcpServers"]["apexe"]["command"], "apexe");
         assert_eq!(
-            args_of(&snippet, "apexe"),
+            parsed["mcpServers"][DEFAULT_SERVER_NAME]["command"],
+            "callpact"
+        );
+        assert_eq!(
+            args_of(&snippet, DEFAULT_SERVER_NAME),
             vec!["serve", "--transport", "stdio"]
         );
     }
@@ -320,7 +323,7 @@ mod tests {
     fn test_generate_config_http_emits_url() {
         let snippet = generate_config("claude-desktop", &http_invocation()).unwrap();
         assert_eq!(
-            parse(&snippet)["mcpServers"]["apexe"]["url"],
+            parse(&snippet)["mcpServers"][DEFAULT_SERVER_NAME]["url"],
             "http://localhost:8000/mcp"
         );
     }
@@ -335,7 +338,7 @@ mod tests {
         };
         let snippet = generate_config("claude-desktop", &invocation).unwrap();
         assert_eq!(
-            parse(&snippet)["mcpServers"]["apexe"]["url"],
+            parse(&snippet)["mcpServers"][DEFAULT_SERVER_NAME]["url"],
             "http://localhost:8000/sse"
         );
     }
@@ -348,10 +351,10 @@ mod tests {
         let snippet = generate_config("cursor", &http_invocation()).unwrap();
         let parsed = parse(&snippet);
         assert_eq!(
-            parsed["mcpServers"]["apexe"]["url"],
+            parsed["mcpServers"][DEFAULT_SERVER_NAME]["url"],
             "http://localhost:8000/mcp"
         );
-        assert!(parsed["mcpServers"]["apexe"]["command"].is_null());
+        assert!(parsed["mcpServers"][DEFAULT_SERVER_NAME]["command"].is_null());
     }
 
     #[test]
@@ -362,7 +365,7 @@ mod tests {
             ..stdio_invocation()
         };
         let snippet = generate_config("claude-desktop", &invocation).unwrap();
-        let args = args_of(&snippet, "apexe");
+        let args = args_of(&snippet, DEFAULT_SERVER_NAME);
         assert!(
             args.windows(2)
                 .any(|w| w == ["--bindings-dir", "/srv/apexe/modules"]),
@@ -383,7 +386,7 @@ mod tests {
         };
         let args = args_of(
             &generate_config("claude-desktop", &invocation).unwrap(),
-            "apexe",
+            DEFAULT_SERVER_NAME,
         );
 
         for flag in ["--bindings-dir", "--acl"] {
@@ -414,7 +417,10 @@ mod tests {
             acl: Some(PathBuf::from("/etc/apexe/acl.yaml")),
             ..stdio_invocation()
         };
-        let args = args_of(&generate_config("cursor", &invocation).unwrap(), "apexe");
+        let args = args_of(
+            &generate_config("cursor", &invocation).unwrap(),
+            DEFAULT_SERVER_NAME,
+        );
         assert!(args
             .windows(2)
             .any(|w| w == ["--bindings-dir", "/srv/apexe/modules"]));
@@ -468,7 +474,7 @@ mod tests {
     fn test_generate_config_stdio_omits_unset_flags() {
         let args = args_of(
             &generate_config("claude-desktop", &stdio_invocation()).unwrap(),
-            "apexe",
+            DEFAULT_SERVER_NAME,
         );
         assert_eq!(args.len(), 3, "unset flags must not be emitted: {args:?}");
     }
@@ -490,7 +496,7 @@ mod tests {
     fn test_generate_config_default_name_is_not_spelled_out() {
         let args = args_of(
             &generate_config("claude-desktop", &stdio_invocation()).unwrap(),
-            "apexe",
+            DEFAULT_SERVER_NAME,
         );
         assert!(!args.iter().any(|a| a == "--name"), "args: {args:?}");
     }

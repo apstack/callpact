@@ -24,7 +24,7 @@ fn test_published_documentation_preserves_links_without_modifying_sources() {
     let examples = std::fs::read_to_string(docs.join("examples.md")).unwrap();
     assert!(examples.contains("](examples/basic/README.md)"));
     let feature = std::fs::read_to_string(docs.join("features/v2-f8-local-execution.md")).unwrap();
-    assert!(feature.contains("https://github.com/aiperceivable/apexe/blob/main/src/"));
+    assert!(feature.contains("https://github.com/apstack/callpact/blob/main/src/"));
     let checked = check_internal_links(&docs);
     assert!(
         checked > 100,

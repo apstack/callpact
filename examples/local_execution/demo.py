@@ -98,13 +98,13 @@ def run_shims(apexe, environment, work, home):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--apexe", default="apexe")
+    parser.add_argument("--apexe", default="callpact")
     parser.add_argument("--corpus", type=Path, help="Reviewed cli-permissions overlays directory")
     parser.add_argument("--shims", action="store_true", help="Include the native cat/head pipeline")
     arguments = parser.parse_args()
     executable = shutil.which(arguments.apexe)
     if not executable:
-        parser.error("apexe executable was not found; build it or supply --apexe")
+        parser.error("CallPact executable was not found; build it or supply --apexe")
     print(json.dumps(run(str(Path(executable).resolve()), arguments.corpus, arguments.shims), indent=2))
 
 

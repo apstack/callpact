@@ -98,7 +98,9 @@ def run_rust_examples(session):
                 )
             elif name == "acl_demo":
                 contains("admin     -> ALLOWED")(result)
-                equal(result.stdout.count("DENIED"), 2)
+                contains("admin     -> DENIED (ApprovalDenied)")(result)
+                contains("user      -> DENIED (ACLDenied)")(result)
+                contains("anonymous -> DENIED (ACLDenied)")(result)
             else:
                 contains("REFUSED")(result)
                 contains("ALLOWED")(result)
@@ -159,10 +161,10 @@ def basic_calls(url):
         },
         token,
     )
-    equal(initialized["result"]["serverInfo"]["name"], "apexe")
+    equal(initialized["result"]["serverInfo"]["name"], "callpact")
     tools = rpc(url + "/mcp", "tools/list", token=token)["result"]["tools"]
     names = {tool["name"] for tool in tools}
-    require({"cli.ls", "cli.curl"}.issubset(names), names)
+    require("cli.ls" in names and "cli.curl" not in names, names)
     schema = next(tool["inputSchema"] for tool in tools if tool["name"] == "cli.ls")
     long_flags = [
         name for name, property in schema["properties"].items()
@@ -187,7 +189,7 @@ def basic_calls(url):
         "tools/call",
         {
             "name": "cli.curl",
-            "arguments": {"url": "https://httpbin.org/get", "silent": True},
+            "arguments": {"url": url + "/health", "silent": True},
         },
         token,
     )
@@ -316,7 +318,7 @@ def check_example_coverage(cases):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     repository = Path(__file__).resolve().parents[1]
-    parser.add_argument("--apexe", type=Path, default=repository / "target/debug/apexe")
+    parser.add_argument("--apexe", type=Path, default=repository / "target/debug/callpact")
     parser.add_argument(
         "--corpus",
         type=Path,

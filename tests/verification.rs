@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 use tempfile::TempDir;
 
 fn command(home: &TempDir) -> Command {
-    let mut command = Command::cargo_bin("apexe").unwrap();
+    let mut command = Command::cargo_bin("callpact").unwrap();
     command
         .env("APEXE_OFFLINE", "true")
         .env("HOME", home.path())

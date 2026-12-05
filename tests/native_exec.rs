@@ -20,7 +20,7 @@ impl Fixture {
         self.home.path().join(".apexe/bindings")
     }
     fn command(&self) -> Command {
-        let mut command = Command::cargo_bin("apexe").unwrap();
+        let mut command = Command::cargo_bin("callpact").unwrap();
         command
             .env("HOME", self.home.path())
             .env("RUST_LOG", "info")
@@ -884,7 +884,7 @@ fn test_exec_module_preserves_captured_signal_sentinel() {
 /// Native argv inherits the caller's stdin.
 ///
 /// A local shell surface owns the descriptor: `printf 'a\nb\n' | wc -l` must
-/// count two lines, and `apexe exec -- cat` must echo what the caller piped.
+/// count two lines, and `callpact exec -- cat` must echo what the caller piped.
 /// The dry-run plan reports the mode it will use, so the plan cannot promise
 /// `null` while execution inherits. (`--unmanaged` is the exception: it keeps
 /// `null` because it runs a binary apexe has no contract for.)

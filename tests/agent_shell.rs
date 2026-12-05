@@ -34,7 +34,7 @@ impl Fixture {
     }
 
     fn command(&self) -> Command {
-        let mut command = Command::cargo_bin("apexe").unwrap();
+        let mut command = Command::cargo_bin("callpact").unwrap();
         command
             .env("APEXE_OFFLINE", "true")
             .env("HOME", self.home.path())
@@ -806,7 +806,11 @@ fn test_claude_hook_does_not_rewrite_non_bash_or_already_routed_calls() {
         .clone();
     assert!(output.is_empty());
 
-    for command in ["apexe sh -c 'ls'", "apexe exec -- ls", "apexe-sh -c 'ls'"] {
+    for command in [
+        "callpact sh -c 'ls'",
+        "callpact exec -- ls",
+        "apexe-sh -c 'ls'",
+    ] {
         let output = fixture
             .command()
             .args(["hook", "claude"])
@@ -838,7 +842,7 @@ fn test_claude_hook_denies_when_shims_are_not_installed() {
     assert!(response["hookSpecificOutput"]["permissionDecisionReason"]
         .as_str()
         .unwrap()
-        .contains("apexe env --enable"));
+        .contains("callpact env --enable"));
 }
 
 #[test]
@@ -944,7 +948,7 @@ fn test_agent_check_pi_expands_home_paths_and_preserves_uninstall_warning() {
         .assert()
         .success()
         .stderr(contains("pi still selects"))
-        .stderr(contains("apexe env --enable"));
+        .stderr(contains("callpact env --enable"));
     assert!(!fixture.entry_point().exists());
 }
 
@@ -1102,7 +1106,7 @@ fn test_agent_write_refuses_when_launcher_is_not_installed() {
         .args(["agent", "pi", "--write", "--scope", "user"])
         .assert()
         .failure()
-        .stderr(contains("apexe env --enable"));
+        .stderr(contains("callpact env --enable"));
 
     assert!(
         !settings.exists(),
@@ -1115,7 +1119,7 @@ fn test_agent_write_refuses_when_entry_point_is_not_the_launcher() {
     let fixture = Fixture::new();
     fixture.enable_agent();
     // The incident this guards: the entry point went missing, and it was filled
-    // in by hand with a shell script instead of by `apexe env --enable`. The file
+    // in by hand with a shell script instead of by `callpact env --enable`. The file
     // is executable and delegates to a real shell, so nothing looks broken until
     // every command runs outside apexe.
     std::fs::remove_file(fixture.entry_point()).unwrap();
@@ -1127,7 +1131,7 @@ fn test_agent_write_refuses_when_entry_point_is_not_the_launcher() {
         .args(["agent", "pi", "--write", "--scope", "user"])
         .assert()
         .failure()
-        .stderr(contains("apexe env --enable"));
+        .stderr(contains("callpact env --enable"));
 
     assert!(!settings.exists());
 }
@@ -1140,7 +1144,7 @@ fn test_agent_write_claude_refuses_without_a_ready_installation() {
         .args(["agent", "claude", "--write"])
         .assert()
         .failure()
-        .stderr(contains("apexe env --enable"));
+        .stderr(contains("callpact env --enable"));
     assert!(!fixture.home.path().join(".claude/settings.json").exists());
 }
 
@@ -1160,7 +1164,7 @@ fn test_env_disable_warns_when_claude_hook_would_block_shell_calls() {
         .success()
         .stderr(contains("claude"))
         .stderr(contains("hook"))
-        .stderr(contains("apexe env --enable"));
+        .stderr(contains("callpact env --enable"));
     assert!(fixture.home.path().join(".claude/settings.json").is_file());
 }
 
@@ -1237,7 +1241,7 @@ fn test_env_disable_warns_when_host_still_selects_launcher() {
         .assert()
         .success()
         .stderr(contains("still selects"))
-        .stderr(contains("apexe env --enable"));
+        .stderr(contains("callpact env --enable"));
 
     assert!(!fixture.entry_point().exists());
 }
@@ -1351,7 +1355,7 @@ fn test_agent_write_claude_repairs_quoted_stale_hooks_without_duplicates() {
     let arguments = shell_words::split(command).unwrap();
     assert_eq!(
         std::path::Path::new(&arguments[0]).canonicalize().unwrap(),
-        std::path::Path::new(env!("CARGO_BIN_EXE_apexe"))
+        std::path::Path::new(env!("CARGO_BIN_EXE_callpact"))
             .canonicalize()
             .unwrap()
     );
@@ -1456,7 +1460,7 @@ fn test_agent_mcp_only_writes_opencode_mcp_and_disables_bash() {
     let command = value["mcp"]["servers"]["apexe"]["command"]
         .as_array()
         .unwrap();
-    assert!(command[0].as_str().unwrap().ends_with("apexe"));
+    assert!(command[0].as_str().unwrap().ends_with("callpact"));
     assert_eq!(command[1], "serve");
     assert_eq!(command[2], "--acl");
     assert_eq!(command[3], fixture.acl().to_str().unwrap());
@@ -1689,7 +1693,7 @@ fn test_agent_mcp_only_writes_claude_mcp_and_denies_bash() {
     assert!(mcp["mcpServers"]["apexe"]["command"]
         .as_str()
         .unwrap()
-        .ends_with("apexe"));
+        .ends_with("callpact"));
 
     let settings: Value = serde_json::from_str(
         &std::fs::read_to_string(fixture.home.path().join(".claude/settings.json")).unwrap(),
@@ -1825,7 +1829,7 @@ fn test_antigravity_hook_rewrites_simple_command_and_passes_through_others() {
     for event in [
         json!({"toolCall": {"name": "read_file", "args": {"Path": "/tmp/a"}}}),
         json!({"toolCall": {"name": "run_command", "args": {"CommandLine": "cd /tmp && pwd"}}}),
-        json!({"toolCall": {"name": "run_command", "args": {"CommandLine": "apexe sh -c ls"}}}),
+        json!({"toolCall": {"name": "run_command", "args": {"CommandLine": "callpact sh -c ls"}}}),
         json!({"toolCall": {"name": "run_command", "args": {"CommandLine": "   "}}}),
     ] {
         let output = fixture
@@ -1868,7 +1872,7 @@ fn test_antigravity_hook_denies_when_shims_are_missing() {
     assert!(response["reason"]
         .as_str()
         .unwrap()
-        .contains("apexe env --enable"));
+        .contains("callpact env --enable"));
 }
 
 #[test]
@@ -1948,7 +1952,7 @@ fn test_agent_antigravity_write_check_repair_and_disable_warning() {
     let arguments = shell_words::split(command).unwrap();
     assert_eq!(
         std::path::Path::new(&arguments[0]).canonicalize().unwrap(),
-        std::path::Path::new(env!("CARGO_BIN_EXE_apexe"))
+        std::path::Path::new(env!("CARGO_BIN_EXE_callpact"))
             .canonicalize()
             .unwrap()
     );
@@ -1967,7 +1971,7 @@ fn test_agent_antigravity_write_check_repair_and_disable_warning() {
         .success()
         .stderr(contains("antigravity"))
         .stderr(contains("run_command"))
-        .stderr(contains("apexe env --enable"));
+        .stderr(contains("callpact env --enable"));
     assert!(path.is_file());
 }
 
@@ -1988,7 +1992,7 @@ fn test_agent_antigravity_refuses_malformed_hooks_and_ignores_disabled_hook() {
         assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
     }
 
-    let current = std::path::Path::new(env!("CARGO_BIN_EXE_apexe"))
+    let current = std::path::Path::new(env!("CARGO_BIN_EXE_callpact"))
         .canonicalize()
         .unwrap();
     std::fs::write(

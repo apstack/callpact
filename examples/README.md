@@ -1,10 +1,10 @@
-# apexe 0.16.0 Examples
+# CallPact 0.16.0 Examples
 
 Explore governed CLI execution, contract verification and HTTP API import.
 Choose an example based on whether you are operating the `apexe` command or
 developing against its Rust library.
 
-## Use apexe from the terminal
+## Use CallPact from the terminal
 
 | Example | What you will do | Run |
 | --- | --- | --- |
@@ -20,7 +20,7 @@ path: scan a small set of tools, review the generated policy, and serve with
 `--acl`. Do not remove `--acl` merely to make a denied call succeed; review and
 narrowly change the policy for the use case instead.
 
-## Develop or embed apexe
+## Develop or embed CallPact
 
 | Example | What you will learn | Run |
 | --- | --- | --- |
@@ -28,7 +28,7 @@ narrowly change the policy for the use case instead.
 | [acl_demo](acl_demo/) | Apply role-based ACL rules to `CliModule` calls using an explicit apcore `Context` | `cargo run --example acl_demo` |
 
 These are library examples. In particular, `acl_demo` supplies caller roles
-directly to the Executor. The built-in `apexe serve` and `apexe a2a` commands
+directly to the Executor. The built-in `callpact serve` and `callpact a2a` commands
 can populate remote identities and roles through JWT authentication. The library
 example supplies them directly; a network deployment also needs JWT credential
 configuration and transport ACL conditions. See the
@@ -41,7 +41,7 @@ that matches your goal:
 
 ```bash
 cargo install --path .
-apexe --version
+callpact --version
 ```
 
 The basic example requires `ls`, `jq`, and `curl` on `PATH`. The local execution

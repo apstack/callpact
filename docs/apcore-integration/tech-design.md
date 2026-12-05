@@ -39,7 +39,7 @@
 >   `--auth token|jwt|none`, `--auth-token`, `--jwt-secret`, and
 >   `--allow-unauthenticated-bind`; required by default on the HTTP-family MCP
 >   transports, and a non-loopback bind with no credential refuses to start.
->   `apexe a2a` uses token/JWT authentication and binds loopback by default. See F4 §4.1
+>   `callpact a2a` uses token/JWT authentication and binds loopback by default. See F4 §4.1
 >   and user-manual §10.
 > - **`governance` holds three modules, not two.** `acl`, `audit`, and
 >   `path_guard` — the last added in 0.7.0, always-on with no flag, checking
@@ -58,8 +58,8 @@
 >   only. Post-dates this document; see user-manual §9.6.
 > - **The `nom` dependency was removed.** GNU flags are extracted via regex only
 >   (`src/scanner/parsers/gnu.rs::extract_flags`).
-> - **A2A shipped.** It is listed as non-goal NG4 in §3.2 below. `apexe a2a`
->   arrived in 0.3.0 and shares `build_executor` with `apexe serve`.
+> - **A2A shipped.** It is listed as non-goal NG4 in §3.2 below. `callpact a2a`
+>   arrived in 0.3.0 and shares `build_executor` with `callpact serve`.
 
 ---
 
@@ -186,7 +186,7 @@ apexe v0.1.1 is approximately 9,500 lines of Rust across 393 tests. It successfu
 | G4 | Implement apcore Module trait for CLI subprocess execution | Enable middleware, registry, executor integration |
 | G5 | Migrate errors to apcore ModuleError + ErrorCode | Unified error model across ecosystem |
 | G6 | Preserve scanner engine unchanged | Scanner is the unique value; no regressions |
-| G7 | Maintain CLI interface compatibility | `apexe scan/serve/list/config` commands unchanged |
+| G7 | Maintain CLI interface compatibility | `callpact scan/serve/list/config` commands unchanged |
 | G8 | Delete replaced code, reduce total LOC | Less code to maintain |
 
 ### 3.2 Non-Goals
@@ -307,7 +307,7 @@ sequenceDiagram
     participant MCP as apcore-mcp Server
     participant Agent as AI Agent
 
-    User->>CLI: apexe scan git docker
+    User->>CLI: callpact scan git docker
     CLI->>Scanner: scan(["git", "docker"])
     Scanner-->>CLI: Vec<ScannedCLITool>
     CLI->>Adapter: convert(ScannedCLITool)
@@ -315,7 +315,7 @@ sequenceDiagram
     CLI->>Writer: write(modules, output_dir)
     Writer-->>CLI: Vec<WriteResult>
 
-    User->>CLI: apexe serve --transport http
+    User->>CLI: callpact serve --transport http
     CLI->>Registry: register(CliModule) for each binding
     CLI->>MCP: APCoreMCP::builder().backend(executor).build()
     MCP-->>CLI: Server running
@@ -764,17 +764,17 @@ ApexeConfig    ──[contains]──────────> apcore::Config
 ### 7.3 CLI Interface (Unchanged)
 
 ```
-apexe scan <tools...> [--output-dir PATH] [--depth N] [--no-cache] [--format json|yaml|table]
-apexe serve [--transport stdio|http|sse] [--host ADDR] [--port N] [--explorer] [--name NAME]
-apexe list [--format json|table] [--bindings-dir PATH]
-apexe config [--show] [--init]
+callpact scan <tools...> [--output-dir PATH] [--depth N] [--no-cache] [--format json|yaml|table]
+callpact serve [--transport stdio|http|sse] [--host ADDR] [--port N] [--explorer] [--name NAME]
+callpact list [--format json|table] [--bindings-dir PATH]
+callpact config [--show] [--init]
 ```
 
 **New CLI flags in v0.1.0** (see As-built note: `--require-auth` and `--sandbox`
 were not built; transport auth is delegated to the apcore library API and
 subprocess isolation is always-on):
-- `apexe scan --verify` -- Run verification on generated output
-- `apexe scan --dry-run` -- Preview output without writing files
+- `callpact scan --verify` -- Run verification on generated output
+- `callpact scan --dry-run` -- Preview output without writing files
 
 ---
 
@@ -783,7 +783,7 @@ subprocess isolation is always-on):
 ### 8.1 Scan Flow (End-to-End)
 
 ```
-Input: apexe scan git docker --verify
+Input: callpact scan git docker --verify
 
 1. CLI parses args → ScanArgs { tools: ["git", "docker"], verify: true }
 2. ScanOrchestrator.scan(tools) → Vec<ScannedCLITool>
@@ -810,7 +810,7 @@ Input: apexe scan git docker --verify
 ### 8.2 Serve Flow (End-to-End)
 
 ```
-Input: apexe serve --transport http --port 8000 --explorer
+Input: callpact serve --transport http --port 8000 --explorer
 
 1. CLI parses args → ServeArgs
 2. Load binding YAML files from bindings_dir → Vec<ScannedModule> (via DisplayResolver)
@@ -1020,7 +1020,7 @@ cargo test --all-features
 | Delete `src/serve/` (except config_gen.rs) | F4 | F4 |
 | Write MCP integration tests (~10 tests) | F4 | F4 |
 
-**Milestone**: `apexe serve` uses apcore-mcp for all transports.
+**Milestone**: `callpact serve` uses apcore-mcp for all transports.
 
 ### Phase 5: Governance (Week 5-6)
 

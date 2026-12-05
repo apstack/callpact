@@ -1,7 +1,7 @@
 //! Policy authorship: the commands that write an ACL, as distinct from the
 //! commands that report one.
 //!
-//! `apexe scan` produces an inventory — which routes exist, what each one does.
+//! `callpact scan` produces an inventory — which routes exist, what each one does.
 //! It does not decide who may run them, and it used to write that decision
 //! anyway, so every scan edited the policy as a side effect of learning about a
 //! tool. The split here is by authority:
@@ -50,7 +50,7 @@ pub enum AclCommand {
 pub struct AclInitArgs {
     /// Grant model for the local shell.
     ///
-    /// `developer` (default) lets the local shell — the shims and `apexe exec`
+    /// `developer` (default) lets the local shell — the shims and `callpact exec`
     /// — run whatever this machine installed, except the destructive and
     /// network-reaching routes the policy denies to every caller. `strict`
     /// grants nothing implicitly: name the modules the local shell may run in
@@ -111,7 +111,7 @@ pub struct AclExplainArgs {
     pub module_id: String,
 
     /// Caller identity to evaluate as: `local` (this machine's shims and
-    /// `apexe exec`) or `@external` (an unauthenticated serve/a2a client).
+    /// `callpact exec`) or `@external` (an unauthenticated serve/a2a client).
     #[arg(long, default_value = "local")]
     pub caller: String,
 
@@ -150,7 +150,7 @@ impl AclInitArgs {
         }
         write_policy(&starter, &path)?;
         println!(
-            "Wrote {} ({} profile). Review it before relying on it; `apexe acl sync` \
+            "Wrote {} ({} profile). Review it before relying on it; `callpact acl sync` \
              maintains the denials from now on.",
             path.display(),
             match self.profile {
@@ -169,7 +169,7 @@ impl AclSyncArgs {
             .unwrap_or_else(|| config.config_dir.join("acl.yaml"));
         anyhow::ensure!(
             path.exists(),
-            "{} does not exist. Run `apexe acl init` first: sync refreshes the \
+            "{} does not exist. Run `callpact acl init` first: sync refreshes the \
              denials of an existing policy and never creates one.",
             path.display()
         );
@@ -286,7 +286,7 @@ fn report_unadmitted(modules: &[ScannedModule], acl: &AclManager, path: &Path) {
     println!("  {}", shown.join(", "));
     println!(
         "  This is what a corpus change looks like before the allow rule is \
-         regenerated. Run `apexe acl init --force` (or `apexe scan <tool> \
+         regenerated. Run `callpact acl init --force` (or `callpact scan <tool> \
          --write-acl`) to rebuild it from the current annotations in {}.",
         path.display()
     );

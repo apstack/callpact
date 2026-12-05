@@ -282,7 +282,7 @@ def capture_supplement(agent: str, events: list[dict], case: dict, environment: 
 
 
 def check_native_prerequisites(case: dict, attempt: Path) -> None:
-    command = ['apexe', 'exec', '--acl', case['acl']]
+    command = ['callpact', 'exec', '--acl', case['acl']]
     if case.get('bindings_override'):
         command += ['--bindings-dir', case['bindings_override']]
     results = []
@@ -308,7 +308,7 @@ def run_case(root: Path, manifest: dict, case: dict, timeout: float) -> dict:
         before = binding_hashes(Path(case['bindings']))
         version = subprocess.check_output([case['agent'], '--version'], text=True, timeout=30).strip()
         result['agent_version'] = version
-        result['apexe_version'] = subprocess.check_output(['apexe', '--version'], text=True, timeout=30).strip()
+        result['apexe_version'] = subprocess.check_output(['callpact', '--version'], text=True, timeout=30).strip()
         command, environment = launch_arguments(manifest, case)
         write_json(attempt/'launch.json', {'arguments': command, 'agent_version': version,
                                          'opencode_config': opencode_config(manifest, case) if case['agent']=='opencode' else None})

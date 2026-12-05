@@ -27,7 +27,7 @@ fn fixture() -> TempDir {
 }
 
 fn command(home: &TempDir) -> Command {
-    let mut command = Command::cargo_bin("apexe").unwrap();
+    let mut command = Command::cargo_bin("callpact").unwrap();
     command.env("HOME", home.path()).current_dir(home.path());
     for name in [
         "RUST_LOG",

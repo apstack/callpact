@@ -150,7 +150,7 @@ fn test_scan_docker() {
 }
 
 /// Regression (#20): scan the real `find` on this host, build its module the
-/// way `apexe scan` does, and run it — for BOTH classes of dash-token.
+/// way `callpact scan` does, and run it — for BOTH classes of dash-token.
 ///
 /// This is deliberately end to end. `find`'s options and predicates render
 /// correctly as strings under any ordering, so a string assertion on the argv

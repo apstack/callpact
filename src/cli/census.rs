@@ -10,7 +10,7 @@
 //!
 //! Nothing here executes a command or scans one: the census reads directory
 //! entries and the decisions already computed for `list --verbose`. Turning an
-//! `unscanned` entry into a usable route is `apexe scan <tool>`, which is the
+//! `unscanned` entry into a usable route is `callpact scan <tool>`, which is the
 //! operator's call — a machine has thousands of executables and probing all of
 //! them is neither cheap nor side-effect free.
 
@@ -30,7 +30,7 @@ pub(super) struct Census {
     pub granted: Vec<String>,
     /// Has a binding the caller's policy refuses.
     pub denied: Vec<String>,
-    /// No binding at all — `apexe scan <tool>` is the missing step.
+    /// No binding at all — `callpact scan <tool>` is the missing step.
     pub unscanned: Vec<String>,
 }
 
@@ -64,7 +64,10 @@ pub(super) fn path_executables(directories: &[PathBuf]) -> BTreeMap<String, Path
             let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
                 continue;
             };
-            if name == "apexe" || found.contains_key(name) || !is_executable_file(&path) {
+            if super::is_main_command_name(name.as_ref())
+                || found.contains_key(name)
+                || !is_executable_file(&path)
+            {
                 continue;
             }
             found.insert(name.to_string(), path);
@@ -131,7 +134,7 @@ pub(super) fn bound_tool_names(modules: &[ScannedModule]) -> BTreeMap<String, Ve
 ///
 /// A tool is `granted` when *any* of its routes is allowed, because that is the
 /// question the operator is asking ("can I run this command?"); a tool whose
-/// every route is refused is `denied`, and `apexe acl explain <module-id>` names
+/// every route is refused is `denied`, and `callpact acl explain <module-id>` names
 /// the rule responsible.
 pub(super) fn collect(
     directories: &[PathBuf],
@@ -207,7 +210,7 @@ pub(super) fn print(census: &Census, format: &str) -> anyhow::Result<()> {
     );
     println!();
     println!("`granted` and `denied` name bound tools; `denied` is a policy decision, not a");
-    println!("scan gap. `unscanned` is the scan gap: `apexe scan <tool>` covers one at a time.");
+    println!("scan gap. `unscanned` is the scan gap: `callpact scan <tool>` covers one at a time.");
     Ok(())
 }
 

@@ -86,12 +86,12 @@ directly, or the test proves the backend works and says nothing about apexe's
 translation:
 
 ```bash
-apexe exec --dry-run -- /bin/sh -c 'echo x > /etc/sandbox-probe'   # expect sandbox.backend = bwrap
-apexe exec --dry-run -- /bin/sh -c 'echo x > /tmp/ok'             # expect sandbox.enforcement = enforcing
+callpact exec --dry-run -- /bin/sh -c 'echo x > /etc/sandbox-probe'   # expect sandbox.backend = bwrap
+callpact exec --dry-run -- /bin/sh -c 'echo x > /tmp/ok'             # expect sandbox.enforcement = enforcing
 ```
 
 *(spec)* `exec --dry-run` gains a `sandbox: {backend, enforcement}` field; until
-it lands, the equivalent check is `apexe sandbox check`.
+it lands, the equivalent check is `callpact sandbox check`.
 
 The class of command this exists for:
 
@@ -162,7 +162,7 @@ Consequences:
    test both the original and resolved spelling, exactly as the market tools
    do: Gemini's `resolveToRealPath` emits both, and `nono` explicitly resolves
    `/tmp` to `/private/tmp` and emits both.
-3. `apexe sandbox check` reports `sandbox-exec` as `enforcing` only after the
+3. `callpact sandbox check` reports `sandbox-exec` as `enforcing` only after the
    canonical probe passes. It reports `advisory` only when no backend passes or
    the selected backend cannot express the policy. The reason must name the
    failed probe.
@@ -192,7 +192,7 @@ transcript in a description.
 | 3 | Declared `capabilities` match what the backend can express; a policy needing an absent capability yields `Refusal`, not a dropped entry | unit test with a policy containing `no_access` inside a granted root |
 | 4 | `translate()` is deterministic: identical inputs produce the same policy digest and non-volatile argv | unit test, run twice and compared |
 | 5 | `sandbox.required` + unavailable backend refuses **before** spawning | unit test asserting the spawn function was not called |
-| 6 | Probes A and B both hold through `apexe exec` | integration test, Linux or macOS (`sandbox-exec`/`nono`) with canonical paths |
+| 6 | Probes A and B both hold through `callpact exec` | integration test, Linux or macOS (`sandbox-exec`/`nono`) with canonical paths |
 | 7 | Probe C fails under the backend, and the failure is attributable to the kernel (`EACCES`), not to a wrapper script exiting early | integration test, Linux or macOS (`sandbox-exec`/`nono`) with canonical paths |
 | 8 | `audit.jsonl` carries `sandbox_probe` at startup and the five `sandbox_*` fields on every execution, with `sandbox_outcome` never silently `applied` when the backend was not used | integration test reading the file |
 | 9 | A call the operator did not select is **not** wrapped, and a call they did select is (selection rules: `docs/sandbox.md` §6) | integration test asserting the backend never runs for `cli.ls` |
@@ -291,7 +291,7 @@ The rule:
 | Situation | Test behaviour |
 |---|---|
 | Backend not installed | skip, with the probe's `reason` in the skip message |
-| No macOS backend passes its probe | skip layer 4; assert `apexe sandbox check` reports `advisory` **and** names the reason; `sandbox-exec`/`nono` with canonical paths are candidates, not presumed inert |
+| No macOS backend passes its probe | skip layer 4; assert `callpact sandbox check` reports `advisory` **and** names the reason; `sandbox-exec`/`nono` with canonical paths are candidates, not presumed inert |
 | Third-party adapter absent or fails conformance | not selected; `required`/`auto` refuse; record the probe reason; never fall back to the host |
 | CI image without a user systemd manager | skip layer 4 and record why; do not add a CI-only code path |
 

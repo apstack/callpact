@@ -26,7 +26,7 @@ use tempfile::TempDir;
 
 /// Build a module with one variadic path-typed operand, the shape a real scan
 /// produces: `x-apexe-path` sits on `items`, because it is each element that
-/// names a path rather than the list of them. `apexe scan rm` emits exactly
+/// names a path rather than the list of them. `callpact scan rm` emits exactly
 /// this for `rm`'s `file`.
 ///
 /// `readonly` is what selects which of the guard's two lists binds the call —
@@ -48,20 +48,18 @@ fn path_taking_module(id: &str, description: &str, readonly: bool) -> ScannedMod
         }),
         json!({ "type": "object" }),
         vec!["demo".to_string()],
-        // Both wrap `echo`: this example is about which paths are admitted,
-        // not about the command. A real binding points at the actual binary.
+        // Both wrap `echo`, which never modifies the supplied path. The writer
+        // probe selects write-mode path checks without a destructive effect.
         "exec:///bin/echo".to_string(),
     );
     module.annotations = Some(ModuleAnnotations {
         readonly,
-        destructive: !readonly,
-        requires_approval: !readonly,
         ..Default::default()
     });
     module
 }
 
-/// Register a reader and a writer through the same pipeline `apexe scan` uses:
+/// Register a reader and a writer through the same pipeline `callpact scan` uses:
 /// build a `ScannedModule`, write it as a `.binding.yaml`, load it back.
 ///
 /// No ACL is attached. Everything refused below is refused by the path guard
@@ -281,7 +279,8 @@ mod tests {
 
         // A reader may name a system path; a writer may not.
         assert!(call("demo.read", "/etc/hosts".into()).await.is_ok());
-        assert!(call("demo.write", "/etc/hosts".into()).await.is_err());
+        let denied = call("demo.write", "/etc/hosts".into()).await.unwrap_err();
+        assert_eq!(denied.code, apcore::ErrorCode::ACLDenied);
 
         // Credentials bind both.
         let key = home.join(".ssh/id_rsa").display().to_string();

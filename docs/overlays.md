@@ -2,7 +2,7 @@
 
 > **Where a new entry goes.** apexe ships no overlays; the corpus is the
 > [cli-permissions](https://github.com/aiperceivable/cli-permissions)
-> repository, obtained during `apexe init` and cached locally. A first online
+> repository, obtained during `callpact init` and cached locally. A first online
 > custom scan can also acquire it automatically.
 > Write and verify an entry there. This document is the procedure
 > for doing so, and it applies wherever the file ends up — including
@@ -15,7 +15,7 @@ That power is the reason this document exists. A wrong overlay is worse than no 
 The corpus's legacy `confidence: verified` field records an author claim and
 requires provenance. apexe caps resulting source-derived flag confidence at
 `high`. Runtime `verified` confidence is earned through explicit cases and
-matching digests with `apexe verify --record`; see [verification](verification.md).
+matching digests with `callpact verify --record`; see [verification](verification.md).
 A bounded case certifies its declared inputs/outputs, so the authoring procedure
 still establishes full flag coverage, conflicts and native capabilities.
 
@@ -47,7 +47,7 @@ requires `"2.0"`:
 > **Status: preview, not yet a published format.** This build loads 2.0 files,
 > but `tool-overlay.schema.json` still pins `1.0`/`1.1` and — because it sets
 > `additionalProperties: false` — rejects both `commands` and `global_flags`.
-> Use 2.0 files only for local experiments (`apexe scan --overlay`,
+> Use 2.0 files only for local experiments (`callpact scan --overlay`,
 > `~/.apexe/overlays/`); do not add one to the corpus until the schema and
 > [overlay-consumers.md](overlay-consumers.md) describe the same surface.
 
@@ -80,20 +80,20 @@ Consequences worth stating plainly:
   overlay declares the ones the operator means to allow.
 - **Undeclared routes are evidence, not stubs.** They are dropped from the
   registry and listed in `metadata.scan_inventory` and by
-  `apexe list --diagnostics`. They cannot be executed, advertised to an agent,
+  `callpact list --diagnostics`. They cannot be executed, advertised to an agent,
   or restored by `--scanned`; `--scanned` lowers the grammar bar for *declared*
   routes and never widens the set.
 - **Partial coverage is a legitimate configuration.** Opening `git status` and
   leaving everything else closed is the ordinary way to use a governance layer;
-  `apexe env` prints the admitted route count per command, and calls to
+  `callpact env` prints the admitted route count per command, and calls to
   undeclared routes are refused with the reason.
 - **The ACL is a second gate, not the gate.** A `cli.<tool>.<route>` grant in
-  `acl.yaml` is necessary and not sufficient: `apexe exec` and the shims resolve
+  `acl.yaml` is necessary and not sufficient: `callpact exec` and the shims resolve
   the invocation against this declared surface *before* policy is evaluated, so
   an allow for a route left closed here is refused as a coverage gap, not as a
   policy denial (`details.layer: coverage` in the JSON envelope, and
   `general_invalid_input` rather than `general_internal_error`). Two reports
-  keep the pair honest: `apexe list --diagnostics` shows the routes each overlay
+  keep the pair honest: `callpact list --diagnostics` shows the routes each overlay
   left closed and any ACL target that matches no loaded module, and
   [the user manual](user-manual.md#coverage-policy-and-access-are-three-gates) documents
   the order in which the two gates are evaluated.
@@ -101,17 +101,17 @@ Consequences worth stating plainly:
 ## Initializing from a corpus and packaging it
 
 ```bash
-apexe init
-apexe init --format json
+callpact init
+callpact init --format json
 # Update rules and refresh unchanged bindings originally created by init.
-apexe init --refresh
+callpact init --refresh
 # Use another corpus repository, including a fork or a private mirror.
-apexe init --overlays https://github.com/acme/team-corpus
+callpact init --overlays https://github.com/acme/team-corpus
 # Install one published release archive.
-apexe init --overlays https://github.com/acme/team-corpus/releases/download/v0.2.0/team-corpus.tar.gz
-apexe init --overlays ./team-corpus-v0.2.0.tar.gz
+callpact init --overlays https://github.com/acme/team-corpus/releases/download/v0.2.0/team-corpus.tar.gz
+callpact init --overlays ./team-corpus-v0.2.0.tar.gz
 # Use a specific local Git source or exact commit.
-apexe init --overlays ../cli-permissions --ref <COMMIT>
+callpact init --overlays ../cli-permissions --ref <COMMIT>
 ```
 
 The default source is the newest GitHub release archive of the configured
@@ -161,20 +161,20 @@ Managed corpora are loaded after packaged sources and before configured
 Automatic acquisition never changes which corpora are installed: when any
 managed corpus exists, a scan uses it and does not also fetch the configured
 default, even if the configuration names a different repository. Adding or
-replacing a corpus is an explicit `apexe init`.
+replacing a corpus is an explicit `callpact init`.
 `init --refresh` regenerates unchanged init-owned bindings; custom or edited
 bindings need an explicit targeted rescan. Enabled shims then need
-`apexe env --reload`. The old `apexe overlays` command is removed. See the
-[init reference](user-manual.md#410-apexe-init).
+`callpact env --reload`. The old `callpact overlays` command is removed. See the
+[init reference](user-manual.md#410-callpact-init).
 
 During local overlay development, read the checkout directly:
 
 ```bash
-APEXE_OVERLAY_DIRS=../cli-permissions/overlays apexe scan ls --no-cache
+APEXE_OVERLAY_DIRS=../cli-permissions/overlays callpact scan ls --no-cache
 ```
 
 This reads uncommitted edits without installing a snapshot. The variable affects
-only that command; rescan after each overlay change. `apexe init --overlays
+only that command; rescan after each overlay change. `callpact init --overlays
 ../cli-permissions` instead initializes from the local Git repository's committed
 snapshot and checks rules against installed tools.
 
@@ -501,7 +501,7 @@ An overlay has three possible destinations, and they cost different amounts.
 
 **`~/.apexe/overlays/*.{json,yaml}` — no code change, no rebuild.** The directory
 is read at scan time, so dropping a file there is enough: the next
-`apexe scan <tool>` picks it up. It also *outranks* the built-ins at equal match
+`callpact scan <tool>` picks it up. It also *outranks* the built-ins at equal match
 strength, so this is where a local correction or a distributed corpus belongs.
 `--overlay <PATH>` is the same thing for one invocation, and outranks both.
 
@@ -548,7 +548,7 @@ Restating an annotation is part of that: dropping `destructive` from a copy of
 `cp@bsd` demotes the command to the name-based inference, which does not know
 `cp` or `mv`.
 
-`apexe scan` reports both mistakes as warnings on the tool it scanned, naming
+`callpact scan` reports both mistakes as warnings on the tool it scanned, naming
 the two files and, for the second case, counting what was dropped:
 
 ```text
@@ -579,7 +579,7 @@ describe, so nothing is displaced.
 7. Choose `authoritative` only if the overlay enumerates the option set completely; otherwise `merge`.
    Amending an existing entry means copying it whole — see
    [Amending a corpus entry from your own directory](#amending-a-corpus-entry-from-your-own-directory).
-8. Test it with `apexe scan <tool> --overlay <file> --no-cache`. **`--no-cache` is not optional here** — see below.
+8. Test it with `callpact scan <tool> --overlay <file> --no-cache`. **`--no-cache` is not optional here** — see below.
 9. Open a pull request against [cli-permissions](https://github.com/aiperceivable/cli-permissions). Nothing is needed to use it locally — `~/.apexe/overlays/` picks it up as soon as it is on disk.
 10. Run `cargo test` in apexe with `APEXE_TEST_CORPUS` pointing at your corpus, so the tests that assert against real entries actually run.
 
@@ -590,7 +590,7 @@ Overlays are applied at scan tier 4. A cached scan result is replayed from tier
 in the output is a `Using cached scan result` line that looks like good news:
 
 ```bash
-apexe scan tar --overlay ./tar@bsd.json --no-cache --output-dir ./out
+callpact scan tar --overlay ./tar@bsd.json --no-cache --output-dir ./out
 ```
 
 Confirm it actually ran by looking for `Applying curated overlay` in the log and
