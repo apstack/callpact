@@ -37,7 +37,9 @@ impl Fixture {
             .env("SHELL", "/bin/sh")
             .env("PATH", "/usr/bin:/bin")
             .env("RUST_LOG", "error")
+            .env_remove("CALLPACT_SHIM_DIR")
             .env_remove("APEXE_SHIM_DIR")
+            .env_remove("CALLPACT_BINDINGS_DIR")
             .env_remove("APEXE_BINDINGS_DIR")
             .env_remove("APCORE_CONFIG")
             .current_dir(self.home.path());
@@ -57,7 +59,7 @@ impl Fixture {
                 ])
                 .unwrap(),
             )
-            .env("APEXE_SHIM_DIR", self.directory());
+            .env("CALLPACT_SHIM_DIR", self.directory());
         command
     }
 
@@ -410,7 +412,7 @@ fn test_env_check_uses_installed_bindings_pattern_and_explicit_acl() {
     });
     fixture
         .check()
-        .env("APEXE_BINDINGS_DIR", "/ignored-bindings")
+        .env("CALLPACT_BINDINGS_DIR", "/ignored-bindings")
         .assert()
         .success();
     std::fs::remove_file(acl).unwrap();
@@ -441,7 +443,7 @@ fn test_env_check_supports_custom_shim_directory_and_environment() {
         .command()
         .args(["env", "--check"])
         .env("PATH", &directory)
-        .env("APEXE_SHIM_DIR", &directory)
+        .env("CALLPACT_SHIM_DIR", &directory)
         .assert()
         .success();
     fixture
@@ -476,7 +478,9 @@ fn test_env_check_missing_installation_creates_only_diagnostic_logs() {
     Command::cargo_bin("callpact")
         .unwrap()
         .env("HOME", home.path())
+        .env_remove("CALLPACT_SHIM_DIR")
         .env_remove("APEXE_SHIM_DIR")
+        .env_remove("CALLPACT_BINDINGS_DIR")
         .env_remove("APEXE_BINDINGS_DIR")
         .env_remove("APCORE_CONFIG")
         .args(["env", "--check"])
@@ -496,10 +500,10 @@ fn test_env_check_reports_path_environment_mismatch() {
         .check()
         .args(["--shim-dir"])
         .arg(fixture.directory())
-        .env("APEXE_SHIM_DIR", "/different-shims")
+        .env("CALLPACT_SHIM_DIR", "/different-shims")
         .assert()
         .code(1)
-        .stdout(contains("[FAIL] PATH APEXE_SHIM_DIR"));
+        .stdout(contains("[FAIL] PATH CALLPACT_SHIM_DIR"));
 }
 
 #[test]

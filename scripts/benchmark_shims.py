@@ -61,7 +61,7 @@ def measure(apexe, corpus, repetitions):
         (work / "sample.txt").write_text("one\n\ntwo\n", encoding="utf-8")
         environment = {
             "HOME": str(home), "PATH": os.defpath, "LC_ALL": "C", "LANG": "C",
-            "RUST_LOG": "error", "APEXE_OVERLAY_DIRS": str(corpus),
+            "RUST_LOG": "error", "CALLPACT_OVERLAY_DIRS": str(corpus),
         }
         for command in ([apexe, "scan", "cat", "head", "ls", "--no-cache"], [apexe, "env", "--enable", "--shell", "sh"]):
             result, _ = invoke(command, environment, work)

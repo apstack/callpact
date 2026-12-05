@@ -1029,11 +1029,12 @@ pub(super) fn spawn_with_io(
         if let Some(path) = environment.path {
             command.env("PATH", path);
         }
-        let delegation_key = crate::governance::delegation::DELEGATION_ENV;
+        let delegation_key = crate::environment::DELEGATION;
+        command.env_remove(delegation_key.legacy);
         if let Some(grant) = environment.delegation {
-            command.env(delegation_key, grant);
+            command.env(delegation_key.preferred, grant);
         } else {
-            command.env_remove(delegation_key);
+            command.env_remove(delegation_key.preferred);
         }
     } else {
         command.env_clear();

@@ -60,7 +60,8 @@ impl Fixture {
         let mut command = Command::cargo_bin("callpact").unwrap();
         command
             .env("HOME", self.home.path())
-            .env("APEXE_OVERLAY_DIRS", "")
+            .env("CALLPACT_OVERLAY_DIRS", "")
+            .env_remove("CALLPACT_BINDINGS_DIR")
             .env_remove("APEXE_BINDINGS_DIR")
             .env_remove("APCORE_CONFIG")
             .env("RUST_LOG", "error")

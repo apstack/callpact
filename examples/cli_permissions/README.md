@@ -37,7 +37,7 @@ From the CallPact checkout, use a sibling working directory directly while editi
 overlays:
 
 ```bash
-APEXE_OVERLAY_DIRS=../cli-permissions/overlays callpact scan ls --no-cache
+CALLPACT_OVERLAY_DIRS=../cli-permissions/overlays callpact scan ls --no-cache
 ```
 
 This includes uncommitted edits and requires no corpus installation or update.
@@ -66,7 +66,7 @@ git -C ../cli-permissions checkout 6686d7aaca2f21dbeeec67c5b7dcda3d7e2bbf54
 CLI_PERMISSIONS_DIR=../cli-permissions ./examples/cli_permissions/run.sh
 ```
 
-The script sets `APEXE_OVERLAY_DIRS` only for its own commands, so it does not
+The script sets `CALLPACT_OVERLAY_DIRS` only for its own commands, so it does not
 change your standing configuration. It scans into `./output/cli-permissions/`,
 prints the generated ACL decision for each module, and prints a Claude Desktop
 or Cursor-compatible MCP configuration that includes `--acl`.

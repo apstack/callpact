@@ -40,11 +40,13 @@ impl Fixture {
     fn std_command(&self) -> std::process::Command {
         let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_callpact"));
         command
-            .env("APEXE_OFFLINE", "true")
+            .env("CALLPACT_OFFLINE", "true")
             .env("HOME", self.home.path())
             .env("PATH", without_shim_dir())
             .env("SHELL", "/bin/sh")
+            .env_remove("CALLPACT_BINDINGS_DIR")
             .env_remove("APEXE_BINDINGS_DIR")
+            .env_remove("CALLPACT_SHIM_DIR")
             .env_remove("APEXE_SHIM_DIR")
             .env_remove("APCORE_CONFIG")
             .env("RUST_LOG", "info")
@@ -140,6 +142,7 @@ impl Fixture {
         command
             .env("HOME", self.home.path())
             .env("SHELL", "/bin/sh")
+            .env_remove("CALLPACT_BINDINGS_DIR")
             .env_remove("APEXE_BINDINGS_DIR")
             .env_remove("APCORE_CONFIG")
             .env("RUST_LOG", "info")
@@ -176,7 +179,7 @@ fn test_activation_script_sources_current_shell_idempotently_without_rehash() {
             // Zsh reads startup files from ZDOTDIR even when HOME is overridden.
             .env("ZDOTDIR", fixture.home.path())
             .env("PATH", "/opt/added-at-runtime:/usr/bin:/bin")
-            .env_remove("APEXE_SHIM_DIR").current_dir(fixture.home.path())
+            .env_remove("CALLPACT_SHIM_DIR").env_remove("APEXE_SHIM_DIR").current_dir(fixture.home.path())
             .args(["-c", "cat /dev/null; . \"$1\" || exit; . \"$1\" || exit; command -v cat; printf '%s\\n' \"$PATH\"; printf 'sourced\\n' | cat", "shell"])
             .arg(fixture.shims().join("activate")).assert().success().stderr("")
             .stdout(format!("{}/cat\n{}:/opt/added-at-runtime:/usr/bin:/bin\nsourced\n", fixture.shims().display(), fixture.shims().display()));
@@ -190,8 +193,8 @@ fn test_activation_script_refuses_invalid_manifest_without_changing_path() {
     fixture.enable();
     std::fs::write(fixture.shims().join(".apexe-shims.json"), "invalid").unwrap();
     Command::new("/bin/sh").env("HOME", fixture.home.path()).env("PATH", "/usr/bin:/bin")
-        .env_remove("APEXE_SHIM_DIR").current_dir(fixture.home.path())
-        .args(["-c", "if . \"$1\"; then exit 99; fi; test \"$PATH\" = /usr/bin:/bin && test -z \"$APEXE_SHIM_DIR\"", "shell"])
+        .env_remove("CALLPACT_SHIM_DIR").env_remove("APEXE_SHIM_DIR").current_dir(fixture.home.path())
+        .args(["-c", "if . \"$1\"; then exit 99; fi; test \"$PATH\" = /usr/bin:/bin && test -z \"$CALLPACT_SHIM_DIR\"", "shell"])
         .arg(fixture.shims().join("activate")).assert().success();
 }
 
@@ -330,18 +333,44 @@ fn test_deactivation_script_restores_the_shell_without_uninstalling() {
 }
 
 #[test]
+fn test_activation_exports_and_restores_both_shim_directory_variables() {
+    let fixture = Fixture::new();
+    fixture.write("cli.cat", "cat", "/bin/cat", file_schema(), true);
+    fixture.enable();
+    Command::new("/bin/sh")
+        .env("HOME", fixture.home.path())
+        .env("PATH", "/usr/bin:/bin")
+        .env("APEXE_SHIM_DIR", "legacy-value")
+        .env("CALLPACT_SHIM_DIR", "preferred-value")
+        .current_dir(fixture.home.path())
+        .args([
+            "-c",
+            r#". "$1" || exit
+               test "$CALLPACT_SHIM_DIR" = "$3" && test "$APEXE_SHIM_DIR" = "$3" || exit 99
+               . "$2" || exit
+               test "$CALLPACT_SHIM_DIR" = preferred-value && test "$APEXE_SHIM_DIR" = legacy-value"#,
+            "shell",
+        ])
+        .arg(fixture.shims().join("activate"))
+        .arg(fixture.shims().join("deactivate"))
+        .arg(fixture.shims())
+        .assert()
+        .success();
+}
+
+#[test]
 fn test_deactivation_restores_unset_and_empty_environment_variables() {
     for original in [
-        "unset PATH APEXE_SHIM_DIR",
-        "export PATH='' APEXE_SHIM_DIR=''",
+        "unset PATH CALLPACT_SHIM_DIR",
+        "export PATH='' CALLPACT_SHIM_DIR=''",
     ] {
         let fixture = Fixture::new();
         fixture.write("cli.cat", "cat", "/bin/cat", file_schema(), true);
         fixture.enable();
         let expected = if original.starts_with("unset") {
-            "test -z \"${PATH+x}\" && test -z \"${APEXE_SHIM_DIR+x}\""
+            "test -z \"${PATH+x}\" && test -z \"${CALLPACT_SHIM_DIR+x}\""
         } else {
-            "test \"${PATH+x}\" = x && test -z \"$PATH\" && test \"${APEXE_SHIM_DIR+x}\" = x && test -z \"$APEXE_SHIM_DIR\""
+            "test \"${PATH+x}\" = x && test -z \"$PATH\" && test \"${CALLPACT_SHIM_DIR+x}\" = x && test -z \"$CALLPACT_SHIM_DIR\""
         };
         Command::new("/bin/sh")
             .env("HOME", fixture.home.path())
@@ -364,8 +393,8 @@ fn test_deactivation_handles_automatic_startup_activation() {
     fixture.write("cli.cat", "cat", "/bin/cat", file_schema(), true);
     fixture.enable();
     Command::new("/bin/sh").env("HOME", fixture.home.path()).env("PATH", "/usr/bin:/bin")
-        .env_remove("APEXE_SHIM_DIR").current_dir(fixture.home.path())
-        .args(["-c", ". \"$1\" || exit; test \"$_APEXE_ACTIVE_SHIM_DIR\" = \"$APEXE_SHIM_DIR\" || exit 99; . \"$2\" || exit; test \"$PATH\" = /usr/bin:/bin && test -z \"${APEXE_SHIM_DIR+x}\"", "shell"])
+        .env_remove("CALLPACT_SHIM_DIR").env_remove("APEXE_SHIM_DIR").current_dir(fixture.home.path())
+        .args(["-c", ". \"$1\" || exit; test \"$_APEXE_ACTIVE_SHIM_DIR\" = \"$CALLPACT_SHIM_DIR\" || exit 99; . \"$2\" || exit; test \"$PATH\" = /usr/bin:/bin && test -z \"${CALLPACT_SHIM_DIR+x}\"", "shell"])
         .arg(fixture.home.path().join(".profile")).arg(fixture.shims().join("deactivate"))
         .assert().success();
 }
@@ -385,7 +414,7 @@ fn test_deactivation_restores_the_shell_even_when_the_startup_block_changed() {
         .replace("# >>> apexe shims", "# >>> changed");
     std::fs::write(startup, text).unwrap();
     Command::new("/bin/sh").env("HOME", fixture.home.path()).env("PATH", "/usr/bin:/bin")
-        .env_remove("APEXE_SHIM_DIR").current_dir(fixture.home.path())
+        .env_remove("CALLPACT_SHIM_DIR").env_remove("APEXE_SHIM_DIR").current_dir(fixture.home.path())
         .args(["-c", ". \"$1\" || exit; . \"$2\" || exit; test \"$PATH\" = /usr/bin:/bin && test -z \"${_APEXE_ACTIVE_SHIM_DIR+x}\"", "shell"])
         .arg(fixture.shims().join("activate")).arg(fixture.shims().join("deactivate"))
         .assert().success();
@@ -406,8 +435,8 @@ fn test_activation_bootstrap_enables_disables_and_reenables_from_source() {
     let startup = fixture.home.path().join(".profile");
     std::fs::write(&startup, "# Keep startup text\n").unwrap();
     Command::new("/bin/sh").env("HOME", fixture.home.path()).env("SHELL", "/bin/sh")
-        .env("PATH", &path).env_remove("APEXE_SHIM_DIR").current_dir(fixture.home.path())
-        .args(["-c", "original=$PATH; . \"$1\" || exit; . \"$1\" || exit; printf 'bootstrapped\\n' | cat; . \"$2\" || exit; . \"$2\" || exit; test \"$PATH\" = \"$original\" && test -z \"${APEXE_SHIM_DIR+x}\" || exit 99; . \"$1\" || exit; test \"$(command -v cat)\" = \"$3\" || exit 98; . \"$2\"", "shell"])
+        .env("PATH", &path).env_remove("CALLPACT_SHIM_DIR").env_remove("APEXE_SHIM_DIR").current_dir(fixture.home.path())
+        .args(["-c", "original=$PATH; . \"$1\" || exit; . \"$1\" || exit; printf 'bootstrapped\\n' | cat; . \"$2\" || exit; . \"$2\" || exit; test \"$PATH\" = \"$original\" && test -z \"${CALLPACT_SHIM_DIR+x}\" || exit 99; . \"$1\" || exit; test \"$(command -v cat)\" = \"$3\" || exit 98; . \"$2\"", "shell"])
         .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/activate.sh"))
         .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/deactivate.sh"))
         .arg(fixture.shims().join("cat"))
@@ -437,6 +466,7 @@ fn test_deactivation_helper_refuses_without_a_selected_directory() {
         .env("HOME", fixture.home.path())
         .env("SHELL", "/bin/sh")
         .env("PATH", "/usr/bin:/bin")
+        .env_remove("CALLPACT_SHIM_DIR")
         .env_remove("APEXE_SHIM_DIR")
         .current_dir(fixture.home.path())
         .args(["-c", ". \"$1\"", "shell"])
@@ -470,8 +500,8 @@ fn test_deactivation_bootstrap_restores_environment_after_manual_disable() {
     ])
     .unwrap();
     Command::new("/bin/sh").env("HOME", fixture.home.path()).env("SHELL", "/bin/sh")
-        .env("PATH", &path).env_remove("APEXE_SHIM_DIR").current_dir(fixture.home.path())
-        .args(["-c", "original=$PATH; . \"$1\" || exit; command callpact env --disable || exit; . \"$2\" || exit; test \"$PATH\" = \"$original\" && test -z \"${APEXE_SHIM_DIR+x}\" && test -z \"${_APEXE_ACTIVE_SHIM_DIR+x}\"", "shell"])
+        .env("PATH", &path).env_remove("CALLPACT_SHIM_DIR").env_remove("APEXE_SHIM_DIR").current_dir(fixture.home.path())
+        .args(["-c", "original=$PATH; . \"$1\" || exit; command callpact env --disable || exit; . \"$2\" || exit; test \"$PATH\" = \"$original\" && test -z \"${CALLPACT_SHIM_DIR+x}\" && test -z \"${_APEXE_ACTIVE_SHIM_DIR+x}\"", "shell"])
         .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/activate.sh"))
         .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/deactivate.sh"))
         .assert().success();
@@ -488,8 +518,8 @@ fn test_persistent_source_scripts_survive_leaving_the_shell() {
     assert!(activate.is_file());
     assert!(deactivate.is_file());
     Command::new("/bin/sh").env("HOME", fixture.home.path()).env("SHELL", "/bin/sh")
-        .env("PATH", "/usr/bin:/bin").env_remove("APEXE_SHIM_DIR").current_dir(fixture.home.path())
-        .args(["-c", "original=$PATH; . \"$1\" || exit; . \"$2\" || exit; test \"$PATH\" = \"$original\" || exit 99; . \"$1\" || exit; printf 'persistent\\n' | cat; . \"$2\" || exit; . \"$2\" || exit; test \"$PATH\" = \"$original\" && test -z \"${APEXE_SHIM_DIR+x}\"", "shell"])
+        .env("PATH", "/usr/bin:/bin").env_remove("CALLPACT_SHIM_DIR").env_remove("APEXE_SHIM_DIR").current_dir(fixture.home.path())
+        .args(["-c", "original=$PATH; . \"$1\" || exit; . \"$2\" || exit; test \"$PATH\" = \"$original\" || exit 99; . \"$1\" || exit; printf 'persistent\\n' | cat; . \"$2\" || exit; . \"$2\" || exit; test \"$PATH\" = \"$original\" && test -z \"${CALLPACT_SHIM_DIR+x}\"", "shell"])
         .arg(&activate).arg(&deactivate).assert().success().stdout("persistent\n");
     assert!(activate.is_file());
     assert!(deactivate.is_file());
@@ -504,7 +534,7 @@ fn test_persistent_source_scripts_preserve_python_venv_function_and_environment(
     fixture.enable();
     Command::new("/bin/sh").env("HOME", fixture.home.path()).env("SHELL", "/bin/sh")
         .env("PATH", "/venv/bin:/usr/bin:/bin").env("VIRTUAL_ENV", "/venv")
-        .env_remove("APEXE_SHIM_DIR").current_dir(fixture.home.path())
+        .env_remove("CALLPACT_SHIM_DIR").env_remove("APEXE_SHIM_DIR").current_dir(fixture.home.path())
         .args(["-c", "deactivate() { printf 'venv function\\n'; }; . \"$1\" || exit; . \"$2\" || exit; test \"$VIRTUAL_ENV\" = /venv && test \"$PATH\" = /venv/bin:/usr/bin:/bin || exit 99; deactivate", "shell"])
         .arg(fixture.home.path().join(".apexe/bin/apexe-activate.sh"))
         .arg(fixture.home.path().join(".apexe/bin/apexe-deactivate.sh"))
@@ -526,7 +556,7 @@ fn test_deactivation_keeps_path_entries_added_after_activation() {
         .env("HOME", fixture.home.path())
         .env("SHELL", "/bin/sh")
         .env("PATH", "/usr/bin:/bin")
-        .env_remove("APEXE_SHIM_DIR")
+        .env_remove("CALLPACT_SHIM_DIR").env_remove("APEXE_SHIM_DIR")
         .current_dir(fixture.home.path())
         .args([
             "-c",
@@ -552,7 +582,7 @@ fn test_deactivation_fallback_keeps_path_entries_added_after_activation() {
         .env("HOME", fixture.home.path())
         .env("SHELL", "/bin/sh")
         .env("PATH", "/usr/bin:/bin")
-        .env_remove("APEXE_SHIM_DIR")
+        .env_remove("CALLPACT_SHIM_DIR").env_remove("APEXE_SHIM_DIR")
         .current_dir(fixture.home.path())
         .args([
             "-c",
@@ -667,11 +697,12 @@ fn test_persistent_source_scripts_isolate_custom_shim_installations() {
         .env("HOME", fixture.home.path())
         .env("SHELL", "/bin/sh")
         .env("PATH", "/usr/bin:/bin")
+        .env_remove("CALLPACT_SHIM_DIR")
         .env_remove("APEXE_SHIM_DIR")
         .current_dir(fixture.home.path())
         .args([
             "-c",
-            ". \"$1\" || exit; test \"$APEXE_SHIM_DIR\" = \"$3\" || exit 99; . \"$2\"",
+            ". \"$1\" || exit; test \"$CALLPACT_SHIM_DIR\" = \"$3\" || exit 99; . \"$2\"",
             "shell",
         ])
         .arg(scripts.join("apexe-activate.sh"))
@@ -703,6 +734,7 @@ fn test_activation_script_quotes_custom_directory_without_executing_path_text() 
     Command::new("/bin/sh")
         .env("HOME", fixture.home.path())
         .env("PATH", "/usr/bin:/bin")
+        .env_remove("CALLPACT_SHIM_DIR")
         .env_remove("APEXE_SHIM_DIR")
         .current_dir(fixture.home.path())
         .args(["-c", ". \"$1\" || exit; printf 'safe\\n' | cat", "shell"])
@@ -1152,6 +1184,7 @@ fn test_enable_new_bash_terminal_loads_shims_and_keeps_runtime_path() {
     let output = Command::new("/bin/bash")
         .env("HOME", fixture.home.path())
         .env("PATH", "/opt/runtime-added:/usr/bin:/bin")
+        .env_remove("CALLPACT_SHIM_DIR")
         .env_remove("APEXE_SHIM_DIR")
         .current_dir(fixture.home.path())
         .args(["--noprofile", "--rcfile"])
@@ -1201,6 +1234,7 @@ fn test_enable_new_zsh_terminal_automatically_loads_shims() {
         .env("HOME", fixture.home.path())
         .env("ZDOTDIR", fixture.home.path())
         .env("PATH", "/usr/bin:/bin")
+        .env_remove("CALLPACT_SHIM_DIR")
         .env_remove("APEXE_SHIM_DIR")
         .current_dir(fixture.home.path())
         .args(["-i", "-c", "cat sample.txt"])
@@ -1285,6 +1319,7 @@ fn test_reload_adds_commands_without_evaluating_activation() {
         .env("HOME", fixture.home.path())
         .env("SHELL", "/bin/bash")
         .env("PATH", "/usr/bin:/bin")
+        .env_remove("CALLPACT_SHIM_DIR")
         .env_remove("APEXE_SHIM_DIR")
         .current_dir(fixture.home.path())
         .args(["--noprofile", "--rcfile"])
@@ -1792,7 +1827,7 @@ async fn test_passthrough_result_has_no_captured_streams() {
 
 #[tokio::test]
 async fn test_stdin_inheritance_needs_no_module_capability() {
-    const PROBE_ENVIRONMENT: &str = "APEXE_TEST_CONTROLLED_STDIN_PROBE";
+    const PROBE_ENVIRONMENT: &str = "CALLPACT_TEST_CONTROLLED_STDIN_PROBE";
     if std::env::var_os(PROBE_ENVIRONMENT).is_none() {
         // Never let this in-process module inherit the developer's terminal.
         // Only the child probe executes it, with an explicit input pipe and EOF.
@@ -2108,7 +2143,7 @@ fn timed_out_child_pid(fixture: &Fixture, pid_file: &Path) -> i32 {
         let started = std::time::Instant::now();
         let assertion = fixture
             .shim("slow")
-            .env("APEXE_LOCAL_TIMEOUT", "5")
+            .env("CALLPACT_LOCAL_TIMEOUT", "5")
             .timeout(std::time::Duration::from_secs(15))
             .assert()
             .failure()
@@ -2765,7 +2800,7 @@ fn test_native_delegate_uses_the_selected_shim_directory_and_acl() {
     std::fs::remove_dir_all(fixture.shims()).unwrap();
     fixture
         .command()
-        .env("APEXE_SHIM_DIR", &custom)
+        .env("CALLPACT_SHIM_DIR", &custom)
         .args(["exec", "--acl"])
         .arg(&selected)
         .args([
@@ -2830,7 +2865,7 @@ fn test_native_delegate_timeout_cleans_up_the_grant() {
     std::fs::write(fixture.home.path().join("fixture.txt"), "fixture").unwrap();
     fixture
         .command()
-        .env("APEXE_LOCAL_TIMEOUT", "1")
+        .env("CALLPACT_LOCAL_TIMEOUT", "1")
         .args([
             "exec",
             "--",
@@ -3149,7 +3184,7 @@ fn test_shim_outlives_the_captured_timeout() {
     fixture.enable();
     fixture
         .shim("slow")
-        .env("APEXE_TIMEOUT", "1")
+        .env("CALLPACT_TIMEOUT", "1")
         .assert()
         .success()
         .stdout("finished\n");
@@ -3170,7 +3205,7 @@ fn test_shim_local_timeout_bounds_the_run() {
     fixture.enable();
     fixture
         .shim("slow")
-        .env("APEXE_LOCAL_TIMEOUT", "1")
+        .env("CALLPACT_LOCAL_TIMEOUT", "1")
         .assert()
         .failure()
         .stderr(predicates::str::contains("timed out after 1000ms"));

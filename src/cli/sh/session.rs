@@ -10,18 +10,17 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
-pub(crate) const SOCKET_ENV: &str = "APEXE_SESSION_SOCKET";
-pub(crate) const DAEMON_ENV: &str = "APEXE_SESSION_DAEMON";
-pub(crate) const CWD_ENV: &str = "APEXE_SESSION_CWD";
-pub(crate) const STOP_ENV: &str = "APEXE_SESSION_STOP";
-pub(crate) const IDLE_ENV: &str = "APEXE_SESSION_IDLE_SECONDS";
+use crate::environment::{
+    SESSION_CWD, SESSION_DAEMON, SESSION_IDLE_SECONDS, SESSION_SOCKET, SESSION_STOP,
+};
 
 pub(crate) fn run_client(socket: &Path, command: &str) -> anyhow::Result<i32> {
-    let cwd = std::env::var_os(CWD_ENV)
+    let cwd = SESSION_CWD
+        .get_os()
         .map(PathBuf::from)
         .unwrap_or(std::env::current_dir()?);
     let mut stream = connect_or_start(socket, &cwd)?;
-    if std::env::var_os(STOP_ENV).is_some() {
+    if SESSION_STOP.get_os().is_some() {
         writeln!(stream, "{}", json!({"stop": true}))?;
         return Ok(0);
     }
@@ -36,7 +35,8 @@ pub(crate) fn run_client(socket: &Path, command: &str) -> anyhow::Result<i32> {
 }
 
 pub(crate) fn run_daemon(socket: &Path) -> anyhow::Result<i32> {
-    let cwd = std::env::var_os(CWD_ENV)
+    let cwd = SESSION_CWD
+        .get_os()
         .map(PathBuf::from)
         .unwrap_or(std::env::current_dir()?);
     let current = std::env::current_exe()?;
@@ -56,8 +56,8 @@ pub(crate) fn run_daemon(socket: &Path) -> anyhow::Result<i32> {
     let mut session = ShellSession::spawn(&shell, &cwd, &environment)?;
     let listener = bind_socket(socket)?;
     listener.set_nonblocking(true)?;
-    let idle = std::env::var(IDLE_ENV)
-        .ok()
+    let idle = SESSION_IDLE_SECONDS
+        .get()
         .and_then(|value| value.parse::<u64>().ok())
         .map(Duration::from_secs)
         .unwrap_or(Duration::from_secs(1800));
@@ -117,9 +117,9 @@ fn connect_or_start(socket: &Path, cwd: &Path) -> anyhow::Result<UnixStream> {
     let mut command = Command::new(executable);
     command
         .args(["sh"])
-        .env(SOCKET_ENV, socket)
-        .env(DAEMON_ENV, "1")
-        .env(CWD_ENV, cwd)
+        .env(SESSION_SOCKET.preferred, socket)
+        .env(SESSION_DAEMON.preferred, "1")
+        .env(SESSION_CWD.preferred, cwd)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
@@ -144,7 +144,7 @@ fn connect_or_start(socket: &Path, cwd: &Path) -> anyhow::Result<UnixStream> {
     anyhow::bail!(
         "session daemon did not start at {}; set {} to a writable path",
         socket.display(),
-        SOCKET_ENV
+        SESSION_SOCKET.preferred
     )
 }
 

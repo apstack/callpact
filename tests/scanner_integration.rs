@@ -27,17 +27,17 @@ fn test_config() -> (TempDir, ApexeConfig) {
 ///
 /// apexe ships no overlays — the corpus lives in the `cli-permissions`
 /// repository — so a test asserting something about a real entry needs it on
-/// disk. `APEXE_TEST_CORPUS` names it (CI sets that); otherwise a sibling
+/// disk. `CALLPACT_TEST_CORPUS` names it (CI sets that); otherwise a sibling
 /// checkout is used, which is the ordinary local layout.
 ///
 /// **Set but missing panics**, because a test that silently skips forever
 /// reports green while covering nothing.
 fn corpus_dir() -> Option<std::path::PathBuf> {
-    if let Some(configured) = std::env::var_os("APEXE_TEST_CORPUS") {
+    if let Some(configured) = std::env::var_os("CALLPACT_TEST_CORPUS") {
         let path = std::path::PathBuf::from(configured);
         assert!(
             path.is_dir(),
-            "APEXE_TEST_CORPUS points at {}, which is not a directory",
+            "CALLPACT_TEST_CORPUS points at {}, which is not a directory",
             path.display()
         );
         return Some(path);

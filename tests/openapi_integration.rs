@@ -335,6 +335,7 @@ async fn test_cli_mcp_discovers_and_forwards_effective_openapi_parameters() {
         .env("HOME", dir.path())
         .env("NO_PROXY", LOOPBACK_NO_PROXY)
         .env("no_proxy", LOOPBACK_NO_PROXY)
+        .env_remove("CALLPACT_BINDINGS_DIR")
         .env_remove("APEXE_BINDINGS_DIR")
         .current_dir(dir.path())
         .args([

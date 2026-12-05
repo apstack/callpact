@@ -176,11 +176,11 @@ def a2a_demo(command, environment, work, api, shared):
             wait_for_health(url, process)
             for skill, arguments in [("api.get_pet", {"id":"42", "q":"from-a2a"}),
                                      ("api.create_pet", {"name":"example-a2a"})]:
-                response = a2a_request(url, environment["APEXE_AUTH_TOKEN"], skill, arguments)
+                response = a2a_request(url, environment["CALLPACT_AUTH_TOKEN"], skill, arguments)
                 if response.get("result", {}).get("status", {}).get("state") != "TASK_STATE_COMPLETED":
                     raise RuntimeError("Imported A2A operation failed")
             count = len(api["calls"])
-            denied = a2a_request(url, environment["APEXE_AUTH_TOKEN"], "api.delete_pet", {"id":"42"})
+            denied = a2a_request(url, environment["CALLPACT_AUTH_TOKEN"], "api.delete_pet", {"id":"42"})
             if denied.get("result", {}).get("status", {}).get("state") != "TASK_STATE_REJECTED" or len(api["calls"]) != count:
                 raise RuntimeError("A2A ACL denial must stop the upstream DELETE request")
             return {"authenticated":True, "read":True, "json_body":True, "delete_denied":True}
@@ -216,7 +216,7 @@ def run(apexe, surface, remote):
         # Keep them direct even when the workstation has a system proxy,
         # matching the environment scripts/runtime_validation.py builds.
         environment = {"HOME":str(root), "PATH":os.defpath, "RUST_LOG":"error", "LC_ALL":"C",
-                       "APEXE_OPENAPI_TOKEN":api["api_token"], "APEXE_AUTH_TOKEN":secrets.token_urlsafe(24),
+                       "CALLPACT_OPENAPI_TOKEN":api["api_token"], "CALLPACT_AUTH_TOKEN":secrets.token_urlsafe(24),
                        "NO_PROXY":"127.0.0.1,localhost,::1", "no_proxy":"127.0.0.1,localhost,::1"}
         source = api["url"] + "/openapi.json" if remote else str(directory / "openapi.json")
         shared = ["--openapi", source, "--openapi-base-url", api["url"], "--acl", str(directory / "acl.yaml")]

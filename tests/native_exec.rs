@@ -39,8 +39,10 @@ impl Fixture {
                 )
                 .unwrap_or_default(),
             )
+            .env_remove("CALLPACT_BINDINGS_DIR")
             .env_remove("APEXE_BINDINGS_DIR")
             .env_remove("APCORE_CONFIG")
+            .env_remove("CALLPACT_SHIM_DIR")
             .env_remove("APEXE_SHIM_DIR")
             .current_dir(self.home.path());
         command
@@ -785,7 +787,7 @@ fn test_exec_native_installed_shim_path_is_skipped_and_removed_route_stays_refus
     fixture
         .command()
         .env("PATH", format!("{}:/usr/bin:/bin", shims.display()))
-        .env("APEXE_SHIM_DIR", &shims)
+        .env("CALLPACT_SHIM_DIR", &shims)
         .args(["exec", "--", "cat"])
         .write_stdin("ok\n")
         .assert()

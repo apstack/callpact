@@ -77,9 +77,9 @@ impl AuthMode {
 pub struct AuthOptions {
     /// Explicit `--auth <mode>`. `None` means "use the per-transport default".
     pub mode: Option<AuthMode>,
-    /// Explicit `--auth-token`, or `APEXE_AUTH_TOKEN`.
+    /// Explicit `--auth-token`, or `CALLPACT_AUTH_TOKEN`.
     pub token: Option<String>,
-    /// Explicit `--jwt-secret`, or `APEXE_JWT_SECRET`.
+    /// Explicit `--jwt-secret`, or `CALLPACT_JWT_SECRET`.
     pub jwt_secret: Option<String>,
     /// The separate acknowledgement `--auth none` needs on a non-loopback
     /// bind. A `--disable-*` flag gets copied out of a tutorial once and then
@@ -273,7 +273,7 @@ fn resolve_jwt(secret: Option<&str>) -> Result<ResolvedAuth, ModuleError> {
         ModuleError::new(
             ErrorCode::GeneralInvalidInput,
             "`--auth jwt` needs a signing secret: pass `--jwt-secret <value>` or set \
-             APEXE_JWT_SECRET."
+             CALLPACT_JWT_SECRET."
                 .to_string(),
         )
     })?;
@@ -468,7 +468,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_a_configured_token_with_surrounding_whitespace_still_authenticates() {
-        // End-to-end: APEXE_AUTH_TOKEN="abc123\n" must still let a client
+        // End-to-end: CALLPACT_AUTH_TOKEN="abc123\n" must still let a client
         // presenting the clean "abc123" bearer token through.
         let opts = AuthOptions {
             token: Some(" abc123\n".to_string()),

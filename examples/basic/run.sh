@@ -5,7 +5,8 @@ set -euo pipefail
 OUTPUT_DIR="./output"
 BINDINGS_DIR="$OUTPUT_DIR/modules"
 ACL_PATH="${HOME}/.apexe/acl.yaml"
-PORT="${APEXE_EXAMPLE_PORT:-8000}"
+PORT="${CALLPACT_EXAMPLE_PORT-${APEXE_EXAMPLE_PORT-}}"
+PORT="${PORT:-8000}"
 
 echo "=== Step 1: Scan tools ==="
 echo "  ls   — options and operands; schema depends on your implementation"

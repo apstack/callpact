@@ -298,8 +298,8 @@ class RuntimeValidation:
             "PATH": os.pathsep.join(dict.fromkeys(directories)),
             "TMPDIR": str(self.root),
             "LC_ALL": "C",
-            "APEXE_OFFLINE": "true",
-            "APEXE_OVERLAY_DIRS": "",
+            "CALLPACT_OFFLINE": "true",
+            "CALLPACT_OVERLAY_DIRS": "",
             "SHELL": "/bin/bash",
             # Keep loopback fixtures direct even when the workstation has a system proxy.
             "NO_PROXY": "127.0.0.1,localhost,::1",

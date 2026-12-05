@@ -122,7 +122,8 @@ fn retain_installed_routes(
     commands: &mut BTreeMap<String, Vec<Route>>,
     bindings: &Path,
 ) -> anyhow::Result<()> {
-    let directory = std::env::var_os("APEXE_SHIM_DIR")
+    let directory = crate::environment::SHIM_DIR
+        .get_os()
         .map(PathBuf::from)
         .unwrap_or_else(crate::runtime_path::default_shim_dir);
     if !directory
@@ -219,7 +220,8 @@ async fn resolve_invocation(
                 replay.argv_mut(),
                 &analysis_modules,
                 manifest,
-                &std::env::var_os("APEXE_SHIM_DIR")
+                &crate::environment::SHIM_DIR
+                    .get_os()
                     .map(PathBuf::from)
                     .unwrap_or_else(crate::runtime_path::default_shim_dir),
                 acl,

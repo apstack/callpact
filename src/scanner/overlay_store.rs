@@ -477,7 +477,7 @@ mod tests {
     /// The corpus these tests read, or `None` when this checkout has none.
     ///
     /// apexe ships no overlays: the corpus is a separate repository, so a test
-    /// that needs real entries needs it on disk. `APEXE_TEST_CORPUS` names it —
+    /// that needs real entries needs it on disk. `CALLPACT_TEST_CORPUS` names it —
     /// CI sets that — and otherwise a sibling `cli-permissions` checkout is
     /// found, which is the ordinary local layout.
     ///
@@ -487,11 +487,11 @@ mod tests {
     /// absent is a plain skip — a developer without the corpus, not a broken
     /// pipeline.
     fn corpus_dir() -> Option<PathBuf> {
-        if let Some(configured) = std::env::var_os("APEXE_TEST_CORPUS") {
+        if let Some(configured) = crate::environment::TEST_CORPUS.get_os() {
             let path = PathBuf::from(configured);
             assert!(
                 path.is_dir(),
-                "APEXE_TEST_CORPUS points at {}, which is not a directory",
+                "CALLPACT_TEST_CORPUS points at {}, which is not a directory",
                 path.display()
             );
             return Some(path);

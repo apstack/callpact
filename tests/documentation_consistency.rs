@@ -371,7 +371,7 @@ fn test_user_manual_documents_execution_surfaces_and_a2a_compatibility() {
     let (_, a2a) = manual.split_once("## 11. A2A Server").unwrap();
     let (a2a, _) = a2a.split_once("## 12.").unwrap();
     assert!(a2a.contains("does not support the complete A2A 1.0 interface"));
-    assert!(a2a.contains("Authorization: Bearer ${APEXE_AUTH_TOKEN"));
+    assert!(a2a.contains("Authorization: Bearer ${CALLPACT_AUTH_TOKEN"));
     assert!(a2a.contains("\"method\": \"message/send\""));
 }
 
@@ -402,7 +402,7 @@ fn test_user_manual_documents_transport_authentication() {
         "docs/user-manual.md must state the header the generated token goes in"
     );
     assert!(
-        manual.contains("--auth-token") && manual.contains("APEXE_AUTH_TOKEN"),
+        manual.contains("--auth-token") && manual.contains("CALLPACT_AUTH_TOKEN"),
         "docs/user-manual.md must document both ways to pin the token"
     );
 

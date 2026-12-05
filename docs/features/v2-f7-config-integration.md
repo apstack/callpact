@@ -118,26 +118,26 @@ pub fn load_config(
         }
     }
 
-    // Step 2: Override from env vars (APEXE_* prefix)
-    if let Ok(val) = std::env::var("APEXE_BINDINGS_DIR") {
+    // Step 2: Override from env vars (CALLPACT_* prefix)
+    if let Ok(val) = std::env::var("CALLPACT_BINDINGS_DIR") {
         config.bindings_dir = PathBuf::from(val);
     }
-    if let Ok(val) = std::env::var("APEXE_CACHE_DIR") {
+    if let Ok(val) = std::env::var("CALLPACT_CACHE_DIR") {
         config.cache_dir = PathBuf::from(val);
     }
-    if let Ok(val) = std::env::var("APEXE_LOG_LEVEL") {
+    if let Ok(val) = std::env::var("CALLPACT_LOG_LEVEL") {
         config.log_level = val;
     }
-    if let Ok(val) = std::env::var("APEXE_TIMEOUT") {
+    if let Ok(val) = std::env::var("CALLPACT_TIMEOUT") {
         match val.parse::<u64>() {
             Ok(t) => config.default_timeout = t,
-            Err(_) => tracing::warn!("Invalid APEXE_TIMEOUT value: {val}, using default"),
+            Err(_) => tracing::warn!("Invalid CALLPACT_TIMEOUT value: {val}, using default"),
         }
     }
-    if let Ok(val) = std::env::var("APEXE_SCAN_DEPTH") {
+    if let Ok(val) = std::env::var("CALLPACT_SCAN_DEPTH") {
         match val.parse::<u32>() {
             Ok(d) if (1..=5).contains(&d) => config.scan_depth = d,
-            _ => tracing::warn!("Invalid APEXE_SCAN_DEPTH, using default"),
+            _ => tracing::warn!("Invalid CALLPACT_SCAN_DEPTH, using default"),
         }
     }
 
@@ -263,11 +263,11 @@ pub struct Cli {
 
 | Variable | Config Field | Type | Default |
 |---|---|---|---|
-| `APEXE_BINDINGS_DIR` | `bindings_dir` | PathBuf | `~/.apexe/bindings` |
-| `APEXE_CACHE_DIR` | `cache_dir` | PathBuf | `~/.apexe/cache` |
-| `APEXE_LOG_LEVEL` | `log_level` | String | `"warn"` |
-| `APEXE_TIMEOUT` | `default_timeout` | u64 | `30` |
-| `APEXE_SCAN_DEPTH` | `scan_depth` | u32 | `2` |
+| `CALLPACT_BINDINGS_DIR` | `bindings_dir` | PathBuf | `~/.apexe/bindings` |
+| `CALLPACT_CACHE_DIR` | `cache_dir` | PathBuf | `~/.apexe/cache` |
+| `CALLPACT_LOG_LEVEL` | `log_level` | String | `"warn"` |
+| `CALLPACT_TIMEOUT` | `default_timeout` | u64 | `30` |
+| `CALLPACT_SCAN_DEPTH` | `scan_depth` | u32 | `2` |
 
 ---
 
@@ -298,8 +298,8 @@ The 14 existing config tests are modified to account for the new `core_config` f
 | `test_core_config_loaded_when_file_exists` | apcore.yaml present | core_config is Some |
 | `test_core_config_none_when_file_missing` | No apcore.yaml | core_config is None |
 | `test_core_config_accessor_returns_default` | No apcore.yaml | core_config() returns default CoreConfig |
-| `test_env_var_scan_depth_override` | APEXE_SCAN_DEPTH=3 | scan_depth = 3 |
-| `test_env_var_scan_depth_invalid_range` | APEXE_SCAN_DEPTH=10 | scan_depth = 2 (default) |
+| `test_env_var_scan_depth_override` | CALLPACT_SCAN_DEPTH=3 | scan_depth = 3 |
+| `test_env_var_scan_depth_invalid_range` | CALLPACT_SCAN_DEPTH=10 | scan_depth = 2 (default) |
 | `test_cli_timeout_override` | timeout=60 in overrides | default_timeout = 60 |
 | `test_scan_args_verify_flag` | --verify | args.verify = true |
 | `test_scan_args_dry_run_flag` | --dry-run | args.dry_run = true |
@@ -319,7 +319,7 @@ The 14 existing config tests are modified to account for the new `core_config` f
 
 ### New Capability
 
-- `APEXE_SCAN_DEPTH` environment variable (was only available via CLI override before).
+- `CALLPACT_SCAN_DEPTH` environment variable (was only available via CLI override before).
 - `--timeout` global flag (was only available via env var before).
 - `--verify` and `--dry-run` flags on `callpact scan`.
 - Optional `~/.apexe/apcore.yaml` for ecosystem-wide settings.

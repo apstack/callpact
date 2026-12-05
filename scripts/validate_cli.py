@@ -491,7 +491,7 @@ def validate_shells(session, fixture):
         active = {
             **session.environment,
             "PATH": str(shim) + ":" + session.environment["PATH"],
-            "APEXE_SHIM_DIR": str(shim),
+            "CALLPACT_SHIM_DIR": str(shim),
         }
         session.run(
             "env check " + shell, ["env", "--check", "--shim-dir", shim], env=active
@@ -689,7 +689,7 @@ def validate_agent_shell(session, fixture):
             "cli.toy",
         ],
     )
-    environment = {**session.environment, "APEXE_SHIM_DIR": str(shim)}
+    environment = {**session.environment, "CALLPACT_SHIM_DIR": str(shim)}
     for fmt in ["text", "json"]:
         session.run(
             "agent shell check " + fmt,
@@ -734,7 +734,7 @@ def validate_agent_shell(session, fixture):
         ["hook", "claude", "--persistent"],
         env=environment,
         stdin=persistent_event,
-        check=contains("APEXE_SESSION_SOCKET"),
+        check=contains("CALLPACT_SESSION_SOCKET"),
     )
     antigravity_event = (
         '{"toolCall":{"name":"run_command","args":{"CommandLine":"toy --ready"}}}'
@@ -755,7 +755,7 @@ def validate_agent_shell(session, fixture):
         ["hook", "antigravity", "--persistent"],
         env=environment,
         stdin=antigravity_persistent_event,
-        check=contains("APEXE_SESSION_SOCKET"),
+        check=contains("CALLPACT_SESSION_SOCKET"),
     )
     for host in ["opencode", "pi", "codex", "claude", "antigravity"]:
         session.run(

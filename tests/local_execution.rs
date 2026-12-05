@@ -31,6 +31,7 @@ fn fixture() -> TempDir {
 fn command(home: &TempDir) -> Command {
     let mut cmd = Command::cargo_bin("callpact").unwrap();
     cmd.env("HOME", home.path())
+        .env_remove("CALLPACT_BINDINGS_DIR")
         .env_remove("APEXE_BINDINGS_DIR")
         .env_remove("APCORE_CONFIG")
         .env("RUST_LOG", "info")
@@ -61,8 +62,8 @@ fn test_exec_captured_uses_default_timeout_instead_of_local_timeout() {
         .write(&[module], &home.path().join(".apexe/bindings"), false)
         .unwrap();
     command(&home)
-        .env("APEXE_TIMEOUT", "1")
-        .env("APEXE_LOCAL_TIMEOUT", "0")
+        .env("CALLPACT_TIMEOUT", "1")
+        .env("CALLPACT_LOCAL_TIMEOUT", "0")
         .args(["exec", "cli.sleep", "--input", r#"{"seconds":2}"#])
         .assert()
         .failure()

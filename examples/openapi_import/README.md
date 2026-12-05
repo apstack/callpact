@@ -49,7 +49,7 @@ Replace the source and origin with your API's values, and review a policy that
 names only the operations the agent should call:
 
 ```bash
-# Supply your API credential in APEXE_OPENAPI_TOKEN.
+# Supply your API credential in CALLPACT_OPENAPI_TOKEN.
 callpact serve --openapi ./openapi.json \
   --openapi-base-url https://api.example.com --acl ./acl.yaml --no-log-arguments
 

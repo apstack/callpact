@@ -56,7 +56,8 @@ fn interface_commands(command: &clap::Command, prefix: &str, result: &mut Vec<Va
 #[test]
 fn test_all_cli_parameters_have_passing_runtime_scenarios() {
     let repository = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let output = std::env::var_os("APEXE_RUNTIME_REPORT_DIR")
+    let output = std::env::var_os("CALLPACT_RUNTIME_REPORT_DIR")
+        .or_else(|| std::env::var_os("APEXE_RUNTIME_REPORT_DIR"))
         .map(PathBuf::from)
         .unwrap_or_else(|| repository.join("target/runtime-validation"));
     std::fs::create_dir_all(&output).unwrap();
@@ -80,7 +81,10 @@ fn test_all_cli_parameters_have_passing_runtime_scenarios() {
         .arg(output.join("cli.json"))
         .current_dir(&repository)
         .timeout(Duration::from_secs(300));
-    if let Ok(shells) = std::env::var("APEXE_RUNTIME_REQUIRED_SHELLS") {
+    if let Some(shells) = std::env::var_os("CALLPACT_RUNTIME_REQUIRED_SHELLS")
+        .or_else(|| std::env::var_os("APEXE_RUNTIME_REQUIRED_SHELLS"))
+        .and_then(|value| value.into_string().ok())
+    {
         for shell in shells.split(',').filter(|shell| !shell.is_empty()) {
             check.args(["--require-shell", shell]);
         }

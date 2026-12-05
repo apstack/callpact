@@ -36,11 +36,14 @@ impl Fixture {
     fn command(&self) -> Command {
         let mut command = Command::cargo_bin("callpact").unwrap();
         command
-            .env("APEXE_OFFLINE", "true")
+            .env("CALLPACT_OFFLINE", "true")
             .env("HOME", self.home.path())
             .env("SHELL", "/bin/sh")
+            .env_remove("CALLPACT_REAL_SHELL")
             .env_remove("APEXE_REAL_SHELL")
+            .env_remove("CALLPACT_SHIM_DIR")
             .env_remove("APEXE_SHIM_DIR")
+            .env_remove("CALLPACT_BINDINGS_DIR")
             .env_remove("APEXE_BINDINGS_DIR")
             .env_remove("APCORE_CONFIG")
             .env("RUST_LOG", "error")
@@ -53,8 +56,11 @@ impl Fixture {
         command
             .env("HOME", self.home.path())
             .env("SHELL", "/bin/sh")
+            .env_remove("CALLPACT_REAL_SHELL")
             .env_remove("APEXE_REAL_SHELL")
+            .env_remove("CALLPACT_SHIM_DIR")
             .env_remove("APEXE_SHIM_DIR")
+            .env_remove("CALLPACT_BINDINGS_DIR")
             .env_remove("APEXE_BINDINGS_DIR")
             .env_remove("APCORE_CONFIG")
             .env("RUST_LOG", "error")
@@ -215,7 +221,7 @@ impl Fixture {
                 ])
                 .unwrap(),
             )
-            .env("APEXE_SHIM_DIR", self.shims());
+            .env("CALLPACT_SHIM_DIR", self.shims());
         command
     }
 }
@@ -436,13 +442,13 @@ fn test_sh_inherits_local_environment_for_shim_commands() {
     fixture.add_script(
         "cli.apxeenv",
         "apxeenv",
-        "printf '%s' \"$APEXE_TEST_SECRET\"",
+        "printf '%s' \"$CALLPACT_TEST_SECRET\"",
     );
     fixture.enable();
 
     fixture
         .command()
-        .env("APEXE_TEST_SECRET", "visible")
+        .env("CALLPACT_TEST_SECRET", "visible")
         .args(["sh", "-c", "apxeenv"])
         .assert()
         .success()
@@ -455,13 +461,13 @@ fn test_module_json_execution_keeps_the_scrubbed_environment() {
     fixture.add_script(
         "cli.apxeenv",
         "apxeenv",
-        "printf '%s' \"$APEXE_TEST_SECRET\"",
+        "printf '%s' \"$CALLPACT_TEST_SECRET\"",
     );
     fixture.enable();
 
     let output = fixture
         .command()
-        .env("APEXE_TEST_SECRET", "must-not-leak")
+        .env("CALLPACT_TEST_SECRET", "must-not-leak")
         .args([
             "exec",
             "cli.apxeenv",
@@ -545,14 +551,14 @@ fn test_locked_mode_can_be_enabled_through_the_entry_point_environment() {
 
     fixture
         .entry_command()
-        .env("APEXE_SHELL_LOCKED", "1")
+        .env("CALLPACT_SHELL_LOCKED", "1")
         .args(["-c", "apxepwd"])
         .assert()
         .success();
 
     fixture
         .entry_command()
-        .env("APEXE_SHELL_LOCKED", "1")
+        .env("CALLPACT_SHELL_LOCKED", "1")
         .args(["-c", "ls"])
         .assert()
         .code(127);
@@ -1273,7 +1279,7 @@ fn test_agent_write_codex_selects_the_resolved_real_shell() {
         let mut command = fixture.command();
         command.env("SHELL", shell);
         if let Some(real) = real_shell {
-            command.env("APEXE_REAL_SHELL", real);
+            command.env("CALLPACT_REAL_SHELL", real);
         }
         command
             .args(["agent", "codex", "--write"])
@@ -1499,7 +1505,7 @@ fn test_setup_plans_with_the_selected_shim_installation() {
     fixture
         .command()
         .env("PATH", bin)
-        .env("APEXE_SHIM_DIR", &selected)
+        .env("CALLPACT_SHIM_DIR", &selected)
         .args(["setup", "--dry-run"])
         .assert()
         .success()
@@ -1794,7 +1800,7 @@ fn test_claude_persistent_hook_routes_compound_commands_to_a_session() {
     let command = response["hookSpecificOutput"]["updatedInput"]["command"]
         .as_str()
         .unwrap();
-    assert!(command.contains("APEXE_SESSION_SOCKET"), "{command}");
+    assert!(command.contains("CALLPACT_SESSION_SOCKET"), "{command}");
     assert!(command.contains("cd /tmp && pwd"), "{command}");
 }
 
@@ -1899,7 +1905,7 @@ fn test_antigravity_persistent_hook_routes_compound_commands_to_a_session() {
     let response: Value = serde_json::from_slice(&output).unwrap();
     assert_eq!(response["decision"], "allow");
     let command = response["overwrite"]["CommandLine"].as_str().unwrap();
-    assert!(command.contains("APEXE_SESSION_SOCKET"), "{command}");
+    assert!(command.contains("CALLPACT_SESSION_SOCKET"), "{command}");
     assert!(command.contains("cd /tmp && pwd"), "{command}");
 }
 

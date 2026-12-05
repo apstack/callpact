@@ -53,15 +53,19 @@ impl Fixture {
         command
             .env("HOME", &self.home)
             .env("RUST_LOG", "error")
-            .env("APEXE_DEFAULT_OVERLAY_REPOSITORY", &self.repository)
+            .env("CALLPACT_DEFAULT_OVERLAY_REPOSITORY", &self.repository)
             .env(
                 "PATH",
                 format!("{}:/usr/bin:/bin", self.directory.path().display()),
             )
+            .env_remove("CALLPACT_OFFLINE")
             .env_remove("APEXE_OFFLINE")
+            .env_remove("CALLPACT_OVERLAY_DIRS")
             .env_remove("APEXE_OVERLAY_DIRS")
+            .env_remove("CALLPACT_BINDINGS_DIR")
             .env_remove("APEXE_BINDINGS_DIR")
             .env_remove("APCORE_CONFIG")
+            .env_remove("CALLPACT_SHIM_DIR")
             .env_remove("APEXE_SHIM_DIR")
             .current_dir(&self.home);
         command
@@ -306,7 +310,7 @@ fn test_init_explicit_source_and_pin_use_managed_committed_snapshot() {
     let fixture = Fixture::new();
     let output = fixture
         .command()
-        .env("APEXE_DEFAULT_OVERLAY_REPOSITORY", "/missing/default")
+        .env("CALLPACT_DEFAULT_OVERLAY_REPOSITORY", "/missing/default")
         .args(["init", "--overlays"])
         .arg(&fixture.repository)
         .args(["--ref", "HEAD", "--format", "json"])
@@ -398,7 +402,7 @@ fn test_init_default_source_failure_reports_conservative_fallback() {
     let fixture = Fixture::new();
     let output = fixture
         .command()
-        .env("APEXE_DEFAULT_OVERLAY_REPOSITORY", "/missing/rules")
+        .env("CALLPACT_DEFAULT_OVERLAY_REPOSITORY", "/missing/rules")
         .args(["init", "--format", "json"])
         .assert()
         .success()
@@ -419,7 +423,7 @@ fn test_init_offline_uses_configured_overlay_directory() {
     let fixture = Fixture::new();
     let output = fixture
         .command()
-        .env("APEXE_OVERLAY_DIRS", fixture.repository.join("overlays"))
+        .env("CALLPACT_OVERLAY_DIRS", fixture.repository.join("overlays"))
         .args(["init", "--offline", "--format", "json"])
         .assert()
         .success()
@@ -453,7 +457,7 @@ fn test_init_uses_clean_path_while_shims_are_active() {
     let shims = fixture.home.join(".apexe/bin");
     fixture
         .command()
-        .env("APEXE_SHIM_DIR", &shims)
+        .env("CALLPACT_SHIM_DIR", &shims)
         .env(
             "PATH",
             format!(
@@ -571,7 +575,7 @@ fn test_init_offline_default_falls_back_and_explicit_remote_fails() {
     let output = fixture
         .command()
         .env(
-            "APEXE_DEFAULT_OVERLAY_REPOSITORY",
+            "CALLPACT_DEFAULT_OVERLAY_REPOSITORY",
             "https://example.invalid/rules",
         )
         .args(["init", "--offline", "--format", "json"])
@@ -678,7 +682,7 @@ fn test_init_changed_default_source_does_not_reuse_old_named_corpus() {
     let report = fixture
         .command()
         .env(
-            "APEXE_DEFAULT_OVERLAY_REPOSITORY",
+            "CALLPACT_DEFAULT_OVERLAY_REPOSITORY",
             "https://example.invalid/new-rules",
         )
         .args(["init", "--offline", "--format", "json"])
@@ -697,7 +701,7 @@ fn test_init_changed_default_source_does_not_reuse_old_named_corpus() {
     fixture
         .command()
         .env(
-            "APEXE_DEFAULT_OVERLAY_REPOSITORY",
+            "CALLPACT_DEFAULT_OVERLAY_REPOSITORY",
             "https://example.invalid/new-rules",
         )
         .args(["init", "--offline", "--refresh"])

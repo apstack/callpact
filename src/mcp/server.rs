@@ -615,7 +615,7 @@ impl McpServerBuilder {
         format!(
             "Bearer token authentication enabled. Connect to http://{host}:{port} with header:\n\
              \x20   Authorization: Bearer {token}\n\
-             Pass --auth-token or set APEXE_AUTH_TOKEN to pin your own value, or --auth none to \
+             Pass --auth-token or set CALLPACT_AUTH_TOKEN to pin your own value, or --auth none to \
              disable.{caveat}"
         )
     }
@@ -1033,7 +1033,7 @@ mod tests {
         );
         assert!(notice.contains("http://127.0.0.1:9000"), "{notice}");
         assert!(notice.contains("--auth-token"), "{notice}");
-        assert!(notice.contains("APEXE_AUTH_TOKEN"), "{notice}");
+        assert!(notice.contains("CALLPACT_AUTH_TOKEN"), "{notice}");
     }
 
     fn announce(auth: &ResolvedAuth) -> String {

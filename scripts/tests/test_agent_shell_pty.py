@@ -27,16 +27,17 @@ class AgentShellPtyTests(unittest.TestCase):
             **os.environ,
             "HOME": str(self.home),
             "SHELL": "/bin/sh",
-            "APEXE_OFFLINE": "true",
+            "CALLPACT_OFFLINE": "true",
             "RUST_LOG": "error",
         }
         for name in (
-            "APEXE_REAL_SHELL",
-            "APEXE_SHIM_DIR",
-            "APEXE_BINDINGS_DIR",
+            "CALLPACT_REAL_SHELL",
+            "CALLPACT_SHIM_DIR",
+            "CALLPACT_BINDINGS_DIR",
             "APCORE_CONFIG",
         ):
             self.environment.pop(name, None)
+            self.environment.pop(name.replace("CALLPACT_", "APEXE_", 1), None)
         subprocess.run(
             [str(APEXE), "env", "--enable"],
             cwd=self.home,
@@ -177,7 +178,7 @@ bindings:
         output = self.run_pty(
             ["sh", "-c", "approval"],
             timeout=6,
-            extra_environment={"APEXE_APPROVAL_TIMEOUT_SECONDS": "1"},
+            extra_environment={"CALLPACT_APPROVAL_TIMEOUT_SECONDS": "1"},
         )
         self.assertIn("timed out after 1 seconds", output)
         self.assertNotIn("APPROVED", output)
@@ -239,7 +240,7 @@ bindings:
     def test_embedded_approval_decision_is_combined_in_both_modes(self):
         args = ["exec", "--", str(self.home / "find"), "embedded.txt", "-exec", "approval", ";"]
         path = str(self.home) + os.pathsep + self.environment["PATH"]
-        extra = {"PATH": path, "APEXE_APPROVAL_TIMEOUT_SECONDS": "1"}
+        extra = {"PATH": path, "CALLPACT_APPROVAL_TIMEOUT_SECONDS": "1"}
         audit_path = self.home.joinpath(".apexe/audit.jsonl")
         def grant_count():
             return audit_path.read_text().count('"decision":"delegate_grant"') if audit_path.exists() else 0

@@ -185,7 +185,7 @@ together with `callpact agent <host> --write` leaves the human shell outside the
 boundary while the agent's `apexe-sh` is inside it. Anything stronger needs an
 identity the wrapped process cannot mint: a separate Unix user, or a container
 with its own ACL and bindings, or the MCP/A2A caller identities, which are
-authenticated and do not exist on the local surface. An `APEXE_CALLER`-style
+authenticated and do not exist on the local surface. An `CALLPACT_CALLER`-style
 environment variable would be attribution, not enforcement — a process that can
 run the tool can also unset it.
 

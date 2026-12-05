@@ -19,12 +19,15 @@
 #   --ref <ref>        Pass to 'callpact setup': Git branch, tag or commit
 #   -h, --help         Show this message
 #
+# Set CALLPACT_RELEASE_REPOSITORY to install from a different GitHub repository.
+#
 # This script installs a binary and hands off. Everything about rules, ACL,
 # shims and agent hosts belongs to 'callpact setup', so the behaviour does not
 # freeze at the version of this script a user happened to download.
 set -eu
 
-REPOSITORY="${APEXE_RELEASE_REPOSITORY:-https://github.com/apstack/callpact}"
+REPOSITORY="${CALLPACT_RELEASE_REPOSITORY-${APEXE_RELEASE_REPOSITORY-}}"
+REPOSITORY="${REPOSITORY:-https://github.com/apstack/callpact}"
 VERSION=""
 PREFIX="${HOME}/.local/bin"
 RUN_SETUP=1

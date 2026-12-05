@@ -27,7 +27,7 @@ pub struct InitArgs {
     #[arg(long)]
     pub refresh: bool,
     /// Disable network downloads; cached and local Git sources still work.
-    #[arg(long, env = "APEXE_OFFLINE")]
+    #[arg(long, env = crate::environment::OFFLINE.selected_name())]
     pub offline: bool,
     /// Replace an installed corpus that uses the same name from another source.
     #[arg(long)]

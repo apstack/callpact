@@ -170,7 +170,7 @@ bindings need an explicit targeted rescan. Enabled shims then need
 During local overlay development, read the checkout directly:
 
 ```bash
-APEXE_OVERLAY_DIRS=../cli-permissions/overlays callpact scan ls --no-cache
+CALLPACT_OVERLAY_DIRS=../cli-permissions/overlays callpact scan ls --no-cache
 ```
 
 This reads uncommitted edits without installing a snapshot. The variable affects
@@ -506,7 +506,7 @@ strength, so this is where a local correction or a distributed corpus belongs.
 `--overlay <PATH>` is the same thing for one invocation, and outranks both.
 
 **A directory listed in `overlay_dirs` — no code change, and not yours to
-maintain.** Config (`overlay_dirs:` in `config.yaml`, or `APEXE_OVERLAY_DIRS`)
+maintain.** Config (`overlay_dirs:` in `config.yaml`, or `CALLPACT_OVERLAY_DIRS`)
 names extra directories read *before* `~/.apexe/overlays/`. This is where a
 corpus someone else publishes belongs — a team policy repository, a checked-out
 data set, a plugin that ships overlays — so that consuming it does not mean
@@ -581,7 +581,7 @@ describe, so nothing is displaced.
    [Amending a corpus entry from your own directory](#amending-a-corpus-entry-from-your-own-directory).
 8. Test it with `callpact scan <tool> --overlay <file> --no-cache`. **`--no-cache` is not optional here** — see below.
 9. Open a pull request against [cli-permissions](https://github.com/aiperceivable/cli-permissions). Nothing is needed to use it locally — `~/.apexe/overlays/` picks it up as soon as it is on disk.
-10. Run `cargo test` in CallPact with `APEXE_TEST_CORPUS` pointing at your corpus, so the tests that assert against real entries actually run.
+10. Run `cargo test` in CallPact with `CALLPACT_TEST_CORPUS` pointing at your corpus, so the tests that assert against real entries actually run.
 
 ### `--no-cache` when testing an overlay
 

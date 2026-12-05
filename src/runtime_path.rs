@@ -20,7 +20,8 @@ fn same_directory(left: &Path, right: &Path) -> bool {
 
 pub(crate) fn is_shim_directory(path: &Path) -> bool {
     same_directory(path, &default_shim_dir())
-        || std::env::var_os("APEXE_SHIM_DIR")
+        || crate::environment::SHIM_DIR
+            .get_os()
             .is_some_and(|dir| same_directory(path, Path::new(&dir)))
         || path.join(MANIFEST_NAME).is_file()
 }

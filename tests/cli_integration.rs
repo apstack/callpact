@@ -18,12 +18,12 @@ use predicates::prelude::*;
 fn apexe() -> Command {
     let home = tempfile::tempdir().unwrap().keep();
     let mut cmd = Command::cargo_bin("callpact").unwrap();
-    cmd.env("HOME", home).env("APEXE_OFFLINE", "true");
+    cmd.env("HOME", home).env("CALLPACT_OFFLINE", "true");
     // Isolate the filter from the developer's terminal configuration.
     for name in [
         "RUST_LOG",
-        "APEXE_LOG_LEVEL",
-        "APEXE_BINDINGS_DIR",
+        "CALLPACT_LOG_LEVEL",
+        "CALLPACT_BINDINGS_DIR",
         "APCORE_CONFIG",
     ] {
         cmd.env_remove(name);
@@ -43,6 +43,19 @@ fn test_help_shows_subcommands() {
         .stdout(predicate::str::contains("a2a"))
         .stdout(predicate::str::contains("list"))
         .stdout(predicate::str::contains("config"));
+}
+
+#[test]
+fn test_serve_help_uses_callpact_environment_and_hides_credentials() {
+    apexe()
+        .env("APEXE_AUTH_TOKEN", "old-token-example")
+        .env("CALLPACT_AUTH_TOKEN", "new-token-example")
+        .args(["serve", "--help"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("CALLPACT_AUTH_TOKEN"))
+        .stdout(predicate::str::contains("old-token-example").not())
+        .stdout(predicate::str::contains("new-token-example").not());
 }
 
 #[test]
@@ -348,6 +361,7 @@ fn test_a2a_failed_bind_does_not_announce_a_token_or_warning() {
             "--url",
             &format!("http://{address}"),
         ])
+        .env_remove("CALLPACT_AUTH_TOKEN")
         .env_remove("APEXE_AUTH_TOKEN")
         .assert()
         .failure();
@@ -1139,8 +1153,10 @@ fn test_failed_explicit_source_writes_no_policy_or_bindings() {
     let mut command = Command::cargo_bin("callpact").unwrap();
     command
         .env("HOME", home.path())
-        .env("APEXE_OFFLINE", "true")
+        .env("CALLPACT_OFFLINE", "true")
+        .env_remove("CALLPACT_DEFAULT_OVERLAY_REPOSITORY")
         .env_remove("APEXE_DEFAULT_OVERLAY_REPOSITORY")
+        .env_remove("CALLPACT_BINDINGS_DIR")
         .env_remove("APEXE_BINDINGS_DIR")
         .args(["init", "--overlays", "file:///nonexistent/corpus.tar.gz"]);
     command.assert().failure();
@@ -1241,9 +1257,10 @@ fn fixture_command(home: &std::path::Path) -> Command {
         .env("HOME", home)
         .env("PATH", path)
         .env("SHELL", "/bin/sh")
-        .env("APEXE_OFFLINE", "false")
+        .env("CALLPACT_OFFLINE", "false")
+        .env_remove("CALLPACT_BINDINGS_DIR")
         .env_remove("APEXE_BINDINGS_DIR")
-        .env("APEXE_DEFAULT_OVERLAY_REPOSITORY", home.join("corpus"));
+        .env("CALLPACT_DEFAULT_OVERLAY_REPOSITORY", home.join("corpus"));
     command
 }
 

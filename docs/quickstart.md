@@ -79,7 +79,7 @@ callpact init --format json
 ```
 
 For a standing mirror or source, configure `default_overlay_repository` or
-`APEXE_DEFAULT_OVERLAY_REPOSITORY`. Normal init reuses the cached commit and
+`CALLPACT_DEFAULT_OVERLAY_REPOSITORY`. Normal init reuses the cached commit and
 preserves existing bindings. `callpact init --refresh` updates the selected source
 and regenerates unchanged bindings created by init. Custom and edited bindings
 are preserved. A pinned commit stays pinned until you select another `--ref`.
@@ -244,7 +244,7 @@ callpact scan git --depth 3 --no-cache
 # Explicit single-tool overlay, after verifying it applies to this installation.
 callpact scan my-tool --overlay ./my-tool.json
 # Read uncommitted rule edits during development.
-APEXE_OVERLAY_DIRS=/path/to/cli-permissions/overlays callpact scan ls --no-cache
+CALLPACT_OVERLAY_DIRS=/path/to/cli-permissions/overlays callpact scan ls --no-cache
 ```
 
 Scans write bindings and preserve unrelated bindings; they never rewrite the
@@ -276,7 +276,7 @@ isolation reports `unverifiable` and runs no case. See
 ### Import an existing HTTP API with OpenAPI
 
 Supply an OpenAPI 3.0/3.1 JSON or YAML document and a reviewed ACL to either
-server. Set `APEXE_OPENAPI_TOKEN` in the launch environment if the upstream API
+server. Set `CALLPACT_OPENAPI_TOKEN` in the launch environment if the upstream API
 requires a bearer credential:
 
 ```bash

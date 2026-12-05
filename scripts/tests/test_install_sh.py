@@ -116,6 +116,21 @@ class InstallPlanTests(unittest.TestCase):
             "https://github.com/apstack/callpact/releases/latest/download/", result.stdout
         )
 
+    def test_callpact_release_repository_wins_over_legacy(self):
+        environment = dict(
+            os.environ,
+            CALLPACT_RELEASE_REPOSITORY="https://example.com/callpact",
+            APEXE_RELEASE_REPOSITORY="https://example.com/legacy",
+        )
+        result = subprocess.run(
+            ["sh", str(SCRIPT), "--dry-run"],
+            capture_output=True,
+            text=True,
+            env=environment,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("https://example.com/callpact/releases/", result.stdout)
+
     def test_dry_run_creates_nothing(self):
         prefix = Path(tempfile.mkdtemp()) / "bin"
         result = run("--dry-run", "--prefix", str(prefix), "--no-setup")

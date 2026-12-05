@@ -95,12 +95,12 @@ Set `shellPath` in `~/.pi/agent/settings.json`:
 ```
 
 Restart pi. Its bash tool invokes `apexe-sh -c "<command>"` and exports
-`APEXE_SHELL_DEPTH=1` to nested shells.
+`CALLPACT_SHELL_DEPTH=1` to nested shells.
 
 If pi's default shell should be bash rather than the inherited `$SHELL`, set:
 
 ```bash
-export APEXE_REAL_SHELL=/bin/bash
+export CALLPACT_REAL_SHELL=/bin/bash
 ```
 
 Verified behavior includes shim resolution for `ls`/`cat`/`head`, ACL allow and
@@ -269,7 +269,7 @@ callpact agent codex --write
 - Antigravity writes a `PreToolUse` hook to `.agents/hooks.json`; use
   `--scope user` for `~/.gemini/config/hooks.json`.
 - Codex has no CallPact-specific shell file; `--write` reloads startup files for
-  the resolved real shell (`APEXE_REAL_SHELL`, then `SHELL`, then the launcher
+  the resolved real shell (`CALLPACT_REAL_SHELL`, then `SHELL`, then the launcher
   fallback), preserving the selected shim directory. The check reads that
   shell's noninteractive login startup file rather than accepting a block from
   an unrelated shell or an interactive-only `.bashrc`/`.zshrc`.
@@ -351,10 +351,10 @@ The first call starts a detached session over a Unix socket (mode `0600`). The
 session preserves `cwd`, shell variables, functions and aliases, and accepts
 compound commands, pipelines and redirections. It is scoped to the host session
 id and project directory, exits after 30 minutes idle by default
-(`APEXE_SESSION_IDLE_SECONDS`), and can be stopped with:
+(`CALLPACT_SESSION_IDLE_SECONDS`), and can be stopped with:
 
 ```bash
-APEXE_SESSION_STOP=1 callpact sh -c stop
+CALLPACT_SESSION_STOP=1 callpact sh -c stop
 ```
 
 Limitations: commands that read stdin are not supported; output is text; one

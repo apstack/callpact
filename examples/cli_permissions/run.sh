@@ -20,7 +20,7 @@ fi
 
 echo "=== Scan commands with verified cli-permissions overlays ==="
 echo "Corpus: $OVERLAY_DIR"
-APEXE_OVERLAY_DIRS="$OVERLAY_DIR" \
+CALLPACT_OVERLAY_DIRS="$OVERLAY_DIR" \
     callpact scan ls grep sort tail --no-cache --output-dir "$BINDINGS_DIR" --write-acl
 echo
 

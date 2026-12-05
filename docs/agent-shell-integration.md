@@ -98,10 +98,10 @@ Before `execve`, `callpact sh` sets:
 | Variable | Purpose |
 |---|---|
 | `PATH` | Shim directory first, with other shim directories filtered out (reuses `runtime_path::clean_path`) |
-| `APEXE_SHIM_DIR` | The current shim directory, for recursion detection and reuse by children |
-| `APEXE_SHELL_DEPTH` | Recursion guard; when > 0, pass through without injecting again |
-| `APEXE_REAL_SHELL` | Explicit source for the real shell, avoiding a `$SHELL` self-reference |
-| `APEXE_ACL` / `APEXE_BINDINGS_DIR` | Explicit policy sources (optional) |
+| `CALLPACT_SHIM_DIR` | The current shim directory, for recursion detection and reuse by children |
+| `CALLPACT_SHELL_DEPTH` | Recursion guard; when > 0, pass through without injecting again |
+| `CALLPACT_REAL_SHELL` | Explicit source for the real shell, avoiding a `$SHELL` self-reference |
+| `--acl` / `CALLPACT_BINDINGS_DIR` | Explicit ACL and binding sources (optional) |
 
 Unchanged: cwd, umask, file descriptors, locale and every other environment variable.
 
@@ -110,7 +110,7 @@ Unchanged: cwd, umask, file descriptors, locale and every other environment vari
 - **Self-identification**: `is_shim_invocation` (`src/cli/mod.rs`) recognizes `callpact` and the legacy `apexe` as executable names. The CLI dispatch recognizes `apexe-sh` explicitly before routing command shims.
 - **Refuse itself**: if resolving the real shell points at CallPact, `apexe-sh` or a shim directory, fail with a clear error.
 - **`$SHELL` self-reference (a rev1 documentation defect)**: if a host is configured with `SHELL=/abs/apexe-sh` and the resolution order falls back to `$SHELL`, CallPact selects itself and fails. Fix:
-  - Resolution order: explicit `--shell` → `APEXE_REAL_SHELL` → `$SHELL` when it is not self → `/bin/sh`.
+  - Resolution order: explicit `--shell` → `CALLPACT_REAL_SHELL` → `$SHELL` when it is not self → `/bin/sh`.
   - `callpact sh --check` must report a clear diagnosis when `$SHELL` points at itself instead of failing to run.
 - **Nested shells**: running `bash` inside `callpact sh` inherits the environment, increments the recursion depth, and stays governed.
 - **Login-shell PATH reset**: macOS `/etc/profile` runs `path_helper`, which rebuilds PATH, and `/etc/zprofile` does the same. `callpact env --enable` now writes both `.zshrc` and `.zprofile` for zsh, covering interactive shells and `zsh -lc`; when `ZDOTDIR` is set, both go into that directory. Older installations upgrade with `callpact env --reload --shell zsh`; a plain reload still preserves the original startup files.
@@ -162,7 +162,7 @@ Conclusion: **no evidence that a change is needed**. Add one regression test: `c
 
 Local passthrough (shims, `callpact exec` native argv, `callpact sh`) has **no wall-clock bound** by default: the caller owns a terminal, and `node`, `vim`, `ssh`, `npm run dev`, pagers and an agent TUI all legitimately outlive any fixed value. Wrapping the whole command in `default_timeout` used to kill it at 30 seconds and tear the inherited output into broken escape sequences (that is how an agent TUI broke).
 
-- The local bound is configured by `local_timeout` (seconds, `0` = unbounded, default `0`) / `APEXE_LOCAL_TIMEOUT`; set it only when a local call cannot be interrupted by hand.
+- The local bound is configured by `local_timeout` (seconds, `0` = unbounded, default `0`) / `CALLPACT_LOCAL_TIMEOUT`; set it only when a local call cannot be interrupted by hand.
 - Captured calls (`serve`, MCP, A2A, module-mode `exec`) still use `default_timeout` (default 30 seconds) because no human is there to press Ctrl-C.
 - The global `--timeout` bounds both.
 - Implementation: `src/module/io.rs` reads `0` as "install no timer"; `config_for_timeouts(0)` also disables apcore's `executor.default_timeout` / `global_timeout`, otherwise the module layer would be unbounded while a pipeline still got cut off at 60 seconds.
@@ -222,7 +222,7 @@ The full user-facing host guide is [`agent-shell.md`](agent-shell.md):
 
 `callpact agent <host>` prints the matching configuration; `--check` inspects the launcher and host configuration; `--write` merges into the host JSON atomically; `--mcp-only` generates an MCP-only deployment (writable for OpenCode/Claude, a printed TOML block for Codex). `callpact sh --check` continues to provide launcher-level diagnostics.
 
-**Experimental persistent shell (rev11)**: `callpact hook claude --persistent` keeps one governed shell alive over a Unix socket, preserving cwd, variables, functions and aliases across calls and accepting compound commands. It lives in `src/cli/sh/session.rs`; the socket is `0600`, scoped by host session id + cwd, exits after 30 minutes idle by default, and stops with `APEXE_SESSION_STOP=1`. Limitations: commands that read stdin are unsupported, output is text, and one request is served at a time.
+**Experimental persistent shell (rev11)**: `callpact hook claude --persistent` keeps one governed shell alive over a Unix socket, preserving cwd, variables, functions and aliases across calls and accepting compound commands. It lives in `src/cli/sh/session.rs`; the socket is `0600`, scoped by host session id + cwd, exits after 30 minutes idle by default, and stops with `CALLPACT_SESSION_STOP=1`. Limitations: commands that read stdin are unsupported, output is text, and one request is served at a time.
 
 ---
 
@@ -267,7 +267,7 @@ rev1's claim that it guarantees "every external command in this shell stays insi
 - `command_not_found_handle` is not portable across shells (bash has it, zsh uses a different name, dash lacks it), and it only handles lookup failures; it cannot stop a command that was already found from taking a detour.
 - Even combined with a sandbox, ordinary filesystem/network isolation does not guarantee that "every command went through CallPact".
 
-**Implemented (rev4)**: `callpact sh --locked` restricts PATH to the shim directory plus `--allow-path` entries; `apexe-sh` uses the same setting through `APEXE_SHELL_LOCKED` / `APEXE_SHELL_ALLOW_PATH`. The name and documentation still say **restricted command search path**, claiming only fewer accidental invocations, never full governance.
+**Implemented (rev4)**: `callpact sh --locked` restricts PATH to the shim directory plus `--allow-path` entries; `apexe-sh` uses the same setting through `CALLPACT_SHELL_LOCKED` / `CALLPACT_SHELL_ALLOW_PATH`. The name and documentation still say **restricted command search path**, claiming only fewer accidental invocations, never full governance.
 
 ---
 
@@ -276,7 +276,7 @@ rev1's claim that it guarantees "every external command in this shell stays insi
 | Host | Candidate mechanism | Evidence strength | What must be re-verified |
 |---|---|---|---|
 | OpenCode | `"shell"` in `opencode.json` | **Verified on a real installation** (1.19.5, 2026-11-04): project-level configuration accepts a custom absolute path, the bash tool runs through `apexe-sh -c ...`, shimmed commands hit and audit records are written | The conclusion applies only to the tested version; re-test after upgrades |
-| pi | settings `shellPath` → absolute path | **Verified on a real installation** (pi-coding-agent 1.1.0, macOS arm64, 2026-11-04): with `"shellPath": "<shim dir>/apexe-sh"` in `~/.pi/agent/settings.json`, the bash tool runs `apexe-sh -c <cmd>`; `command -v ls/cat/head` hits shims and `APEXE_SHELL_DEPTH=1`; shimmed commands write `audit.jsonl` (allow + execution), a syntax refusal writes `refusal` and fails closed (`head -3` produces no stdout, exits 1 and does not fall back to the real binary); `exit 7` passes through unchanged; nested shells stay governed | The real shell comes from `$SHELL` (locally `/bin/zsh`); to match pi's default bash, also set `APEXE_REAL_SHELL=/bin/bash` (verified); re-test after upgrades |
+| pi | settings `shellPath` → absolute path | **Verified on a real installation** (pi-coding-agent 1.1.0, macOS arm64, 2026-11-04): with `"shellPath": "<shim dir>/apexe-sh"` in `~/.pi/agent/settings.json`, the bash tool runs `apexe-sh -c <cmd>`; `command -v ls/cat/head` hits shims and the installation reported `APEXE_SHELL_DEPTH=1`; shimmed commands write `audit.jsonl` (allow + execution), a syntax refusal writes `refusal` and fails closed (`head -3` produces no stdout, exits 1 and does not fall back to the real binary); `exit 7` passes through unchanged; nested shells stay governed | The real shell comes from `$SHELL` (locally `/bin/zsh`); to match pi's default bash, set `CALLPACT_REAL_SHELL=/bin/bash` (verified with the `APEXE_REAL_SHELL` alias); re-test after upgrades |
 | Codex | Real login shell + managed startup blocks | **Automatic PATH-shim integration passes** (CLI 0.145.0, macOS arm64, 2026-11-04, deterministic host experiment): after the `.zprofile` fix, ordinary `/bin/zsh -lc` calls hit shims with the snapshot both on and off, with correct cwd, ACL and audit; `SHELL=apexe-sh` still cannot replace its shell | Run `callpact env --reload --shell zsh` and restart Codex; online-model verification, other versions and other platforms still need experiments; see §7 |
 | Claude Code | Launch-environment PATH + `PreToolUse` hook | **PATH verified** (2.1.318, 2026-11-04, isolated HOME/config experiment): `$SHELL` and `CLAUDE_CODE_SHELL` pointing at `apexe-sh` are both rejected and fall back to `/bin/zsh`; the rc managed block does not enter the snapshot's PATH; when the launching process PATH already contains the shim directory, the Bash tool runs through shims and writes audit records. **Hook implemented and verified on a real installation** (`callpact hook claude`; 2.1.318, 2026-11-05): the rewritten `updatedInput` command was executed, and JSON `deny` blocked the call | The conclusion applies only to the tested version; re-test the hook output protocol after upgrades; a hook that fails to start is still fail-open |
 
@@ -313,14 +313,14 @@ Failing this, stage 1 must not become the default recommendation.
 - A temporary HOME, CODEX_HOME, bindings, shim and ACL were used; no user shell configuration was modified. The test module `cli.apxepwd` targeted the installed `/bin/pwd`, its input schema had no parameters, and the command name was provided only by the shim. The ACL allowed only `local` to call it and denied everything else by default.
 - An online `codex exec` first timed out on the connection and then reported that the current ChatGPT account does not support the configured model `gpt-6.1-terra`. So this run **did not complete an online-model end-to-end acceptance**.
 - A local deterministic Responses test service was used instead, returning a preset tool call that the unmodified Codex CLI executed as `tools.exec_command`. This validates host execution behaviour, not whether a model would choose the route on its own.
-- The environment was `SHELL=<temporary-home>/.apexe/bin/apexe-sh`, `APEXE_REAL_SHELL=/bin/zsh`, `shell_environment_policy.inherit="all"`; ordinary terminal calls did not specify a shell or modify PATH.
+- The environment was `SHELL=<temporary-home>/.apexe/bin/apexe-sh`, `CALLPACT_REAL_SHELL=/bin/zsh`, `shell_environment_policy.inherit="all"`; ordinary terminal calls did not specify a shell or modify PATH.
 
 | Scenario | Observed behaviour | Conclusion |
 |---|---|---|
-| Keep the temporary `.zshrc` written by `callpact env --enable` | Codex records `/bin/zsh -lc`; the shim directory precedes system directories; `apxepwd` returns the correct cwd and exits 0; audit contains the ACL allow and execution success; `APEXE_SHELL_DEPTH` is empty | PATH-shim integration works; this does not prove the launcher was adopted |
+| Keep the temporary `.zshrc` written by `callpact env --enable` | Codex records `/bin/zsh -lc`; the shim directory precedes system directories; `apxepwd` returns the correct cwd and exits 0; audit contains the ACL allow and execution success; `CALLPACT_SHELL_DEPTH` is empty | PATH-shim integration works; this does not prove the launcher was adopted |
 | Move the temporary `.zshrc` away, keep only the environment above | Still `/bin/zsh -lc`; PATH has no shim directory; `apxepwd` exits 127 and no execution audit is added | Setting only `SHELL` cannot complete the integration |
 | No temporary `.zshrc`; pass `shell=<entry-point>` explicitly to the terminal tool | Codex records `/bin/sh -lc`; `apxepwd` exits 127 | This version's tool `shell` parameter does not accept the custom entry point |
-| No temporary `.zshrc`; the tool command explicitly calls `callpact sh --shell /bin/zsh -c '<probe>'` | The outer shell is still `/bin/zsh -lc`; the inner shell has the shim directory first, `APEXE_SHELL_DEPTH=1`, correct cwd, exit 0; audit contains the ACL allow and execution success | The launcher can be used explicitly inside Codex, but the agent must still wrap commands |
+| No temporary `.zshrc`; the tool command explicitly calls `callpact sh --shell /bin/zsh -c '<probe>'` | The outer shell is still `/bin/zsh -lc`; the inner shell has the shim directory first, `CALLPACT_SHELL_DEPTH=1`, correct cwd, exit 0; audit contains the ACL allow and execution success | The launcher can be used explicitly inside Codex, but the agent must still wrap commands |
 
 The above is the pre-fix comparison; **Codex is not marked as passing custom-shell replacement**. Full acceptance items such as refusal/cancel/TTY remain incomplete, and conclusions must not be extrapolated across versions.
 
@@ -346,7 +346,7 @@ Post-fix `make check` passed every gate: formatting, Clippy, character validatio
 
 | Scenario | Observed behaviour | Conclusion |
 |---|---|---|
-| `SHELL=<shim>/apexe-sh` + `APEXE_REAL_SHELL=/bin/zsh` | Inside the Bash tool `SHELL=/bin/zsh` and `APEXE_SHELL_DEPTH` is absent; `apxepwd` exits 127 with no audit | Custom-shell replacement is unsupported; `APEXE_REAL_SHELL` is not read |
+| `SHELL=<shim>/apexe-sh` + `CALLPACT_REAL_SHELL=/bin/zsh` | Inside the Bash tool `SHELL=/bin/zsh` and `CALLPACT_SHELL_DEPTH` is absent; `apxepwd` exits 127 with no audit | Custom-shell replacement is unsupported; `CALLPACT_REAL_SHELL` is not read |
 | `CLAUDE_CODE_SHELL=<shim>/apexe-sh` | Debug log: `is not a valid bash/zsh path, falling back to detection`; `/bin/zsh` is used | The explicit override is rejected too |
 | Install only the `.zshrc` / `.zprofile` managed blocks from `env --enable` | The snapshot's `export PATH` comes from the launch environment and has no shim directory; `apxepwd` exits 127 with no audit | The rc managed block is not an integration path for Claude Code |
 | Prepend the shim directory to the launching process PATH (simulating an activated terminal) | Both headless and interactive: `apxepwd` prints the project cwd and exits 0; the snapshot PATH keeps the shim directory; audit contains the ACL allow and execution success | **Recommended integration: start Claude Code from a terminal with shims activated**, or inject PATH explicitly |
@@ -384,7 +384,7 @@ Stage 2 implemented:
 
 - Local environment inheritance: `Passthrough` inheritance + `LOCAL_ENV_DENYLIST`; `Captured` keeps the scrub.
 - Descendant routing: local PATH keeps the shim directory; `Captured` still cleans it.
-- Restricted command search path: `--locked` / `--allow-path`; `apexe-sh` supports `APEXE_SHELL_LOCKED` / `APEXE_SHELL_ALLOW_PATH`.
+- Restricted command search path: `--locked` / `--allow-path`; `apexe-sh` supports `CALLPACT_SHELL_LOCKED` / `CALLPACT_SHELL_ALLOW_PATH`.
 - Local approval: `/dev/tty` prompt, non-interactive refusal, poll timeout; MCP/A2A keep client elicitation.
 - `scanned` original-argv execution: `--scanned readonly|all`, `tier: scanned` audit.
 - Claude Code PreToolUse hook: `callpact hook claude`, rewriting simple external commands through `updatedInput`.
@@ -508,9 +508,9 @@ Line numbers drift; use the symbol names.
 ## Appendix B: experiments still to verify
 
 1. ~~OpenCode: whether an agent tool call works with `"shell"` pointing at `apexe-sh`, and whether a custom name is accepted.~~ **Passed (1.19.5)**: a custom absolute path is accepted, the bash tool runs through `apexe-sh -c`, and shimmed commands hit and write audit records.
-2. ~~pi: whether `shellPath` pointing at `apexe-sh` works, and whether pi's own bin directory prepended to PATH shadows the shims.~~ **Passed (pi-coding-agent 1.1.0)**: pi prepends `~/.pi/agent/bin` through `getShellEnv()`, and `apexe-sh` then puts the shim directory first in PATH before `execve`, so shims still win; `apexe-sh -c` invocation, audit records, fail-closed refusal, exit-status passthrough and nested shells were all verified end to end with an online model. The real shell defaults to `$SHELL`; `APEXE_REAL_SHELL` was not set.
+2. ~~pi: whether `shellPath` pointing at `apexe-sh` works, and whether pi's own bin directory prepended to PATH shadows the shims.~~ **Passed (pi-coding-agent 1.1.0)**: pi prepends `~/.pi/agent/bin` through `getShellEnv()`, and `apexe-sh` then puts the shim directory first in PATH before `execve`, so shims still win; `apexe-sh -c` invocation, audit records, fail-closed refusal, exit-status passthrough and nested shells were all verified end to end with an online model. The real shell defaults to `$SHELL`; the test left `APEXE_REAL_SHELL` unset.
 3. Codex: **automatic PATH-shim integration for CLI 0.145.0 is fixed and passed deterministic host experiments with snapshots on and off**, see §7. `SHELL=apexe-sh` and a custom tool shell path still do not replace the host shell; online-model end-to-end verification and other platforms/versions remain.
-4. ~~Claude Code: whether PATH survives the `SHELL` + snapshot path; whether `APEXE_REAL_SHELL` correctly avoids a self-reference; the PreToolUse fail-closed configuration.~~ **Verified (2.1.318)**: both `SHELL` and `CLAUDE_CODE_SHELL` pointing at `apexe-sh` are rejected and fall back to `/bin/zsh`; the snapshot PATH comes from the launch environment and the rc managed block has no effect; integration passes when the launching process PATH contains the shim directory; PreToolUse `exit 2` and JSON `deny` both block, and the rewritten `updatedInput` command executes (2026-11-05); a hook that fails to start is fail-open.
+4. ~~Claude Code: whether PATH survives the `SHELL` + snapshot path; whether `CALLPACT_REAL_SHELL` correctly avoids a self-reference; the PreToolUse fail-closed configuration.~~ **Verified (2.1.318)**: both `SHELL` and `CLAUDE_CODE_SHELL` pointing at `apexe-sh` are rejected and fall back to `/bin/zsh`; the snapshot PATH comes from the launch environment and the rc managed block has no effect; integration passes when the launching process PATH contains the shim directory; PreToolUse `exit 2` and JSON `deny` both block, and the rewritten `updatedInput` command executes (2026-11-05); a hook that fails to start is fail-open.
 5. Any of the above hosts: `callpact sh -c 'exit 7'`, shim audit records, ACL denial, corrupt-manifest diagnostics.
 6. TTY behaviour: Ctrl-C, `cat`, the `git commit` editor.
 
@@ -521,13 +521,13 @@ Line numbers drift; use the symbol names.
 | 1. Interactive `callpact sh` / `-- script.sh` | Pass | `tests/agent_shell_pty.rs`: PTY interaction, script arguments |
 | 2. Login-shell `-l` profile PATH reset | Pass | The test resets `PATH` first, then the managed block restores the shim directory |
 | 3. Ctrl-C / SIGINT / SIGTERM / SIGPIPE / job control | Pass | Rust signal and pipeline tests; Python PTY Ctrl-C, background job + `wait` |
-| 4. Local approval yes/no/timeout | Pass | Rust PTY yes/no; Python PTY 1-second timeout (`APEXE_APPROVAL_TIMEOUT_SECONDS`) |
+| 4. Local approval yes/no/timeout | Pass | Rust PTY yes/no; Python PTY 1-second timeout (`CALLPACT_APPROVAL_TIMEOUT_SECONDS`) |
 | 5. Denylist actually removed | Pass | End-to-end `LD_PRELOAD` / `DYLD_INSERT_LIBRARIES` probe prints `unset` |
 | 6. `callpact sh` + streaming stdin | Pass | A `streaming_stdin_safe` shim reads piped input through `callpact sh -c` |
 | 7. Claude Code `updatedInput` on a real installation | Pass | 2026-11-05, Claude Code 2.1.318 + `target/debug/callpact`: with the `PreToolUse` hook loaded via `--settings`, debug logs parsed `updatedInput.command` and the probe printed `HOOK_ROUTED:hello`; the same command without the hook exited 127. With the manifest missing, JSON `deny` entered `permission_denials` and the command did not run |
 | 8. Real `~/.apexe` installation | Pass | Existing `~/.apexe/bin/apexe-sh`, manifest and ACL; `callpact sh --check` succeeds and `apexe-sh -c 'command -v cat'` hits the shim |
 
-All eight are automated or verified on a real installation. Item 7's conclusion applies only to Claude Code 2.1.318; after a host upgrade, repeat the same scenario (set `APEXE_SHIM_DIR`, inject the hook with `--settings`, and observe whether the rewritten command executes and whether `deny` enters `permission_denials`).
+All eight are automated or verified on a real installation. Item 7's conclusion applies only to Claude Code 2.1.318; after a host upgrade, repeat the same scenario (set `CALLPACT_SHIM_DIR`, inject the hook with `--settings`, and observe whether the rewritten command executes and whether `deny` enters `permission_denials`).
 
 ## Appendix D: rev1 → rev2 revision record
 
@@ -539,6 +539,6 @@ All eight are automated or verified on a real installation. Item 7's conclusion 
 | 4 | Three blockers: environment clearing, stdin, cwd | Only environment clearing was real, and only for executor-path calls; stdin already follows a capability gate; the cwd root is the process cwd | Removed the stdin/cwd blocker claims; kept the capability gate and added a cwd regression test |
 | 5 | `Inherit + denylist` mitigates secret leakage | Inaccurate. The denylist only reduces dynamic-loading injection; credentials available means authority granted | Reworded as a trust grant; the default set and the deny set are reviewed separately |
 | 6 | `scanned + approval` works as a companion | The approval channel was missing (`approval_store: None`); approval does not fix argv mapping | Deferred; separated "contract trust" from "execution permission" |
-| 7 | Host-integration conclusions (OpenCode/pi/Codex/Claude) | None supported a default recommendation; a `$SHELL` self-reference conflict existed | All demoted to pending experiments; added `APEXE_REAL_SHELL` and fixed the resolution order |
+| 7 | Host-integration conclusions (OpenCode/pi/Codex/Claude) | None supported a default recommendation; a `$SHELL` self-reference conflict existed | All demoted to pending experiments; added `APEXE_REAL_SHELL` (now a compatibility alias) and fixed the resolution order |
 | 8 | Acceptance cases (`pwd`, `aws`, `false; echo $?`, `command -v`) | None could verify the behaviour it claimed | Replaced with fixture + shimmed command + exit-status/audit assertions; added ACL, corrupt input, login shell, recursion and TTY |
 | 9 | Implementation order: MVP before host verification | Order was inverted | Changed to stage-0 host-experiment gate → stage-1 MVP → stage-2 separate review |

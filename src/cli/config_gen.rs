@@ -513,7 +513,14 @@ mod tests {
         };
         for format in ConfigFormat::VALUES {
             let snippet = generate_config(format, &invocation).unwrap();
-            for forbidden in ["--auth-token", "--jwt-secret", "APEXE_AUTH_TOKEN"] {
+            for forbidden in [
+                "--auth-token",
+                "--jwt-secret",
+                "CALLPACT_AUTH_TOKEN",
+                "APEXE_AUTH_TOKEN",
+                "CALLPACT_JWT_SECRET",
+                "APEXE_JWT_SECRET",
+            ] {
                 assert!(
                     !snippet.contains(forbidden),
                     "{format} snippet leaked {forbidden}: {snippet}"

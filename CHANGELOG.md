@@ -16,6 +16,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follo
   for the CallPact command and repository.
 - Consolidated CLI, MCP, A2A and HTTP proxy integrations on APCore Surfaces 0.1.1
   with APCore 0.34.1.
+- Prefer `CALLPACT_*` environment variables and accept their `APEXE_*` aliases
+  when the corresponding CallPact variable is unset.
 - Kept the existing Rust import, `apexe-sh` entry point, configuration paths,
   environment variables and binding metadata so existing integrations still work.
 

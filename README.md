@@ -5,8 +5,10 @@
 # CallPact
 
 CallPact is the new name for apexe. The Cargo package and executable are
-`callpact`. Existing `~/.apexe` configuration, `APEXE_*` settings, generated
-bindings and the managed `apexe-sh` shell entry point keep their existing names.
+`callpact`. Use `CALLPACT_*` for environment settings. When both spellings of
+a setting are present, `CALLPACT_*` takes precedence over `APEXE_*`.
+Existing `~/.apexe` configuration, generated bindings and the managed
+`apexe-sh` shell entry point keep their existing names.
 
 **Run your tools. Enforce your rules.**
 
@@ -339,7 +341,7 @@ POSIX sh uses `.` instead of `source`. No separate `eval` or `rehash` is
 needed. `--reload` refreshes the command set while retaining the installed
 binding directory, ACL and filters; with no installation it enables shims using
 the current settings. Deactivation removes the shim directory from the current
-PATH and restores `APEXE_SHIM_DIR` without uninstalling anything, and the
+PATH and restores `CALLPACT_SHIM_DIR` without uninstalling anything, and the
 namespaced helpers stay installed. Unlike a Python venv, sourcing selects
 governed external commands but adds no prompt prefix: activate the venv first,
 then CallPact, and deactivate in the reverse order. `--check` prints `PASS`,
@@ -437,7 +439,7 @@ callpact a2a --openapi ./openapi.yaml --openapi-base-url https://api.example.com
 
 OpenAPI 3.0/3.1 JSON or YAML sources may be local files or HTTP(S) URLs.
 Operations default to the `api.*` namespace and share schema validation, ACL
-checks and audit records with CLI modules. Set `APEXE_OPENAPI_TOKEN` for the
+checks and audit records with CLI modules. Set `CALLPACT_OPENAPI_TOKEN` for the
 upstream API credential; `--openapi-header` is only for fetching the
 specification. See the [OpenAPI guide](docs/openapi.md) and
 [runnable API example](examples/openapi_import/README.md) for flags, proxy limits
@@ -457,7 +459,7 @@ callpact a2a --cors-origin https://example.com --acl ~/.apexe/acl.yaml # Allow a
 ```
 
 > **A2A requires bearer authentication by default.** apcore-a2a provides an
-> `Authenticator`; CallPact wires it through token/JWT modes. Use `APEXE_AUTH_TOKEN`
+> `Authenticator`; CallPact wires it through token/JWT modes. Use `CALLPACT_AUTH_TOKEN`
 > or the generated startup token. `--auth none` off loopback requires
 > `--allow-unauthenticated-bind`. JWT subjects and roles reach ACL and audit.
 
@@ -633,7 +635,7 @@ callpact env --reload
 Use `init --overlays <SOURCE>` to select an HTTPS/GitHub source or local Git
 repository for that invocation; use `init --ref <REF>` to pin a revision. For a
 standing mirror, set `default_overlay_repository` in `config.yaml` or
-`APEXE_DEFAULT_OVERLAY_REPOSITORY`. `init --offline` uses cached or local rules
+`CALLPACT_DEFAULT_OVERLAY_REPOSITORY`. `init --offline` uses cached or local rules
 without network access. An unavailable default source reports degraded fallback
 coverage; an explicit source or refresh failure exits nonzero.
 
@@ -650,7 +652,7 @@ For local overlay development, read the working directory directly:
 
 ```bash
 # From the CallPact checkout, with cli-permissions checked out alongside it.
-APEXE_OVERLAY_DIRS=../cli-permissions/overlays callpact scan ls --no-cache
+CALLPACT_OVERLAY_DIRS=../cli-permissions/overlays callpact scan ls --no-cache
 ```
 
 This includes uncommitted edits without installing a new corpus snapshot. The
@@ -810,15 +812,15 @@ callpact config --init    # Creates ~/.apexe/config.yaml
 
 | Env Variable | Default | Description |
 |-------------|---------|-------------|
-| `APEXE_BINDINGS_DIR` | `~/.apexe/bindings` | Binding file storage |
-| `APEXE_CACHE_DIR` | `~/.apexe/cache` | Scan cache |
-| `APEXE_LOG_LEVEL` | `warn` | Diagnostic file log level |
-| `APEXE_TIMEOUT` | `30` | Captured-execution timeout (seconds) |
-| `APEXE_LOCAL_TIMEOUT` | `0` | Local passthrough timeout (seconds); `0` means no bound |
-| `APEXE_SCAN_DEPTH` | `2` | Subcommand recursion depth |
-| `APEXE_OVERLAY_DIRS` | unset | `:`-separated extra overlay directories, read before `~/.apexe/overlays` |
-| `APEXE_DEFAULT_OVERLAY_REPOSITORY` | cli-permissions GitHub URL | Rules source for `init` and automatic scan acquisition |
-| `APEXE_OFFLINE` | unset | Disable corpus downloads, as `--offline` |
+| `CALLPACT_BINDINGS_DIR` | `~/.apexe/bindings` | Binding file storage |
+| `CALLPACT_CACHE_DIR` | `~/.apexe/cache` | Scan cache |
+| `CALLPACT_LOG_LEVEL` | `warn` | Diagnostic file log level |
+| `CALLPACT_TIMEOUT` | `30` | Captured-execution timeout (seconds) |
+| `CALLPACT_LOCAL_TIMEOUT` | `0` | Local passthrough timeout (seconds); `0` means no bound |
+| `CALLPACT_SCAN_DEPTH` | `2` | Subcommand recursion depth |
+| `CALLPACT_OVERLAY_DIRS` | unset | `:`-separated extra overlay directories, read before `~/.apexe/overlays` |
+| `CALLPACT_DEFAULT_OVERLAY_REPOSITORY` | cli-permissions GitHub URL | Rules source for `init` and automatic scan acquisition |
+| `CALLPACT_OFFLINE` | unset | Disable corpus downloads, as `--offline` |
 
 ---
 
@@ -929,7 +931,7 @@ callpact --log-level debug scan git         # Override for this invocation
 callpact --log-level debug --log-stderr scan git  # Also mirror logs to stderr
 ```
 
-Level precedence: `--log-level` > `RUST_LOG` > `APEXE_LOG_LEVEL` >
+Level precedence: `--log-level` > `RUST_LOG` > `CALLPACT_LOG_LEVEL` >
 `config.yaml` (`log_level`) > `warn`. `off` disables diagnostic records.
 Existing configurations keep their saved level until explicitly changed.
 

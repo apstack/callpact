@@ -24,8 +24,7 @@ use sha2::{Digest, Sha256};
 
 use crate::config::ApexeConfig;
 
-/// Environment variable carrying the grant id from the parent to its children.
-pub(crate) const DELEGATION_ENV: &str = "APEXE_DELEGATION";
+use crate::environment::DELEGATION;
 
 /// How long a grant survives if its parent dies without cleaning up.
 const TTL_SECONDS: u64 = 30 * 60;
@@ -274,7 +273,7 @@ fn create(
 
 /// Load the grant named by the environment, if it is still valid.
 pub(crate) fn active_from_env(config: &ApexeConfig) -> anyhow::Result<Option<Delegation>> {
-    let Some(id) = std::env::var_os(DELEGATION_ENV) else {
+    let Some(id) = DELEGATION.get_os() else {
         return Ok(None);
     };
     load(config, id.to_str().unwrap_or_default())
@@ -375,7 +374,7 @@ mod tests {
             std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
             0o600
         );
-        assert_ne!(std::env::var(DELEGATION_ENV).as_deref(), Ok(handle.id()));
+        assert_ne!(DELEGATION.get().as_deref(), Some(handle.id()));
         let grant = load(&config, handle.id()).unwrap();
         assert_eq!(grant.parent_trace, "trace");
         assert_eq!(grant.caller.as_deref(), Some("local"));

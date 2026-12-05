@@ -96,7 +96,7 @@ impl EnvArgs {
         if self.check {
             let directory = self
                 .shim_dir
-                .or_else(|| std::env::var_os("APEXE_SHIM_DIR").map(PathBuf::from))
+                .or_else(|| crate::environment::SHIM_DIR.get_os().map(PathBuf::from))
                 .unwrap_or_else(|| config.config_dir.join("bin"));
             return check::execute(&std::path::absolute(directory)?, config);
         }
@@ -986,18 +986,18 @@ fn print_activation(directory: &Path, shell: Shell) -> anyhow::Result<()> {
         .ok_or_else(|| anyhow::anyhow!("Shim directory must be valid UTF-8"))?;
     let output = match shell {
         Shell::Sh | Shell::Bash | Shell::Zsh => format!(
-            "{}export APEXE_SHIM_DIR={};\nexport PATH={};\n_APEXE_ACTIVE_SHIM_DIR=\"$APEXE_SHIM_DIR\";",
+            "{}export CALLPACT_SHIM_DIR={};\nexport APEXE_SHIM_DIR=\"$CALLPACT_SHIM_DIR\";\nexport PATH={};\n_APEXE_ACTIVE_SHIM_DIR=\"$CALLPACT_SHIM_DIR\";",
             super::activation::SAVE_ENVIRONMENT,
             shell_words::quote(directory),
             shell_words::quote(path)
         ),
         Shell::Fish => format!(
-            "set -gx APEXE_SHIM_DIR {};\nset -gx PATH {};",
+            "set -gx CALLPACT_SHIM_DIR {};\nset -gx APEXE_SHIM_DIR $CALLPACT_SHIM_DIR;\nset -gx PATH {};",
             shell_words::quote(directory),
             paths_for_fish(path)
         ),
         Shell::Powershell => format!(
-            "$env:APEXE_SHIM_DIR = '{}';\n$env:PATH = '{}';",
+            "$env:CALLPACT_SHIM_DIR = '{}';\n$env:APEXE_SHIM_DIR = $env:CALLPACT_SHIM_DIR;\n$env:PATH = '{}';",
             directory.replace('\'', "''"),
             path.replace('\'', "''")
         ),

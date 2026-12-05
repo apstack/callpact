@@ -45,10 +45,12 @@ impl Fixture {
     fn command(&self) -> Command {
         let mut command = Command::cargo_bin("callpact").unwrap();
         command
-            .env("APEXE_OFFLINE", "true")
+            .env("CALLPACT_OFFLINE", "true")
             .env("HOME", self.home.path())
             .env("RUST_LOG", "error")
+            .env_remove("CALLPACT_BINDINGS_DIR")
             .env_remove("APEXE_BINDINGS_DIR")
+            .env_remove("CALLPACT_SHIM_DIR")
             .env_remove("APEXE_SHIM_DIR")
             .env_remove("APCORE_CONFIG")
             .current_dir(self.home.path());

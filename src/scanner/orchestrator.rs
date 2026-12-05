@@ -1141,15 +1141,15 @@ mod tests {
 
     /// Fixture for the overlay-directory tests: a `merge` overlay for `widget`
     /// whose description says which directory it came from.
-    /// Same contract as `overlay_store::tests::corpus_dir`: `APEXE_TEST_CORPUS`
+    /// Same contract as `overlay_store::tests::corpus_dir`: `CALLPACT_TEST_CORPUS`
     /// wins and panics when it points nowhere, a sibling checkout is the local
     /// default, and absent-and-unset is a plain skip.
     fn corpus_dir() -> Option<PathBuf> {
-        if let Some(configured) = std::env::var_os("APEXE_TEST_CORPUS") {
+        if let Some(configured) = crate::environment::TEST_CORPUS.get_os() {
             let path = PathBuf::from(configured);
             assert!(
                 path.is_dir(),
-                "APEXE_TEST_CORPUS points at {}, which is not a directory",
+                "CALLPACT_TEST_CORPUS points at {}, which is not a directory",
                 path.display()
             );
             return Some(path);

@@ -37,19 +37,27 @@ if [ -n "${_APEXE_ACTIVE_SHIM_DIR-}" ]; then
     else
       unset PATH
     fi
+    if [ "${_APEXE_PREVIOUS_CALLPACT_SHIM_DIR_SET+x}" = x ]; then
+      if [ "$_APEXE_PREVIOUS_CALLPACT_SHIM_DIR_SET" = x ]; then
+        export CALLPACT_SHIM_DIR="$_APEXE_PREVIOUS_CALLPACT_SHIM_DIR"
+      else
+        unset CALLPACT_SHIM_DIR
+      fi
+    fi
     if [ "$_APEXE_PREVIOUS_SHIM_DIR_SET" = x ]; then
       export APEXE_SHIM_DIR="$_APEXE_PREVIOUS_SHIM_DIR"
     else
       unset APEXE_SHIM_DIR
     fi
     unset _APEXE_ACTIVE_SHIM_DIR _APEXE_PREVIOUS_PATH_SET _APEXE_PREVIOUS_PATH
+    unset _APEXE_PREVIOUS_CALLPACT_SHIM_DIR_SET _APEXE_PREVIOUS_CALLPACT_SHIM_DIR
     unset _APEXE_PREVIOUS_SHIM_DIR_SET _APEXE_PREVIOUS_SHIM_DIR
     printf '%s\n' 'This shell no longer resolves shims. The installation is unchanged; remove it with callpact env --disable' >&2
   fi
-elif [ -n "${APEXE_SHIM_DIR-}" ]; then
+elif [ -n "${CALLPACT_SHIM_DIR-${APEXE_SHIM_DIR-}}" ]; then
   # A directory is named but this shell never saved the environment it replaced,
   # so there is nothing to restore. Say so instead of uninstalling the directory.
-  printf '%s\n' "This shell has no saved activation for $APEXE_SHIM_DIR; remove that directory from PATH yourself, or uninstall it with callpact env --disable --shim-dir $APEXE_SHIM_DIR" >&2
+  printf '%s\n' "This shell has no saved activation for ${CALLPACT_SHIM_DIR-${APEXE_SHIM_DIR}}; remove that directory from PATH yourself, or uninstall it with callpact env --disable --shim-dir ${CALLPACT_SHIM_DIR-${APEXE_SHIM_DIR}}" >&2
   return 0
 else
   # Nothing is selected and nothing is active, so the shell already matches the

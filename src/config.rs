@@ -590,8 +590,8 @@ impl ApexeConfig {
 /// 2. If config file exists, parse YAML and merge it over the defaults
 ///    field by field (a field the file omits keeps its default -- see
 ///    `ApexeConfig`'s `#[serde(default)]`)
-/// 3. Check env vars (APEXE_BINDINGS_DIR, APEXE_CACHE_DIR, APEXE_LOG_LEVEL,
-///    APEXE_TIMEOUT, APEXE_LOCAL_TIMEOUT) and override matching fields
+/// 3. Check env vars (CALLPACT_BINDINGS_DIR, CALLPACT_CACHE_DIR, CALLPACT_LOG_LEVEL,
+///    CALLPACT_TIMEOUT, CALLPACT_LOCAL_TIMEOUT) and override matching fields
 /// 4. Return ApexeConfig
 ///
 /// CLI-flag overrides are applied separately, after this returns: `--timeout`
@@ -609,7 +609,7 @@ pub fn load_config(config_path: Option<&Path>) -> anyhow::Result<ApexeConfig> {
         .unwrap_or_else(|| config.config_dir.join("config.yaml"));
     apply_file_config(&mut config, &file_path)?;
 
-    // Before the environment tier, so `APEXE_BINDINGS_DIR` still outranks it,
+    // Before the environment tier, so `CALLPACT_BINDINGS_DIR` still outranks it,
     // and after the file tier, so apcore wins where both declare the location.
     load_core_config(&mut config);
     apply_core_bindings(&mut config);
@@ -644,7 +644,7 @@ pub(crate) fn parse_log_level(value: &str) -> Result<String, String> {
 /// the same directory. Two names for one location is the kind of duplication
 /// that ends with the two disagreeing, so the ecosystem's key is authoritative:
 /// where an `apcore.yaml` declares it, it beats what apexe's own `config.yaml`
-/// says. `APEXE_BINDINGS_DIR` and `--bindings-dir` still outrank both, because
+/// says. `CALLPACT_BINDINGS_DIR` and `--bindings-dir` still outrank both, because
 /// those are per-invocation overrides rather than a second standing opinion.
 ///
 /// **Only a *declared* value counts.** Since 0.30 `Config::get("bindings.dir")`
@@ -848,33 +848,33 @@ fn apply_file_config(config: &mut ApexeConfig, file_path: &Path) -> anyhow::Resu
     Ok(())
 }
 
-/// Override `config` from `APEXE_*` environment variables, when set and valid.
+/// Override `config` from `CALLPACT_*` environment variables or their legacy aliases.
 fn apply_env_overrides(config: &mut ApexeConfig) {
-    if let Ok(repository) = std::env::var("APEXE_DEFAULT_OVERLAY_REPOSITORY") {
+    if let Some(repository) = crate::environment::DEFAULT_OVERLAY_REPOSITORY.get() {
         config.default_overlay_repository = repository;
     }
-    if let Ok(val) = std::env::var("APEXE_BINDINGS_DIR") {
+    if let Some(val) = crate::environment::BINDINGS_DIR.get() {
         config.bindings_dir = PathBuf::from(val);
     }
-    if let Ok(val) = std::env::var("APEXE_CACHE_DIR") {
+    if let Some(val) = crate::environment::CACHE_DIR.get() {
         config.cache_dir = PathBuf::from(val);
     }
-    if let Ok(val) = std::env::var("APEXE_LOG_LEVEL") {
+    if let Some(val) = crate::environment::LOG_LEVEL.get() {
         config.log_level = val;
     }
-    if let Ok(val) = std::env::var("APEXE_TIMEOUT") {
+    if let Some(val) = crate::environment::TIMEOUT.get() {
         match val.parse::<u64>() {
             Ok(t) => config.default_timeout = t,
-            Err(_) => warn!("Invalid APEXE_TIMEOUT value: {val}, using default"),
+            Err(_) => warn!("Invalid CALLPACT_TIMEOUT value: {val}, using default"),
         }
     }
-    if let Ok(val) = std::env::var("APEXE_LOCAL_TIMEOUT") {
+    if let Some(val) = crate::environment::LOCAL_TIMEOUT.get() {
         match val.parse::<u64>() {
             Ok(t) => config.local_timeout = t,
-            Err(_) => warn!("Invalid APEXE_LOCAL_TIMEOUT value: {val}, using default"),
+            Err(_) => warn!("Invalid CALLPACT_LOCAL_TIMEOUT value: {val}, using default"),
         }
     }
-    if let Ok(val) = std::env::var("APEXE_OVERLAY_DIRS") {
+    if let Some(val) = crate::environment::OVERLAY_DIRS.get() {
         // `:`-separated like PATH. apexe does not support Windows (see the
         // platform table in README.md), so there is no `;` variant to handle.
         // Empty segments are dropped rather than resolving to the working
@@ -886,10 +886,10 @@ fn apply_env_overrides(config: &mut ApexeConfig) {
             .map(PathBuf::from)
             .collect();
     }
-    if let Ok(val) = std::env::var("APEXE_SCAN_DEPTH") {
+    if let Some(val) = crate::environment::SCAN_DEPTH.get() {
         match val.parse::<u32>() {
             Ok(d) if (1..=5).contains(&d) => config.scan_depth = d,
-            _ => warn!("Invalid APEXE_SCAN_DEPTH value, using default"),
+            _ => warn!("Invalid CALLPACT_SCAN_DEPTH value, using default"),
         }
     }
 }
@@ -1095,18 +1095,20 @@ mod tests {
     #[test]
     fn test_default_overlay_repository_environment_overrides_config() {
         let _lock = ENV_LOCK.lock().unwrap_or_else(|error| error.into_inner());
-        let previous = std::env::var_os("APEXE_DEFAULT_OVERLAY_REPOSITORY");
+        let previous = std::env::var_os("CALLPACT_DEFAULT_OVERLAY_REPOSITORY");
         unsafe {
             std::env::set_var(
-                "APEXE_DEFAULT_OVERLAY_REPOSITORY",
+                "CALLPACT_DEFAULT_OVERLAY_REPOSITORY",
                 "https://example.invalid/mirror",
             )
         };
         let mut config = ApexeConfig::default();
         apply_env_overrides(&mut config);
         match previous {
-            Some(value) => unsafe { std::env::set_var("APEXE_DEFAULT_OVERLAY_REPOSITORY", value) },
-            None => unsafe { std::env::remove_var("APEXE_DEFAULT_OVERLAY_REPOSITORY") },
+            Some(value) => unsafe {
+                std::env::set_var("CALLPACT_DEFAULT_OVERLAY_REPOSITORY", value)
+            },
+            None => unsafe { std::env::remove_var("CALLPACT_DEFAULT_OVERLAY_REPOSITORY") },
         }
         assert_eq!(
             config.default_overlay_repository,
@@ -1204,14 +1206,14 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let config_path = tmp.path().join("nonexistent.yaml");
 
-        unsafe { std::env::set_var("APEXE_LOCAL_TIMEOUT", "45") };
+        unsafe { std::env::set_var("CALLPACT_LOCAL_TIMEOUT", "45") };
         let config = load_config(Some(config_path.as_path())).unwrap();
-        unsafe { std::env::remove_var("APEXE_LOCAL_TIMEOUT") };
+        unsafe { std::env::remove_var("CALLPACT_LOCAL_TIMEOUT") };
 
         assert_eq!(config.local_timeout, 45);
         assert_eq!(
             config.default_timeout, 30,
-            "APEXE_LOCAL_TIMEOUT must not widen the captured bound"
+            "CALLPACT_LOCAL_TIMEOUT must not widen the captured bound"
         );
     }
 
@@ -1307,9 +1309,9 @@ mod tests {
         let config_path = tmp.path().join("nonexistent.yaml");
 
         let unique_dir = "/tmp/apexe_test_bindings_dir_unique";
-        unsafe { std::env::set_var("APEXE_BINDINGS_DIR", unique_dir) };
+        unsafe { std::env::set_var("CALLPACT_BINDINGS_DIR", unique_dir) };
         let config = load_config(Some(config_path.as_path())).unwrap();
-        unsafe { std::env::remove_var("APEXE_BINDINGS_DIR") };
+        unsafe { std::env::remove_var("CALLPACT_BINDINGS_DIR") };
 
         assert_eq!(config.bindings_dir, PathBuf::from(unique_dir));
     }
@@ -1321,9 +1323,9 @@ mod tests {
         let config_path = tmp.path().join("nonexistent.yaml");
 
         let unique_dir = "/tmp/apexe_test_cache_dir_unique";
-        unsafe { std::env::set_var("APEXE_CACHE_DIR", unique_dir) };
+        unsafe { std::env::set_var("CALLPACT_CACHE_DIR", unique_dir) };
         let config = load_config(Some(config_path.as_path())).unwrap();
-        unsafe { std::env::remove_var("APEXE_CACHE_DIR") };
+        unsafe { std::env::remove_var("CALLPACT_CACHE_DIR") };
 
         assert_eq!(config.cache_dir, PathBuf::from(unique_dir));
     }
@@ -1334,9 +1336,9 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let config_path = tmp.path().join("nonexistent.yaml");
 
-        unsafe { std::env::set_var("APEXE_LOG_LEVEL", "trace") };
+        unsafe { std::env::set_var("CALLPACT_LOG_LEVEL", "trace") };
         let config = load_config(Some(config_path.as_path())).unwrap();
-        unsafe { std::env::remove_var("APEXE_LOG_LEVEL") };
+        unsafe { std::env::remove_var("CALLPACT_LOG_LEVEL") };
 
         assert_eq!(config.log_level, "trace");
     }
@@ -1347,9 +1349,9 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let config_path = tmp.path().join("nonexistent.yaml");
 
-        unsafe { std::env::set_var("APEXE_TIMEOUT", "120") };
+        unsafe { std::env::set_var("CALLPACT_TIMEOUT", "120") };
         let config = load_config(Some(config_path.as_path())).unwrap();
-        unsafe { std::env::remove_var("APEXE_TIMEOUT") };
+        unsafe { std::env::remove_var("CALLPACT_TIMEOUT") };
 
         assert_eq!(config.default_timeout, 120);
     }
@@ -1360,9 +1362,9 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let config_path = tmp.path().join("nonexistent.yaml");
 
-        unsafe { std::env::set_var("APEXE_TIMEOUT", "not_a_number") };
+        unsafe { std::env::set_var("CALLPACT_TIMEOUT", "not_a_number") };
         let config = load_config(Some(config_path.as_path())).unwrap();
-        unsafe { std::env::remove_var("APEXE_TIMEOUT") };
+        unsafe { std::env::remove_var("CALLPACT_TIMEOUT") };
 
         assert_eq!(config.default_timeout, 30);
     }
@@ -1394,9 +1396,9 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let config_path = tmp.path().join("nonexistent.yaml");
 
-        unsafe { std::env::set_var("APEXE_SCAN_DEPTH", "3") };
+        unsafe { std::env::set_var("CALLPACT_SCAN_DEPTH", "3") };
         let config = load_config(Some(config_path.as_path())).unwrap();
-        unsafe { std::env::remove_var("APEXE_SCAN_DEPTH") };
+        unsafe { std::env::remove_var("CALLPACT_SCAN_DEPTH") };
 
         assert_eq!(config.scan_depth, 3);
     }
@@ -1407,9 +1409,9 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let config_path = tmp.path().join("nonexistent.yaml");
 
-        unsafe { std::env::set_var("APEXE_SCAN_DEPTH", "10") };
+        unsafe { std::env::set_var("CALLPACT_SCAN_DEPTH", "10") };
         let config = load_config(Some(config_path.as_path())).unwrap();
-        unsafe { std::env::remove_var("APEXE_SCAN_DEPTH") };
+        unsafe { std::env::remove_var("CALLPACT_SCAN_DEPTH") };
 
         assert_eq!(config.scan_depth, 2); // default
     }
@@ -1546,7 +1548,7 @@ mod tests {
         );
     }
 
-    /// `APEXE_BINDINGS_DIR` still outranks a declared `bindings.dir`.
+    /// `CALLPACT_BINDINGS_DIR` still outranks a declared `bindings.dir`.
     ///
     /// The environment tier is a per-invocation override; apcore's file is a
     /// standing declaration. Deferring to apcore must not cost the ability to
@@ -1564,9 +1566,9 @@ mod tests {
         let apexe_yaml = dir.join("config.yaml");
         std::fs::write(&apexe_yaml, format!("config_dir: {}\n", dir.display())).unwrap();
 
-        unsafe { std::env::set_var("APEXE_BINDINGS_DIR", "/srv/from-env") };
+        unsafe { std::env::set_var("CALLPACT_BINDINGS_DIR", "/srv/from-env") };
         let config = load_config(Some(apexe_yaml.as_path())).unwrap();
-        unsafe { std::env::remove_var("APEXE_BINDINGS_DIR") };
+        unsafe { std::env::remove_var("CALLPACT_BINDINGS_DIR") };
 
         assert_eq!(config.bindings_dir, PathBuf::from("/srv/from-env"));
     }

@@ -94,7 +94,7 @@ pub struct Cli {
     )]
     pub error_format: crate::errors::ErrorFormat,
     /// File log level (off, error, warn, info, debug, trace), overriding
-    /// RUST_LOG, APEXE_LOG_LEVEL and config.yaml. Defaults to warn.
+    /// RUST_LOG, CALLPACT_LOG_LEVEL and config.yaml. Defaults to warn.
     #[arg(long, global = true, value_name = "LEVEL", display_order = 1000, value_parser = crate::config::parse_log_level)]
     pub log_level: Option<String>,
 
@@ -194,7 +194,7 @@ pub enum Commands {
 impl Cli {
     /// Resolve the log level: an explicit `--log-level` wins over environment
     /// filters, otherwise use the resolved `config_level` (which already
-    /// folds in `APEXE_LOG_LEVEL` and `config.yaml`).
+    /// folds in `CALLPACT_LOG_LEVEL` and `config.yaml`).
     pub fn effective_log_level(&self, config_level: &str) -> String {
         self.log_level
             .clone()
@@ -325,7 +325,7 @@ pub struct ScanArgs {
     pub no_cache: bool,
 
     /// Use local overlays and built-in classification without downloading a corpus.
-    #[arg(long, env = "APEXE_OFFLINE")]
+    #[arg(long, env = crate::environment::OFFLINE.selected_name())]
     pub offline: bool,
 
     /// Output format for scan results
@@ -837,13 +837,13 @@ pub struct ServeArgs {
     #[arg(long, value_parser = ["token", "jwt", "none"])]
     pub auth: Option<String>,
 
-    /// Bearer token for `--auth token`. Falls back to APEXE_AUTH_TOKEN; one is
+    /// Bearer token for `--auth token`. Falls back to CALLPACT_AUTH_TOKEN; one is
     /// generated and written to stderr at startup if neither is set.
-    #[arg(long, env = "APEXE_AUTH_TOKEN", hide_env_values = true)]
+    #[arg(long, env = crate::environment::AUTH_TOKEN.selected_name(), hide_env_values = true)]
     pub auth_token: Option<String>,
 
-    /// Signing secret for `--auth jwt`. Falls back to APEXE_JWT_SECRET.
-    #[arg(long, env = "APEXE_JWT_SECRET", hide_env_values = true)]
+    /// Signing secret for `--auth jwt`. Falls back to CALLPACT_JWT_SECRET.
+    #[arg(long, env = crate::environment::JWT_SECRET.selected_name(), hide_env_values = true)]
     pub jwt_secret: Option<String>,
 
     /// Acknowledge serving with `--auth none` on a non-loopback bind, which
@@ -1105,11 +1105,11 @@ pub struct A2aArgs {
     /// A2A credential mode: token (default), jwt or none.
     #[arg(long, value_parser = ["token", "jwt", "none"])]
     pub auth: Option<String>,
-    /// Bearer token for --auth token; falls back to APEXE_AUTH_TOKEN or generates one.
-    #[arg(long, env = "APEXE_AUTH_TOKEN", hide_env_values = true)]
+    /// Bearer token for --auth token; falls back to CALLPACT_AUTH_TOKEN or generates one.
+    #[arg(long, env = crate::environment::AUTH_TOKEN.selected_name(), hide_env_values = true)]
     pub auth_token: Option<String>,
-    /// Signing secret for --auth jwt; falls back to APEXE_JWT_SECRET.
-    #[arg(long, env = "APEXE_JWT_SECRET", hide_env_values = true)]
+    /// Signing secret for --auth jwt; falls back to CALLPACT_JWT_SECRET.
+    #[arg(long, env = crate::environment::JWT_SECRET.selected_name(), hide_env_values = true)]
     pub jwt_secret: Option<String>,
     #[command(flatten)]
     pub openapi: crate::openapi::OpenApiArgs,

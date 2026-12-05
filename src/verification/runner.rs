@@ -179,7 +179,7 @@ fn case_command(
         .env("PATH", crate::runtime_path::search_path())
         .env("LC_ALL", "C")
         .env("RUST_LOG", "error")
-        .env("APEXE_TIMEOUT", timeout.to_string())
+        .env("CALLPACT_TIMEOUT", timeout.to_string())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

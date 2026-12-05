@@ -32,7 +32,7 @@ pub struct SetupArgs {
     #[arg(long = "ref")]
     pub reference: Option<String>,
     /// Use cached rules instead of downloading a release.
-    #[arg(long, env = "APEXE_OFFLINE")]
+    #[arg(long, env = crate::environment::OFFLINE.selected_name())]
     pub offline: bool,
     /// Replace an installed corpus that uses the same name from another source.
     #[arg(long)]

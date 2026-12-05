@@ -6,11 +6,12 @@ use tempfile::TempDir;
 fn command(home: &TempDir) -> Command {
     let mut command = Command::cargo_bin("callpact").unwrap();
     command
-        .env("APEXE_OFFLINE", "true")
+        .env("CALLPACT_OFFLINE", "true")
         .env("HOME", home.path())
+        .env_remove("CALLPACT_BINDINGS_DIR")
         .env_remove("APEXE_BINDINGS_DIR")
         .env_remove("APCORE_CONFIG")
-        .env("APEXE_OVERLAY_DIRS", "")
+        .env("CALLPACT_OVERLAY_DIRS", "")
         .env("RUST_LOG", "error")
         .current_dir(home.path());
     command

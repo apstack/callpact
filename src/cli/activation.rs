@@ -4,7 +4,11 @@ use std::path::Path;
 pub(super) const NAME: &str = "activate";
 pub(super) const DEACTIVATE_NAME: &str = "deactivate";
 
-pub(super) const SAVE_ENVIRONMENT: &str = r#"if [ "${_APEXE_ACTIVE_SHIM_DIR+x}" != x ]; then
+pub(super) const SAVE_ENVIRONMENT: &str = r#"if [ "${_APEXE_ACTIVE_SHIM_DIR+x}" != x ] || [ "${_APEXE_PREVIOUS_CALLPACT_SHIM_DIR_SET+x}" != x ]; then
+  _APEXE_PREVIOUS_CALLPACT_SHIM_DIR_SET="${CALLPACT_SHIM_DIR+x}"
+  _APEXE_PREVIOUS_CALLPACT_SHIM_DIR="${CALLPACT_SHIM_DIR-}"
+fi
+if [ "${_APEXE_ACTIVE_SHIM_DIR+x}" != x ]; then
   _APEXE_PREVIOUS_PATH_SET="${PATH+x}"
   _APEXE_PREVIOUS_PATH="${PATH-}"
   _APEXE_PREVIOUS_SHIM_DIR_SET="${APEXE_SHIM_DIR+x}"
@@ -38,12 +42,20 @@ if [ "$_APEXE_PREVIOUS_PATH_SET" = x ]; then
 else
   unset PATH
 fi
+if [ "${_APEXE_PREVIOUS_CALLPACT_SHIM_DIR_SET+x}" = x ]; then
+  if [ "$_APEXE_PREVIOUS_CALLPACT_SHIM_DIR_SET" = x ]; then
+    export CALLPACT_SHIM_DIR="$_APEXE_PREVIOUS_CALLPACT_SHIM_DIR"
+  else
+    unset CALLPACT_SHIM_DIR
+  fi
+fi
 if [ "$_APEXE_PREVIOUS_SHIM_DIR_SET" = x ]; then
   export APEXE_SHIM_DIR="$_APEXE_PREVIOUS_SHIM_DIR"
 else
   unset APEXE_SHIM_DIR
 fi
 unset _APEXE_ACTIVE_SHIM_DIR _APEXE_PREVIOUS_PATH_SET _APEXE_PREVIOUS_PATH
+unset _APEXE_PREVIOUS_CALLPACT_SHIM_DIR_SET _APEXE_PREVIOUS_CALLPACT_SHIM_DIR
 unset _APEXE_PREVIOUS_SHIM_DIR_SET _APEXE_PREVIOUS_SHIM_DIR
 "#;
 

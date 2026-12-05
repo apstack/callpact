@@ -98,17 +98,18 @@ class CorpusReplacePtyTests(unittest.TestCase):
             "HOME": str(self.home),
             "PATH": os.pathsep.join([str(binary_dir), *path]),
             "SHELL": "/bin/sh",
-            "APEXE_OFFLINE": "true",
+            "CALLPACT_OFFLINE": "true",
             "RUST_LOG": "error",
         }
         for name in (
-            "APEXE_DEFAULT_OVERLAY_REPOSITORY",
-            "APEXE_OVERLAY_DIRS",
-            "APEXE_BINDINGS_DIR",
-            "APEXE_SHIM_DIR",
+            "CALLPACT_DEFAULT_OVERLAY_REPOSITORY",
+            "CALLPACT_OVERLAY_DIRS",
+            "CALLPACT_BINDINGS_DIR",
+            "CALLPACT_SHIM_DIR",
             "APCORE_CONFIG",
         ):
             self.environment.pop(name, None)
+            self.environment.pop(name.replace("CALLPACT_", "APEXE_", 1), None)
         self.install(self.first)
 
     def archive(self, label, flag):

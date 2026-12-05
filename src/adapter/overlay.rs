@@ -2407,12 +2407,12 @@ mod tests {
     ///
     /// It lives in the `cli-permissions` repository alongside the corpus it
     /// defines, so these tests resolve it the same way the corpus tests do:
-    /// `APEXE_TEST_CORPUS` names the overlays directory and the schema sits
+    /// `CALLPACT_TEST_CORPUS` names the overlays directory and the schema sits
     /// beside it, or a sibling checkout is used. Compiling it in with
     /// `include_str!` is what this move was undoing — a file outside the repo
     /// must not be able to fail the build.
     fn schema_text() -> Option<String> {
-        let repo = if let Some(configured) = std::env::var_os("APEXE_TEST_CORPUS") {
+        let repo = if let Some(configured) = crate::environment::TEST_CORPUS.get_os() {
             std::path::PathBuf::from(configured).parent()?.to_path_buf()
         } else {
             std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

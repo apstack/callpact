@@ -58,8 +58,8 @@ def demonstrate(apexe):
         home = root / "home"
         home.mkdir()
         environment = dict(os.environ, HOME=str(home), RUST_LOG="error",
-                           APEXE_OVERLAY_DIRS=str(root / "overlays"))
-        for key in ["APEXE_BINDINGS_DIR", "APCORE_CONFIG"]:
+                           CALLPACT_OVERLAY_DIRS=str(root / "overlays"))
+        for key in ["CALLPACT_BINDINGS_DIR", "APEXE_BINDINGS_DIR", "APCORE_CONFIG"]:
             environment.pop(key, None)
         dry = write_cli(root, "verify-dry", True, "printf 'dry-run\\n'")
         effects = write_cli(root, "verify-effects", False, "printf changed > \"$1\"; printf 'isolated\\n'")

@@ -283,7 +283,7 @@ links or startup blocks are removed.
 ### 5.3 Activation
 
 ```bash
-APEXE_OVERLAY_DIRS=/path/to/cli-permissions/overlays callpact scan cat head ls --no-cache
+CALLPACT_OVERLAY_DIRS=/path/to/cli-permissions/overlays callpact scan cat head ls --no-cache
 # Install the helpers once, then source in bash or zsh; no checkout is needed.
 callpact env --enable
 source ~/.apexe/bin/apexe-activate.sh
@@ -329,7 +329,7 @@ Activation reloads the stored settings and evaluates shell activation in the
 current terminal. After uninstall removes the manifest, enable uses current
 configuration rather than previously recorded nondefault filters.
 Deactivation removes the shim directory from the current PATH, leaving entries
-added after activation where they are, and restores APEXE_SHIM_DIR. It still
+added after activation where they are, and restores CALLPACT_SHIM_DIR. It still
 records whether PATH was unset before the first activation, preserving
 unset/empty values and that snapshot across repeated activation. Startup
 activation and direct eval also record it. A refused uninstall keeps the current
@@ -353,7 +353,7 @@ functions or command hashes, and does not execute wrapped binaries.
 ### 5.4 PATH isolation
 
 Scanner lookup, scanner probes and wrapped subprocesses remove the default
-shim directory, `APEXE_SHIM_DIR` and manifest-bearing shim directories from
+shim directory, `CALLPACT_SHIM_DIR` and manifest-bearing shim directories from
 PATH. Scanning after activation still finds the real binary. Explicit targets
 inside managed shim directories are rejected to prevent recursion. Environment
 scrubbing remains active for both captured and passthrough execution.

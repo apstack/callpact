@@ -183,7 +183,7 @@ fn persistent_command(
         .to_str()
         .ok_or_else(|| anyhow::anyhow!("CallPact executable path must be valid UTF-8"))?;
     Ok(format!(
-        "APEXE_SESSION_SOCKET={} APEXE_SESSION_CWD={} {} sh -c {}",
+        "CALLPACT_SESSION_SOCKET={} CALLPACT_SESSION_CWD={} {} sh -c {}",
         shell_words::quote(socket.to_str().unwrap_or_default()),
         shell_words::quote(cwd.to_str().unwrap_or_default()),
         shell_words::quote(executable),
@@ -233,7 +233,8 @@ fn session_path(session_id: &str, cwd: &Path) -> PathBuf {
 }
 
 fn shim_directory(config: &ApexeConfig) -> PathBuf {
-    std::env::var_os("APEXE_SHIM_DIR")
+    crate::environment::SHIM_DIR
+        .get_os()
         .map(PathBuf::from)
         .unwrap_or_else(|| config.config_dir.join("bin"))
 }

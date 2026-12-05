@@ -85,12 +85,15 @@ impl Fixture {
     fn command(&self) -> Command {
         let mut command = Command::new(apexe_binary());
         command
-            .env("APEXE_OFFLINE", "true")
+            .env("CALLPACT_OFFLINE", "true")
             .env("HOME", &self.home)
             .env("PATH", without_shim_dir())
+            .env_remove("CALLPACT_OVERLAY_DIRS")
             .env_remove("APEXE_OVERLAY_DIRS")
+            .env_remove("CALLPACT_BINDINGS_DIR")
             .env_remove("APEXE_BINDINGS_DIR")
             .env_remove("APCORE_CONFIG")
+            .env_remove("CALLPACT_SHIM_DIR")
             .env_remove("APEXE_SHIM_DIR")
             .env("RUST_LOG", "error")
             .current_dir(self.directory.path());
@@ -224,8 +227,8 @@ impl Fixture {
         write_executable(&binary, "case \"$1\" in --version) echo 'fixture 1.0';; *) printf 'Usage: fixture [OPTIONS]\\nOptions:\\n  --ready  Test operation\\n';; esac");
         let mut command = self.command();
         command
-            .env("APEXE_OFFLINE", "false")
-            .env("APEXE_DEFAULT_OVERLAY_REPOSITORY", &self.repository)
+            .env("CALLPACT_OFFLINE", "false")
+            .env("CALLPACT_DEFAULT_OVERLAY_REPOSITORY", &self.repository)
             .env("RUST_LOG", "info")
             .arg("--log-stderr")
             .args(["scan"])
@@ -534,6 +537,7 @@ fn test_install_does_not_execute_repository_scripts_or_inherited_git_hooks() {
     );
     fixture
         .command()
+        .env_remove("CALLPACT_OFFLINE")
         .env_remove("APEXE_OFFLINE")
         .env("GIT_TEMPLATE_DIR", &template)
         .env(
@@ -604,7 +608,7 @@ fn test_scan_unavailable_default_corpus_falls_back_and_denies_unknown_module() {
     fixture
         .automatic_scan()
         .env(
-            "APEXE_DEFAULT_OVERLAY_REPOSITORY",
+            "CALLPACT_DEFAULT_OVERLAY_REPOSITORY",
             "file:///nonexistent/apexe-corpus",
         )
         .assert()
@@ -633,7 +637,7 @@ fn test_scan_offline_environment_prevents_default_download() {
     let fixture = Fixture::new();
     fixture
         .automatic_scan()
-        .env("APEXE_OFFLINE", "true")
+        .env("CALLPACT_OFFLINE", "true")
         .assert()
         .success();
     assert!(!fixture.root().exists());
@@ -645,7 +649,7 @@ fn test_scan_configured_local_corpus_skips_download_and_supplies_annotations() {
     let fixture = Fixture::new();
     fixture
         .automatic_scan()
-        .env("APEXE_OVERLAY_DIRS", fixture.repository.join("overlays"))
+        .env("CALLPACT_OVERLAY_DIRS", fixture.repository.join("overlays"))
         .assert()
         .success();
     assert!(!fixture.root().exists());
@@ -746,7 +750,7 @@ fn test_scan_automatic_corpus_does_not_overwrite_named_user_installation() {
     fixture
         .automatic_scan()
         .env(
-            "APEXE_DEFAULT_OVERLAY_REPOSITORY",
+            "CALLPACT_DEFAULT_OVERLAY_REPOSITORY",
             "file:///nonexistent/apexe-corpus",
         )
         .assert()
@@ -768,7 +772,7 @@ fn test_scan_does_not_acquire_the_default_when_a_corpus_is_installed() {
     let defaults = Fixture::new();
     fixture
         .automatic_scan()
-        .env("APEXE_DEFAULT_OVERLAY_REPOSITORY", &defaults.repository)
+        .env("CALLPACT_DEFAULT_OVERLAY_REPOSITORY", &defaults.repository)
         .assert()
         .success();
     let policy =

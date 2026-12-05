@@ -176,8 +176,8 @@ jobs:
         # Set but missing panics rather than skipping, so a checkout that
         # silently produced nothing fails here instead of passing quietly.
         env:
-          APEXE_TEST_CORPUS: ${{ github.workspace }}/cli-permissions/overlays
-          APEXE_RUNTIME_REQUIRED_SHELLS: ${{ matrix.shells }}
+          CALLPACT_TEST_CORPUS: ${{ github.workspace }}/cli-permissions/overlays
+          CALLPACT_RUNTIME_REQUIRED_SHELLS: ${{ matrix.shells }}
         run: make check
 
       - name: Run corpus and runtime gates
@@ -186,14 +186,14 @@ jobs:
         # Same contract as the macOS step above: the corpus and shell list are
         # set, so a checkout that produced nothing fails rather than skips.
         env:
-          APEXE_TEST_CORPUS: ${{ github.workspace }}/cli-permissions/overlays
-          APEXE_RUNTIME_REQUIRED_SHELLS: ${{ matrix.shells }}
+          CALLPACT_TEST_CORPUS: ${{ github.workspace }}/cli-permissions/overlays
+          CALLPACT_RUNTIME_REQUIRED_SHELLS: ${{ matrix.shells }}
         run: make build test test-scripts test-examples
 
       - name: Run opt-in real environment tests
         working-directory: apexe
         env:
-          APEXE_TEST_CORPUS: ${{ github.workspace }}/cli-permissions/overlays
+          CALLPACT_TEST_CORPUS: ${{ github.workspace }}/cli-permissions/overlays
         run: cargo test --all-features --locked -- --ignored
 
       - name: Upload runtime receipts

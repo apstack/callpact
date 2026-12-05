@@ -50,7 +50,7 @@ apcore module-ID rules. Module-ID collisions with CLI bindings fail startup.
 | `--openapi-base-url <URL>` | Absolute API base URL override |
 | `--openapi-prefix <PREFIX>` | Imported namespace; defaults to `api` |
 | `--openapi-header <NAME: VALUE>` | Repeatable specification-fetch headers |
-| `--openapi-token <TOKEN>` | API bearer token, or `APEXE_OPENAPI_TOKEN` |
+| `--openapi-token <TOKEN>` | API bearer token, or `CALLPACT_OPENAPI_TOKEN` |
 | `--timeout <SECONDS>` | Bound specification fetching and upstream calls |
 
 ## Keep the three credentials separate
@@ -58,8 +58,8 @@ apcore module-ID rules. Module-ID collisions with CLI bindings fail startup.
 | Credential | Destination |
 |---|---|
 | `--openapi-header` | Fetching the specification only |
-| `APEXE_OPENAPI_TOKEN` / `--openapi-token` | Upstream API operations only |
-| `APEXE_AUTH_TOKEN` / `--auth-token`, or `--auth jwt` | Incoming MCP HTTP or A2A requests |
+| `CALLPACT_OPENAPI_TOKEN` / `--openapi-token` | Upstream API operations only |
+| `CALLPACT_AUTH_TOKEN` / `--auth-token`, or `--auth jwt` | Incoming MCP HTTP or A2A requests |
 
 MCP stdio inherits its process boundary and does not need transport auth.
 MCP HTTP and A2A default to token authentication. `--show-config` preserves
@@ -70,8 +70,8 @@ callpact serve --openapi ./openapi.yaml --acl ./acl.yaml \
   --show-config claude-desktop
 ```
 
-Set `APEXE_OPENAPI_TOKEN` for upstream operations and `APEXE_AUTH_TOKEN` or
-`APEXE_JWT_SECRET` as needed for incoming transport authentication. For a
+Set `CALLPACT_OPENAPI_TOKEN` for upstream operations and `CALLPACT_AUTH_TOKEN` or
+`CALLPACT_JWT_SECRET` as needed for incoming transport authentication. For a
 protected remote specification, provide `--openapi-header` in a locally
 managed launch configuration, or fetch the specification separately and pass
 its local file path to `--openapi`.

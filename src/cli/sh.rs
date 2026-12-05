@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use crate::config::ApexeConfig;
+use crate::environment::{REAL_SHELL, SESSION_DAEMON, SESSION_SOCKET, SHELL_DEPTH, SHIM_DIR};
 
 mod session;
 
@@ -15,7 +16,7 @@ pub(crate) const ENTRY_NAME: &str = "apexe-sh";
 #[derive(Debug, clap::Args)]
 #[command(
     trailing_var_arg = true,
-    after_help = "Examples:\n  callpact sh --check                         Inspect the launcher and shim environment\n  callpact sh --check --format json           Machine-readable diagnostics\n  callpact sh -c 'ls -la'                     Run one command through the governed shell\n  callpact sh -- /path/to/script.sh           Run a script with the inherited shell\n\nUse APEXE_REAL_SHELL or --shell to select the real shell. apexe-sh is the\nstable entry point for hosts that only accept a shell path."
+    after_help = "Examples:\n  callpact sh --check                         Inspect the launcher and shim environment\n  callpact sh --check --format json           Machine-readable diagnostics\n  callpact sh -c 'ls -la'                     Run one command through the governed shell\n  callpact sh -- /path/to/script.sh           Run a script with the inherited shell\n\nUse CALLPACT_REAL_SHELL or --shell to select the real shell. apexe-sh is the\nstable entry point for hosts that only accept a shell path."
 )]
 pub struct ShArgs {
     /// Real shell to execute instead of apexe-sh.
@@ -61,7 +62,7 @@ impl ShellSource {
     fn label(self) -> &'static str {
         match self {
             Self::Explicit => "explicit",
-            Self::ApexeRealShell => "APEXE_REAL_SHELL",
+            Self::ApexeRealShell => REAL_SHELL.selected_name(),
             Self::EnvironmentShell => "SHELL",
             Self::Fallback => "fallback",
         }
@@ -161,13 +162,16 @@ fn launch(
     locked: bool,
     allow_path: &[PathBuf],
 ) -> anyhow::Result<i32> {
-    if std::env::var_os(session::DAEMON_ENV).is_some() {
-        let socket = std::env::var_os(session::SOCKET_ENV).ok_or_else(|| {
-            anyhow::anyhow!("{} is required for a session daemon", session::SOCKET_ENV)
+    if SESSION_DAEMON.get_os().is_some() {
+        let socket = SESSION_SOCKET.get_os().ok_or_else(|| {
+            anyhow::anyhow!(
+                "{} is required for a session daemon",
+                SESSION_SOCKET.preferred
+            )
         })?;
         return session::run_daemon(Path::new(&socket));
     }
-    if let Some(socket) = std::env::var_os(session::SOCKET_ENV) {
+    if let Some(socket) = SESSION_SOCKET.get_os() {
         let command = session_command(argv)?;
         return session::run_client(Path::new(&socket), &command);
     }
@@ -191,14 +195,14 @@ fn restricted_options(
     locked: bool,
     allow_path: &[PathBuf],
 ) -> anyhow::Result<(bool, Vec<PathBuf>)> {
-    let environment_locked = std::env::var("APEXE_SHELL_LOCKED")
-        .ok()
+    let environment_locked = crate::environment::SHELL_LOCKED
+        .get()
         .is_some_and(|value| matches!(value.as_str(), "1" | "true"));
     let mut paths: Vec<PathBuf> = allow_path
         .iter()
         .map(std::path::absolute)
         .collect::<std::io::Result<_>>()?;
-    if let Some(value) = std::env::var_os("APEXE_SHELL_ALLOW_PATH") {
+    if let Some(value) = crate::environment::SHELL_ALLOW_PATH.get_os() {
         paths.extend(std::env::split_paths(&value));
     }
     Ok((locked || environment_locked, paths))
@@ -219,7 +223,8 @@ fn session_command(argv: &[OsString]) -> anyhow::Result<String> {
 }
 
 pub(super) fn shim_directory(config: &ApexeConfig) -> PathBuf {
-    std::env::var_os("APEXE_SHIM_DIR")
+    crate::environment::SHIM_DIR
+        .get_os()
         .map(PathBuf::from)
         .unwrap_or_else(|| config.config_dir.join("bin"))
 }
@@ -231,7 +236,7 @@ pub(super) fn resolve_real_shell(
     if let Some(path) = explicit {
         return validate_shell(path, ShellSource::Explicit, current_exe);
     }
-    if let Some(value) = std::env::var_os("APEXE_REAL_SHELL") {
+    if let Some(value) = crate::environment::REAL_SHELL.get_os() {
         return validate_shell(Path::new(&value), ShellSource::ApexeRealShell, current_exe);
     }
     if let Some(value) = std::env::var_os("SHELL") {
@@ -246,7 +251,7 @@ pub(super) fn resolve_real_shell(
         }
     }
     anyhow::bail!(
-        "no usable shell found; set APEXE_REAL_SHELL or pass --shell <PATH> \
+        "no usable shell found; set CALLPACT_REAL_SHELL or pass --shell <PATH> \
          instead of pointing SHELL at {ENTRY_NAME}"
     )
 }
@@ -263,7 +268,7 @@ fn validate_shell(
     };
     anyhow::ensure!(
         !is_same_executable(&resolved, current_exe),
-        "refusing to execute {ENTRY_NAME} as its own real shell; set APEXE_REAL_SHELL or --shell"
+        "refusing to execute {ENTRY_NAME} as its own real shell; set CALLPACT_REAL_SHELL or --shell"
     );
     anyhow::ensure!(
         resolved.is_file(),
@@ -295,25 +300,20 @@ fn governed_environment(
         )));
     }
     let path = std::env::join_paths(directories)?;
-    let depth = std::env::var("APEXE_SHELL_DEPTH")
-        .ok()
+    let depth = SHELL_DEPTH
+        .get()
         .and_then(|value| value.parse::<u32>().ok())
         .unwrap_or(0);
-    Ok(vec![
-        (OsString::from("PATH"), path),
-        (
-            OsString::from("APEXE_SHIM_DIR"),
-            shim_dir.as_os_str().into(),
-        ),
-        (
-            OsString::from("APEXE_REAL_SHELL"),
-            real_shell.as_os_str().into(),
-        ),
-        (
-            OsString::from("APEXE_SHELL_DEPTH"),
-            OsString::from((depth + 1).to_string()),
-        ),
-    ])
+    let mut environment = vec![("PATH".into(), path)];
+    for (variable, value) in [
+        (SHIM_DIR, shim_dir.as_os_str().to_owned()),
+        (REAL_SHELL, real_shell.as_os_str().to_owned()),
+        (SHELL_DEPTH, (depth + 1).to_string().into()),
+    ] {
+        environment.push((variable.preferred.into(), value.clone()));
+        environment.push((variable.legacy.into(), value));
+    }
+    Ok(environment)
 }
 
 #[cfg(unix)]
@@ -441,7 +441,7 @@ pub(crate) fn check_report(
 
     if source == ShellSource::Fallback {
         warnings.push(format!(
-            "SHELL points at {ENTRY_NAME}; using {} instead. Set APEXE_REAL_SHELL to choose explicitly.",
+            "SHELL points at {ENTRY_NAME}; using {} instead. Set CALLPACT_REAL_SHELL to choose explicitly.",
             real_shell.display()
         ));
     }

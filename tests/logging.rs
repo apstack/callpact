@@ -18,9 +18,11 @@ impl Fixture {
         let mut command = Command::cargo_bin("callpact").unwrap();
         command
             .env("HOME", self.home.path())
-            .env("APEXE_OFFLINE", "true")
+            .env("CALLPACT_OFFLINE", "true")
             .env_remove("RUST_LOG")
+            .env_remove("CALLPACT_LOG_LEVEL")
             .env_remove("APEXE_LOG_LEVEL")
+            .env_remove("CALLPACT_BINDINGS_DIR")
             .env_remove("APEXE_BINDINGS_DIR")
             .env_remove("APCORE_CONFIG")
             .current_dir(self.home.path());
@@ -91,7 +93,7 @@ fn test_global_log_level_overrides_environment_before_or_after_command() {
         fixture
             .command()
             .env("RUST_LOG", "error")
-            .env("APEXE_LOG_LEVEL", "error")
+            .env("CALLPACT_LOG_LEVEL", "error")
             .args(arguments)
             .assert()
             .success()
@@ -120,6 +122,21 @@ fn test_logging_environment_level_overrides_config() {
         .success()
         .stderr("");
     assert!(fixture.log().contains("Installing path guard"));
+}
+
+#[test]
+fn test_callpact_log_level_wins_over_legacy_environment() {
+    let fixture = Fixture::new("log_level: warn\n");
+    let assertion = fixture
+        .command()
+        .env("APEXE_LOG_LEVEL", "error")
+        .env("CALLPACT_LOG_LEVEL", "debug")
+        .args(["config", "--show"])
+        .assert()
+        .success();
+    let settings: serde_yaml::Value =
+        serde_yaml::from_slice(&assertion.get_output().stdout).unwrap();
+    assert_eq!(settings["log_level"], "debug");
 }
 
 #[test]

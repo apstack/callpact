@@ -35,7 +35,7 @@ def run(apexe, corpus, shims):
         (work / "sample.txt").write_text("one\ntwo\n", encoding="utf-8")
         environment = {"HOME":str(home), "PATH":os.defpath, "LC_ALL":"C", "RUST_LOG":"error"}
         if corpus:
-            environment["APEXE_OVERLAY_DIRS"] = str(corpus.resolve())
+            environment["CALLPACT_OVERLAY_DIRS"] = str(corpus.resolve())
         scanned = invoke(apexe, ["scan", "cat", "head", "--offline", "--no-cache", "--format", "json"], environment, work)
         report = json.loads(scanned.stdout)
         schema = next(command["input_schema"] for command in report["commands"] if command["id"] == "cli.cat")

@@ -158,13 +158,13 @@ fn check_path(directory: &Path, report: &mut Report) {
             ),
         );
     }
-    if let Some(active) = std::env::var_os("APEXE_SHIM_DIR") {
+    if let Some(active) = crate::environment::SHIM_DIR.get_os() {
         report.record(
-            "PATH APEXE_SHIM_DIR",
+            "PATH CALLPACT_SHIM_DIR",
             (|| {
                 anyhow::ensure!(
                     same_directory(Path::new(&active), directory),
-                    "APEXE_SHIM_DIR={} differs from {}; activate the intended directory",
+                    "CALLPACT_SHIM_DIR={} differs from {}; activate the intended directory",
                     Path::new(&active).display(),
                     directory.display()
                 );

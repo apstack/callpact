@@ -31,8 +31,8 @@ fn command(home: &TempDir) -> Command {
     command.env("HOME", home.path()).current_dir(home.path());
     for name in [
         "RUST_LOG",
-        "APEXE_LOG_LEVEL",
-        "APEXE_BINDINGS_DIR",
+        "CALLPACT_LOG_LEVEL",
+        "CALLPACT_BINDINGS_DIR",
         "APCORE_CONFIG",
     ] {
         command.env_remove(name);
@@ -99,7 +99,7 @@ fn test_oversized_timeouts_return_structured_errors_without_panicking() {
     for args in [vec!["serve"], vec!["a2a"]] {
         let result = failure(
             command(&home)
-                .env("APEXE_TIMEOUT", &maximum)
+                .env("CALLPACT_TIMEOUT", &maximum)
                 .args(["--error-format", "json"])
                 .args(args),
             1,

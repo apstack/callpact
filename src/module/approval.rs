@@ -482,8 +482,8 @@ pub struct LocalApprovalHandler {
 
 impl Default for LocalApprovalHandler {
     fn default() -> Self {
-        let timeout = std::env::var("APEXE_APPROVAL_TIMEOUT_SECONDS")
-            .ok()
+        let timeout = crate::environment::APPROVAL_TIMEOUT_SECONDS
+            .get()
             .and_then(|value| value.parse::<u64>().ok())
             .filter(|seconds| *seconds > 0)
             .map(Duration::from_secs)

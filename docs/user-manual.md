@@ -138,7 +138,7 @@ callpact scan <TOOLS>... [OPTIONS]
 | `--output-dir <DIR>` | `~/.apexe/bindings/` | Directory to write binding files |
 | `--depth <N>` | configured `scan_depth` (normally `2`) | Subcommand recursion depth (1-5). Explicit flags override configuration; `git remote add` = depth 2 |
 | `--no-cache` | off | Force fresh tool scan; does not update the cached overlay corpus |
-| `--offline` | off | Skip automatic corpus download; use installed/local overlays and built-in classification. Also settable with `APEXE_OFFLINE=true` |
+| `--offline` | off | Skip automatic corpus download; use installed/local overlays and built-in classification. Also settable with `CALLPACT_OFFLINE=true` |
 | `--format <FMT>` | `table` | Output format: `json`, `yaml`, or `table` |
 | `--skills-dir <DIR>` | - | Also write a Claude Skill (`SKILL.md`) per module under `<DIR>/.claude/skills/<module_id>/` |
 | `--overlay <PATH>` | - | Load one explicit curated overlay file (JSON/YAML). See [§6.5 Tool Overlays](#65-tool-overlays) |
@@ -205,8 +205,8 @@ callpact serve [OPTIONS]
 | `--tags <TAGS>` | - | Serve only modules carrying every listed tag (comma-separated, AND) |
 | `--acl <PATH>` | - | Path to ACL policy YAML file (the per-caller boundary) |
 | `--auth <MODE>` | per-transport | `token` (default for HTTP/SSE), `jwt`, or `none`. Ignored for stdio |
-| `--auth-token <VALUE>` | `APEXE_AUTH_TOKEN` | Bearer token for `--auth token`; one is generated and written to **stderr** at startup if unset |
-| `--jwt-secret <VALUE>` | `APEXE_JWT_SECRET` | Signing secret for `--auth jwt` |
+| `--auth-token <VALUE>` | `CALLPACT_AUTH_TOKEN` | Bearer token for `--auth token`; one is generated and written to **stderr** at startup if unset |
+| `--jwt-secret <VALUE>` | `CALLPACT_JWT_SECRET` | Signing secret for `--auth jwt` |
 | `--allow-unauthenticated-bind` | off | Acknowledge `--auth none` on a non-loopback bind (otherwise refused) |
 | `--allow-deprecated-sse` | off | Accepted and ignored; the defect it acknowledged was fixed in apcore-mcp 0.18. Hidden from `--help`, removal planned |
 | `--enable-approval` | off | Prompt the connected MCP client for a human decision on every `requires_approval` module; a client that cannot be prompted is refused — see §9.6 |
@@ -249,8 +249,8 @@ callpact a2a [OPTIONS]
 | `--execution-timeout <SECS>` | `300` | Per-task execution timeout in seconds |
 | `--cors-origin <ORIGIN>` | - | Allowed CORS origin (repeatable) |
 | `--auth <MODE>` | `token` | A2A transport authentication: `token`, `jwt`, `none` |
-| `--auth-token <TOKEN>` | generated | Shared bearer credential, or `APEXE_AUTH_TOKEN` |
-| `--jwt-secret <SECRET>` | absent | JWT signing secret, or `APEXE_JWT_SECRET` |
+| `--auth-token <TOKEN>` | generated | Shared bearer credential, or `CALLPACT_AUTH_TOKEN` |
+| `--jwt-secret <SECRET>` | absent | JWT signing secret, or `CALLPACT_JWT_SECRET` |
 | `--allow-unauthenticated-bind` | off | Acknowledge `--auth none` on a non-loopback URL |
 
 > **No `--enable-approval` on `callpact a2a`.** A2A has no interactive elicitation
@@ -687,7 +687,8 @@ source ~/.apexe/bin/apexe-deactivate.sh
 `apexe-activate.sh` reloads the installed settings, automatically enabling when
 absent, then activates the current terminal. `apexe-deactivate.sh` — and the
 `deactivate` alias beside it — removes the shim directory from the current PATH
-and restores `APEXE_SHIM_DIR`, leaving the installation and any PATH entries
+and restores the previous values of `CALLPACT_SHIM_DIR` and `APEXE_SHIM_DIR`,
+leaving the installation and any PATH entries
 added after activation in place, the way `deactivate` leaves a Python virtualenv
 on disk. Uninstalling is `callpact env --disable`, a
 separate command: a per-shell helper that removes every shim, the entry point and
@@ -755,7 +756,7 @@ callpact env --check --shim-dir "$HOME/.apexe/custom-bin"
 source "$HOME/.apexe/custom-bin/apexe-deactivate.sh"
 ```
 
-The helper selects its recorded shim directory even before APEXE_SHIM_DIR is
+The helper selects its recorded shim directory even before CALLPACT_SHIM_DIR is
 set. Pass installation options such as `--acl`, `--tags` and `--prefix` to
 `callpact env --enable` or `--reload` before sourcing it. After disable removes the
 manifest, re-enabling uses the current configuration and command-line defaults;
@@ -788,7 +789,7 @@ callpact env --check
 callpact env --check --shim-dir /path/to/custom/shims
 ```
 
-The check selects `--shim-dir`, then `APEXE_SHIM_DIR`, then `<config_dir>/bin`.
+The check selects `--shim-dir`, then `CALLPACT_SHIM_DIR`, then `<config_dir>/bin`.
 It reports `[PASS]`, `[FAIL]`, `[WARN]` and `[SKIP]` findings and a summary.
 Exit status is 0 when there are no failures and 1 when any check fails;
 warnings alone do not fail the check. It inspects the current process PATH
@@ -852,7 +853,7 @@ A passthrough call has **no wall-clock bound by default**. A shim stands in for
 the command you typed, so `node`, `vim`, `ssh`, `npm run dev`, a pager and a long
 test run are bounded by your terminal, not by a timer; killing them mid-flight
 also truncates inherited output into torn escape sequences. Set `local_timeout`
-(or `APEXE_LOCAL_TIMEOUT`) to bound the local surface when it is driven by
+(or `CALLPACT_LOCAL_TIMEOUT`) to bound the local surface when it is driven by
 something that cannot be interrupted by hand. `default_timeout` still bounds
 captured execution, where no human is attached. An explicit global `--timeout`
 bounds both.
@@ -1007,7 +1008,7 @@ callpact a2a --openapi https://api.example.com/openapi.json --openapi-prefix api
 | `--openapi-base-url <URL>` | document `servers[0].url` | Absolute HTTP(S) API base URL |
 | `--openapi-prefix <PREFIX>` | `api` | Canonical apcore namespace for imported operation IDs; `getPet` becomes `api.get_pet` |
 | `--openapi-header <NAME: VALUE>` | absent | Repeatable specification-fetch header; never forwarded to API calls |
-| `--openapi-token <TOKEN>` | `APEXE_OPENAPI_TOKEN` | Upstream API bearer credential; separate from MCP `--auth-token` |
+| `--openapi-token <TOKEN>` | `CALLPACT_OPENAPI_TOKEN` | Upstream API bearer credential; separate from MCP `--auth-token` |
 
 `--tags` and `--prefix` filter both sources before serving. Imported operations
 use the same schema validation, ACL, approval configuration and audit sink.
@@ -1053,7 +1054,7 @@ callpact serve --acl ~/.apexe/acl.yaml
 | `--overlays <SOURCE>` | `default_overlay_repository` | HTTPS/GitHub `OWNER/REPO` source, local Git repository or corpus archive for this invocation |
 | `--ref <REF>` | stored reference, initially the newest release | Select a Git branch, tag or commit; a changed explicit reference fetches that revision. A release archive is selected with `--overlays <url>` |
 | `--refresh` | off | Update the selected rules snapshot and regenerate unchanged init-owned bindings |
-| `--offline` | off | Disable network downloads; cached snapshots and local Git sources remain available. Also accepts `APEXE_OFFLINE=true` |
+| `--offline` | off | Disable network downloads; cached snapshots and local Git sources remain available. Also accepts `CALLPACT_OFFLINE=true` |
 | `--force` | off | Replace an installed corpus that uses the same name from a different source; otherwise `init` asks on a terminal and refuses in a non-interactive shell |
 | `--format <table\|json>` | `table` | Print initialization results; JSON includes `corpora`, `degraded`, `warnings`, `tools`, `written`, `preserved`, `native_ready`, binding directory and ACL path |
 
@@ -1104,7 +1105,7 @@ callpact scan my-tool --no-cache
 
 `--overlays` does not rewrite configuration. To make a mirror or source the
 standing default, set `default_overlay_repository` in `config.yaml` or
-`APEXE_DEFAULT_OVERLAY_REPOSITORY`. A commit-pinned source stays pinned until its
+`CALLPACT_DEFAULT_OVERLAY_REPOSITORY`. A commit-pinned source stays pinned until its
 reference is explicitly changed. Older validated snapshots remain available for
 concurrent readers. Refresh updates the selected source, not every installed
 corpus.
@@ -1126,7 +1127,7 @@ reports are emitted for completed discovery runs, including partial failures;
 source/configuration failures can stop earlier with diagnostics on stderr.
 
 For uncommitted local rule development, use `overlay_dirs` or an invocation-local
-`APEXE_OVERLAY_DIRS` instead of installing a Git snapshot. Selection precedence
+`CALLPACT_OVERLAY_DIRS` instead of installing a Git snapshot. Selection precedence
 and author verification requirements remain documented in
 [Authoring Tool Overlays](overlays.md).
 
@@ -1144,7 +1145,7 @@ argument to the real shell and does not accept CallPact options.
 
 | Option | Default | Behavior |
 |---|---|---|
-| `--shell <PATH>` | `APEXE_REAL_SHELL`, then `SHELL` when it is not `apexe-sh`, then `/bin/bash` or `/bin/sh` | Real shell to execute |
+| `--shell <PATH>` | `CALLPACT_REAL_SHELL`, then `SHELL` when it is not `apexe-sh`, then `/bin/bash` or `/bin/sh` | Real shell to execute |
 | `--check` | off | Print launcher, entry-point, manifest, ACL, environment-policy and coverage diagnostics, then exit |
 | `--format <text\|json>` | `text` | Diagnostic format; requires `--check` |
 | `--locked` | off | Restrict `PATH` to the shim directory plus `--allow-path` entries. Reduces accidental discovery of ungoverned binaries; not a sandbox |
@@ -1181,7 +1182,7 @@ it through LaunchServices (`open -a`), or exclude the command from shims. See
 
 `--locked` is a restricted command search path, not a guarantee. Absolute
 paths, shell builtins, functions, `sudo` and interpreters can still run
-commands outside it. `APEXE_SHELL_LOCKED=1` and `APEXE_SHELL_ALLOW_PATH` provide
+commands outside it. `CALLPACT_SHELL_LOCKED=1` and `CALLPACT_SHELL_ALLOW_PATH` provide
 the same setting to `apexe-sh`, which forwards all arguments to the shell.
 
 `--check` reports a failure when the entry point or manifest is missing. A
@@ -1250,7 +1251,7 @@ callpact hook antigravity
 `--persistent` is experimental. It keeps one detached session per host session
 id and project directory, so compound commands, pipelines and shell state
 survive between calls; it exits after 30 minutes idle
-(`APEXE_SESSION_IDLE_SECONDS`) and stops with `APEXE_SESSION_STOP=1 callpact sh -c
+(`CALLPACT_SESSION_IDLE_SECONDS`) and stops with `CALLPACT_SESSION_STOP=1 callpact sh -c
 stop`. See [Shell Integration](agent-shell.md#experimental-persistent-session).
 
 For Claude Code, configure it as a `PreToolUse` hook matching `Bash`. A simple
@@ -1511,7 +1512,7 @@ so where an `~/.apexe/apcore.yaml` **declares** `bindings.dir`, that value beats
 CallPact's own `config.yaml`:
 
 ```
---bindings-dir  >  APEXE_BINDINGS_DIR  >  apcore.yaml bindings.dir  >  config.yaml bindings_dir  >  default
+--bindings-dir  >  CALLPACT_BINDINGS_DIR  >  apcore.yaml bindings.dir  >  config.yaml bindings_dir  >  default
 ```
 
 The two override tiers stay on top because they are per-invocation instructions
@@ -1698,19 +1699,25 @@ the remaining keys still apply.
 
 ### Environment variables
 
+Use the `CALLPACT_` prefix for new configuration. For each setting, CallPact
+reads the matching `APEXE_` variable only when the `CALLPACT_` variable is
+unset. A set but empty value takes precedence, so
+`CALLPACT_OVERLAY_DIRS=` clears the old overlay list. Explicit command-line
+flags retain their existing precedence.
+
 | Variable | Overrides | Example |
 |----------|-----------|---------|
-| `APEXE_BINDINGS_DIR` | `bindings_dir` | `/opt/apexe/bindings` |
-| `APEXE_CACHE_DIR` | `cache_dir` | `/tmp/apexe-cache` |
-| `APEXE_LOG_LEVEL` | `log_level` | `debug` |
-| `APEXE_TIMEOUT` | `default_timeout` | `120` |
-| `APEXE_LOCAL_TIMEOUT` | `local_timeout` | `600` |
-| `APEXE_SCAN_DEPTH` | `scan_depth` | `3` |
-| `APEXE_OVERLAY_DIRS` | `overlay_dirs` | `/opt/cli-facts/overlays:/srv/team-policy` |
-| `APEXE_DEFAULT_OVERLAY_REPOSITORY` | `default_overlay_repository` | `https://example.com/team/cli-permissions.git` |
-| `APEXE_OFFLINE` | scan `--offline` | `true` |
+| `CALLPACT_BINDINGS_DIR` | `bindings_dir` | `/opt/apexe/bindings` |
+| `CALLPACT_CACHE_DIR` | `cache_dir` | `/tmp/apexe-cache` |
+| `CALLPACT_LOG_LEVEL` | `log_level` | `debug` |
+| `CALLPACT_TIMEOUT` | `default_timeout` | `120` |
+| `CALLPACT_LOCAL_TIMEOUT` | `local_timeout` | `600` |
+| `CALLPACT_SCAN_DEPTH` | `scan_depth` | `3` |
+| `CALLPACT_OVERLAY_DIRS` | `overlay_dirs` | `/opt/cli-facts/overlays:/srv/team-policy` |
+| `CALLPACT_DEFAULT_OVERLAY_REPOSITORY` | `default_overlay_repository` | `https://example.com/team/cli-permissions.git` |
+| `CALLPACT_OFFLINE` | scan `--offline` | `true` |
 
-`APEXE_OVERLAY_DIRS` is `:`-separated like `PATH`, and *replaces* the config
+`CALLPACT_OVERLAY_DIRS` is `:`-separated like `PATH`, and *replaces* the config
 file's list rather than appending to it, as every other variable here does.
 Empty segments are dropped, so a stray leading or trailing `:` does not resolve
 to the working directory.
@@ -1799,7 +1806,7 @@ The default corpus needs no separate install step, but automatic acquisition nev
 changes the set of installed corpora: if any managed corpus is installed, a scan
 uses it and does not also fetch the configured default. Adopting a new default
 is an explicit `callpact init`. Install another managed corpus
-with `callpact init --overlays <REPOSITORY>`, load one explicit overlay with `callpact scan <tool> --overlay <PATH>` (JSON or YAML), add a corpus directory through `overlay_dirs` or `APEXE_OVERLAY_DIRS`, or place a local correction under `~/.apexe/overlays/`. The format is defined by [`tool-overlay.schema.json`](https://github.com/aiperceivable/cli-permissions/blob/main/schemas/tool-overlay.schema.json), which ships with
+with `callpact init --overlays <REPOSITORY>`, load one explicit overlay with `callpact scan <tool> --overlay <PATH>` (JSON or YAML), add a corpus directory through `overlay_dirs` or `CALLPACT_OVERLAY_DIRS`, or place a local correction under `~/.apexe/overlays/`. The format is defined by [`tool-overlay.schema.json`](https://github.com/aiperceivable/cli-permissions/blob/main/schemas/tool-overlay.schema.json), which ships with
 the corpus rather than with CallPact. That schema still pins `1.0`/`1.1`; the
 `commands[]`/`global_flags` 2.0 surface is a preview accepted by this build
 only. See the [cli-permissions example](../examples/cli_permissions/README.md) for an operator walkthrough, [`docs/overlay-consumers.md`](overlay-consumers.md) for reading overlays from
@@ -2368,7 +2375,7 @@ Local execution (`callpact exec` native argv, PATH shims and `callpact sh`) uses
 terminal handler instead of MCP elicitation. It prompts on `/dev/tty` and
 accepts `y`/`yes`; a stdin that is not a terminal is refused with a remedy so an
 agent cannot hang. The prompt waits 60 seconds by default;
-`APEXE_APPROVAL_TIMEOUT_SECONDS` overrides it with a minimum of 1. Captured
+`CALLPACT_APPROVAL_TIMEOUT_SECONDS` overrides it with a minimum of 1. Captured
 module JSON and server calls keep the MCP path.
 
 For approval flows where the approver isn't in the session (e.g. a Slack bot),
@@ -2667,8 +2674,8 @@ defaults:
 
 ```bash
 callpact serve --transport http                              # token generated + printed
-callpact serve --transport http --auth-token "$MY_TOKEN"     # or APEXE_AUTH_TOKEN
-callpact serve --transport http --auth jwt --jwt-secret "$S" # or APEXE_JWT_SECRET
+callpact serve --transport http --auth-token "$MY_TOKEN"     # or CALLPACT_AUTH_TOKEN
+callpact serve --transport http --auth jwt --jwt-secret "$S" # or CALLPACT_JWT_SECRET
 callpact serve --transport http --auth none                  # loopback only
 callpact serve --transport http --host 0.0.0.0 --auth none \
             --allow-unauthenticated-bind                  # states that you mean it
@@ -2889,11 +2896,11 @@ Every CallPact skill takes a JSON object — `build_input_schema` always produce
 `skillId` goes in the message metadata:
 
 With `cli.cp` registered, a permitted test file, and the same
-`APEXE_AUTH_TOKEN` set in the server and client environments, send:
+`CALLPACT_AUTH_TOKEN` set in the server and client environments, send:
 
 ```bash
 curl --fail-with-body http://127.0.0.1:8000/ \
-  -H "Authorization: Bearer ${APEXE_AUTH_TOKEN:?set APEXE_AUTH_TOKEN}" \
+  -H "Authorization: Bearer ${CALLPACT_AUTH_TOKEN:?set CALLPACT_AUTH_TOKEN}" \
   -H 'Content-Type: application/json' -d '{
   "jsonrpc": "2.0", "id": 1, "method": "message/send",
   "params": { "message": {
@@ -3299,7 +3306,7 @@ more natural to type:
 
 | Flag | Default | Description |
 |------|---------|-------------|
-| `--log-level <LEVEL>` | `warn` unless configured or overridden by the environment | Diagnostic log level; overrides `RUST_LOG`, `APEXE_LOG_LEVEL` and `config.yaml` |
+| `--log-level <LEVEL>` | `warn` unless configured or overridden by the environment | Diagnostic log level; overrides `RUST_LOG`, `CALLPACT_LOG_LEVEL` and `config.yaml` |
 | `--log-stderr` | Off | Also mirror diagnostic logs to stderr |
 | `--timeout <SECS>` | `default_timeout` / `local_timeout` from `config.yaml` (30 / 0) | Per-call timeout override, applied to every subcommand that runs or probes a wrapped binary. Bounds captured and passthrough calls alike; `0` is rejected because it would kill every call before it started. Requires positive integer seconds representable as 64-bit milliseconds (at most 18446744073709551) |
 | `--error-format <FORMAT>` | `text` | Render CLI failures on stderr as `text` or a versioned `json` envelope; successful output and child status are unchanged |
@@ -3318,7 +3325,7 @@ audit trail is independent of this log level.
 On Unix, the diagnostic log directory is restricted to its owner (mode `0700`),
 including when a previous installation created it with broader permissions.
 
-Precedence: `--log-level` > `RUST_LOG` > `APEXE_LOG_LEVEL` > `config.yaml`
+Precedence: `--log-level` > `RUST_LOG` > `CALLPACT_LOG_LEVEL` > `config.yaml`
 (`log_level`) > `warn`. Existing saved levels remain effective.
 
 ```bash
@@ -3395,7 +3402,7 @@ Other platforms and variants need their own reviewed overlays.
 In bash or zsh, inspect the current terminal:
 
 ```bash
-printf 'shim dir: %s\n' "$APEXE_SHIM_DIR"
+printf 'shim dir: %s\n' "$CALLPACT_SHIM_DIR"
 type -a cat head
 command -v cat
 command -v head

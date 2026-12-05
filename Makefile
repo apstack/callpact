@@ -1,10 +1,11 @@
 .PHONY: setup check check-chars fmt-check build test test-scripts test-examples lint fmt clean
 
 PYTHON ?= python3
-CORPUS ?= $(if $(APEXE_TEST_CORPUS),$(APEXE_TEST_CORPUS),../cli-permissions/overlays)
+CALLPACT_TEST_CORPUS ?= $(APEXE_TEST_CORPUS)
+CORPUS ?= $(if $(CALLPACT_TEST_CORPUS),$(CALLPACT_TEST_CORPUS),../cli-permissions/overlays)
 TARGET_DIR ?= $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR),target)
 RUNTIME_REPORT_DIR ?= $(TARGET_DIR)/runtime-validation
-export APEXE_RUNTIME_REPORT_DIR := $(abspath $(RUNTIME_REPORT_DIR))
+export CALLPACT_RUNTIME_REPORT_DIR := $(abspath $(RUNTIME_REPORT_DIR))
 
 # One-time dev environment setup
 setup:

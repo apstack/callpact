@@ -200,7 +200,7 @@ def basic_calls(url):
 def run_basic_example(session):
     port = free_port()
     url = f"http://127.0.0.1:{port}"
-    environment = {**session.environment, "APEXE_EXAMPLE_PORT": str(port)}
+    environment = {**session.environment, "CALLPACT_EXAMPLE_PORT": str(port)}
     script = session.repository / "examples/basic/run.sh"
     bash = shutil.which("bash", path=session.environment["PATH"])
 
@@ -348,8 +348,8 @@ def main():
             ),
         )
         session.environment.update(
-            APEXE_OVERLAY_DIRS=str(corpus),
-            APEXE_AUTH_TOKEN="example-validation-token",
+            CALLPACT_OVERLAY_DIRS=str(corpus),
+            CALLPACT_AUTH_TOKEN="example-validation-token",
             RUST_LOG="error",
         )
         run_rust_examples(session)

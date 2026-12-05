@@ -63,7 +63,7 @@ Docker. The full example gate also requires `jq`,
 make check CORPUS=/path/to/cli-permissions/overlays
 ```
 
-`CORPUS` defaults to `APEXE_TEST_CORPUS`, then
+`CORPUS` defaults to `CALLPACT_TEST_CORPUS`, then
 `../cli-permissions/overlays`. Missing corpus or required isolation fails the
 full gate. Runtime checks use temporary HOME/work directories and terminate
 owned process groups, including on timeout. They leave JSON receipts under
@@ -104,7 +104,7 @@ CI runs the full gates on Linux and macOS, checks out the reviewed corpus,
 enforces isolation, runs opt-in tests, and uploads JSON receipts even on failure.
 Linux requires actual sh/bash/zsh/fish/PowerShell activation; macOS requires
 sh/bash/zsh/fish. Local missing optional shell executables are explicitly
-reported as not run. `APEXE_RUNTIME_REQUIRED_SHELLS` can require a comma-separated
+reported as not run. `CALLPACT_RUNTIME_REQUIRED_SHELLS` can require a comma-separated
 set locally. Both platforms run the native synthetic CLI fixture; the real
 cat/head shim pipeline is mandatory on macOS because the reviewed streaming
 contracts in the current corpus are BSD-only. No Windows runtime coverage is

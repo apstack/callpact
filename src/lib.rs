@@ -30,6 +30,7 @@ pub mod auth;
 pub mod cli;
 pub mod config;
 mod corpus;
+mod environment;
 pub mod errors;
 pub mod governance;
 pub mod mcp;

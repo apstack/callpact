@@ -46,7 +46,7 @@ pub struct OpenApiArgs {
     #[arg(long, requires = "source", hide_env_values = true)]
     pub openapi_header: Vec<String>,
     /// API bearer token; separate from specification and MCP credentials.
-    #[arg(long, env = "APEXE_OPENAPI_TOKEN", hide_env_values = true)]
+    #[arg(long, env = crate::environment::OPENAPI_TOKEN.selected_name(), hide_env_values = true)]
     pub openapi_token: Option<String>,
 }
 
