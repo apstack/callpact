@@ -85,7 +85,7 @@ impl PreparedScripts {
     pub(super) fn log_paths(&self) {
         tracing::info!(activate = %self.directory.join(ACTIVATE_NAME).display(),
             deactivate = %self.directory.join(DEACTIVATE_NAME).display(),
-            "Source these apexe scripts in sh/bash/zsh; they remain installed after disable");
+            "Source these CallPact scripts in sh/bash/zsh; they remain installed after disable");
     }
 }
 

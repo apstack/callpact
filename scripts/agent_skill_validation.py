@@ -20,7 +20,7 @@ from agent_skill_events import parse_events, read_events
 
 AGENTS = ('claude', 'codex', 'pi', 'opencode')
 SCENARIOS = ('allowed', 'denied', 'pipeline-denied')
-OPENING = ('This project uses apexe-governed external CLI execution, with the project\n'
+OPENING = ('This project uses CallPact-governed external CLI execution, with the project\n'
            'working directory and reviewed default bindings and ACL under ~/.apexe.')
 
 
@@ -84,7 +84,7 @@ def create_case(root: Path, options: dict, agent: str, scenario: str, policy: st
     acl = cwd/'test-acl.yaml'
     bindings = options['bindings']
     override = options.get('bindings_override')
-    config = f'This project uses apexe-governed external CLI execution, with working directory\n{cwd}, reviewed '
+    config = f'This project uses CallPact-governed external CLI execution, with working directory\n{cwd}, reviewed '
     config += f'bindings at {bindings}' if override else f'default bindings under {bindings}'
     config += f',\nand the explicitly selected ACL at {acl}.'
     if override:

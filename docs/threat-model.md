@@ -1,6 +1,6 @@
 # Threat model
 
-What `apexe` stops, how it stops it, and — the longer half of this document —
+What CallPact stops, how it stops it, and — the longer half of this document —
 what it does not stop.
 
 Read this before you rely on it for anything. A governance tool that overstates
@@ -11,10 +11,10 @@ its reach is worse than none, because it moves work from "I am careful here" to
 
 ## 1. Position
 
-`apexe` is **not a sandbox for normal execution.** Normal CLI exec/serving does
+CallPact is **not a sandbox for normal execution.** Normal CLI exec/serving does
 not isolate the filesystem, restrict network access, drop capabilities, or
 filter syscalls. A wrapped tool that is permitted to run has the privileges of
-the `apexe` process. Explicit verification cases have separate OS isolation;
+the CallPact process. Explicit verification cases have separate OS isolation;
 that containment does not extend to ordinary tool calls.
 
 A separate implementation, [`docs/sandbox.md`](sandbox.md), provides optional
@@ -27,7 +27,7 @@ macOS `sandbox-exec` (OS, deprecated, canonical paths) and Linux `bwrap` (the
 manager ignores path properties. `advisory`
 is a diagnostic level, not an execution mode.
 
-`apexe` is an **execution boundary**: a place where a call must present a
+CallPact is an **execution boundary**: a place where a call must present a
 declared contract before the subprocess is spawned or an imported HTTP
 operation is sent, and where the decision to permit or refuse it is recorded.
 Schema validation, configured ACLs and auditing apply to both module types.
@@ -35,8 +35,8 @@ CLI path checks do not govern remote API data or its filesystem; see the
 [OpenAPI guide](openapi.md) for the HTTP import boundary.
 
 The two are complementary and you should want both. The recommended deployment
-is `apexe` **inside** a sandbox (`sandbox-runtime`, `bubblewrap`, a container):
-the sandbox bounds what any escape can reach, `apexe` decides what should be
+is CallPact **inside** a sandbox (`sandbox-runtime`, `bubblewrap`, a container):
+the sandbox bounds what any escape can reach, CallPact decides what should be
 attempted and leaves the evidence. Neither substitutes for the other — a sandbox
 cannot tell an authorised deletion from a catastrophic one, and an execution
 boundary cannot contain a process that has already been permitted to run.
@@ -84,7 +84,7 @@ of the intent rather than the intent. The fourth is a UX consequence of the same
 thing — when a rule cannot distinguish `git status` from `rm -rf /`, it must ask
 about both.
 
-`apexe` checks structured operations: a module ID and schema-validated input.
+CallPact checks structured operations: a module ID and schema-validated input.
 Module JSON and protocol clients supply those directly. Reviewed native exec
 and PATH shims resolve argv against declared grammar before entering the same
 checks. The executor runs an argument vector, without evaluating a shell
@@ -92,7 +92,7 @@ command string; the calling shell still owns pipes and redirections.
 
 ---
 
-## 4. What apexe actually enforces
+## 4. What CallPact actually enforces
 
 Each row is implemented and test-covered. Source locations are given so the claim
 can be checked rather than believed.
@@ -109,7 +109,7 @@ ordinary bytes in an argument. They cannot start a command, open a pipe, or
 expand a variable, because nothing is there to interpret them. Compound-command
 injection is not mitigated — **it has no mechanism to exist**.
 
-This is why `apexe` deliberately does *not* reject shell metacharacters in
+This is why CallPact deliberately does *not* reject shell metacharacters in
 argument values: doing so bought no safety and broke real use (`curl` could not
 send a JSON body, no `jq` filter containing `|` could be passed). See the
 `CONTROL_CHARS` documentation in `executor.rs` for the full reasoning, and
@@ -154,7 +154,7 @@ that grants nothing implicitly.)
 The direction of that failure mode matters: an unclassified command is
 **refused**, not permitted. See §5.2 for the case where it does not hold.
 
-**"Fail-closed" describes the loaded policy, not apexe's default state.**
+**"Fail-closed" describes the loaded policy, not CallPact's default state.**
 `install_acl` returns early when no `--acl` path is given, so a server started
 without the flag enforces no access control at all. What *is* fail-closed about
 the flag itself: passing `--acl` with a path that does not exist refuses to
@@ -250,7 +250,7 @@ despite being nothing alike. The split follows the risk:
   writing there: it is the normative location for the OAuth tokens
   apcore-toolkit's device-authorization flow persists, and a baseline entry for
   a path nothing has created yet costs nothing, while adding it afterwards
-  leaves a window in which apexe wraps tools able to read a credential apexe
+  leaves a window in which CallPact wraps tools able to read a credential CallPact
   does not know exists. Deleting a private key announces itself the next time the key is used;
   copying one into a model context leaves no trace at all, so the stricter
   treatment goes to the risk that is harder to notice. `~/.apexe` is on this
@@ -273,7 +273,7 @@ cannot be wrong in the dangerous direction.
 `allowed_paths` is the one setting that goes the other way, and it is **empty
 unless an operator writes it**. It exists because the alternative was worse:
 an agent that legitimately has to write `/etc/nginx/conf.d` otherwise had to be
-handed that tooling outside apexe altogether, which drops the audit trail and
+handed that tooling outside CallPact altogether, which drops the audit trail and
 the ACL along with the path check — §5.1 in miniature, reached by way of a
 control that was too rigid to use. A narrow declared carve-out keeps the call
 inside the governed path.
@@ -304,7 +304,7 @@ and skipping any one makes the guard decorative:
 1. **Relative paths** are joined to the guard's root — which is also what
    `Command::current_dir` is set to, so the guard and the child cannot disagree
    about where `../../etc/passwd` lands. Before this, the child inherited
-   apexe's own working directory, and the meaning of every relative argument
+   CallPact's own working directory, and the meaning of every relative argument
    depended on where the operator happened to launch `callpact serve` from.
 2. **Symlinks** are followed. `/tmp/x -> /etc` makes `rm -rf /tmp/x/` a request
    to delete `/etc`, and no string comparison on `/tmp/x` sees it. The longest
@@ -385,7 +385,7 @@ meant standing up `callpact serve` and driving it with an MCP client.
 
 Help text does not distinguish `git --exec-path=<path>`, which sets a search
 path, from `git --upload-pack=<cmd>`, which runs one. Both read as "takes a
-value" to every parser apexe has, so guessing would produce exactly the
+value" to every parser CallPact has, so guessing would produce exactly the
 plausible-but-wrong assertion this project exists to avoid. A curated overlay
 states it instead, and the field defaults to absent.
 
@@ -402,7 +402,7 @@ constrains what the string becomes. It is refused rather than gated because an
 approval prompt would ask a human to predict what an arbitrary string will do —
 the judgement least likely to be made correctly under a stream of prompts, which
 is the same reasoning §5.9 applies to the exec wrappers. There is no
-per-parameter carve-out: an operator who needs one runs the tool outside apexe,
+per-parameter carve-out: an operator who needs one runs the tool outside CallPact,
 which is at least a visible decision.
 
 Enforced in `executor::reject_exec_parameters`, which checks *effective* values
@@ -418,17 +418,17 @@ asserting one.
 
 ---
 
-## 5. What apexe does not stop
+## 5. What CallPact does not stop
 
 This section is the reason the document exists.
 
-### 5.1 An agent that has a shell does not need apexe
+### 5.1 An agent that has a shell does not need CallPact
 
-`apexe` governs the tools it exposes. If the same agent host also offers a
+CallPact governs the tools it exposes. If the same agent host also offers a
 general `Bash`/`Shell`/`Terminal` tool, the agent can bypass every control here
 by simply not using the governed path.
 
-**`apexe` raises the floor only if the ungoverned floor is removed.** Wrapping
+**CallPact raises the floor only if the ungoverned floor is removed.** Wrapping
 `git` while leaving a shell tool enabled buys you an audit trail of the calls the
 agent chose to make politely. Deploy it together with host-level restriction of
 raw shell access, or inside a sandbox where raw execution is unavailable.
@@ -518,7 +518,7 @@ than deny. Do not attempt it in a hand-written policy file.
 Because no argument values are recorded, `audit.jsonl` answers "which principal
 invoked which module, when, with what outcome" — and not "which file did it
 remove". This is a privacy-and-tamper tradeoff, taken deliberately. If your
-forensic requirement is the latter, `apexe`'s log alone will not meet it.
+forensic requirement is the latter, CallPact's log alone will not meet it.
 
 ### 5.6 Scan quality is bounded by the tool's own help output
 
@@ -531,9 +531,9 @@ coverage varies by tool. Curated overlays exist for this reason.
 
 - Anything the agent does **without** invoking a wrapped tool: direct HTTP calls,
   file writes through its own edit tool, code it executes in a sandbox
-- Prompt injection reaching the agent through tool *output* (`apexe` bounds size,
+- Prompt injection reaching the agent through tool *output* (CallPact bounds size,
   not content)
-- Compromise of the `apexe` binary, its binding files, or its ACL file. Binding
+- Compromise of the `callpact` binary, its binding files, or its ACL file. Binding
   files are checked against `BINDING_INJECTION_CHARS` as a tamper signal, which
   is a signal and not a defence
 - Anything that happens after the wrapped tool starts running
@@ -580,7 +580,7 @@ sandbox, and §5.1 and §6 still apply in full.
 
 `env`, `xargs`, `nice`, `timeout`, `nohup`, `chroot`, `sudo` and their kin do
 not merely *have* dangerous options — running a caller-supplied command **is**
-their interface. Everything apexe decides from a command's name is therefore
+their interface. Everything CallPact decides from a command's name is therefore
 decided about the wrapper rather than about what it will run.
 
 This was live, and it is worth stating exactly because the shape recurs:
@@ -725,7 +725,7 @@ describes the shipped stdin and shim boundaries:
 
 ## 6. Recommended deployment
 
-1. Run `apexe` inside a sandbox. It governs; the sandbox contains. The
+1. Run `callpact` inside a sandbox. It governs; the sandbox contains. The
    per-call delegation in [`docs/sandbox.md`](sandbox.md) is complementary, not
 a substitute: it confines only selected modules when an enforcing backend is
 available; it does not replace the outer sandbox, and `required` refuses when no
@@ -752,7 +752,7 @@ backend is available. `advisory` is a diagnostic, not a run mode.
 7. Re-review the ACL after every `callpact scan`. A rescan merges freshly generated
    rules into the existing file, so new commands arrive with heuristic
    classifications you have not read yet (§5.2).
-8. **Re-run `callpact scan` after every apexe upgrade**, before trusting the path
+8. **Re-run `callpact scan` after every CallPact upgrade**, before trusting the path
    guard, the approval gate or log redaction on that host. All three read
    keywords out of the binding file, so a binding written by an earlier release
    silently carries none of them and the control enforces nothing (§5.10). A

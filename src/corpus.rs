@@ -32,7 +32,7 @@ pub(crate) enum CorpusError {
     Archive(String),
     #[error("Corpus archive not found: {0}")]
     ArchiveMissing(String),
-    #[error("Corpus name '{name}' is already used by an installation from {installed}; rerun with --force to replace it, or remove it with 'apexe corpus remove {name}'")]
+    #[error("Corpus name '{name}' is already used by an installation from {installed}; rerun with --force to replace it, or remove it with 'callpact corpus remove {name}'")]
     NameConflict {
         name: String,
         installed: String,

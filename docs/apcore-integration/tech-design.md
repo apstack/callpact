@@ -15,7 +15,7 @@
 > were built differently, and the governance layer has since grown past what
 > this document contemplated at all.
 >
-> **For what apexe does now**, read [`docs/user-manual.md`](../user-manual.md),
+> **For current CallPact behavior**, read [`docs/user-manual.md`](../user-manual.md),
 > [`docs/threat-model.md`](../threat-model.md) and
 > [`docs/FEATURE_MANIFEST.md`](../FEATURE_MANIFEST.md) and the
 > [current SDK integration](#current-sdk-integration) section below. Code blocks
@@ -69,7 +69,7 @@ This section describes the current implementation. The original proposal in
 sections 1-12 remains a historical record, including its original dependency
 versions and unimplemented sketches.
 
-apexe now provides governed execution for CLI tools and HTTP APIs: CLI
+CallPact provides governed execution for CLI tools and HTTP APIs: CLI
 initialization and scanning, local module/native execution, eligible PATH shims,
 MCP/A2A serving, OpenAPI import and CLI contract verification. See the
 [current capability inventory](../FEATURE_MANIFEST.md#current-capability-inventory)

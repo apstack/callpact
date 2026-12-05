@@ -8,7 +8,7 @@ locally, and serves CLI and imported OpenAPI operations through MCP and A2A.
 Configured access controls, approval checks and audit records accompany the
 execution path.
 
-**Version:** 0.16.0
+**Version:** 0.17.0
 
 **Status:** CLI discovery, initialization, binding/Skill generation, local
 module execution, reviewed native argv and PATH shims, MCP/A2A serving, OpenAPI
@@ -151,7 +151,7 @@ src/
 ├── errors           ApexeError + From<ApexeError> for ModuleError
 ├── governance/      Access control, audit, filesystem boundary
 │   ├── acl          AclManager wrapping apcore::ACL
-│   ├── audit        AuditManager, apexe's own JSONL execution/refusal record
+│   ├── audit        AuditManager, CallPact's own JSONL execution/refusal record
 │   └── path_guard   PathGuard: resolves every x-apexe-path argument and checks
 │                    it against the system/credential baselines. Always-on, no
 │                    flag; `callpact paths` reports it. CLI process controls
@@ -238,7 +238,7 @@ Additional: ParserPipeline, SubcommandDiscovery, ScanCache, ToolResolver, progra
 
 ### Governance (v0.1.0 rewritten, extended through v0.7.0)
 - `AclManager`: wraps `apcore::ACL`, generates default rules from annotations; fails closed when a configured ACL is missing/malformed. **Opt-in** — a server started without `--acl` enforces no access control
-- `AuditManager`: apexe's own append-only JSONL trail (log `0o600`); records executions, refusals (`event`, `trace_id`, `caller_id`, `error_code`) and ACL allow/deny decisions. No input values, hashed or otherwise — see user-manual §9.2
+- `AuditManager`: CallPact's own append-only JSONL trail (log `0o600`); records executions, refusals (`event`, `trace_id`, `caller_id`, `error_code`) and ACL allow/deny decisions. No input values, hashed or otherwise — see user-manual §9.2
 - `PathGuard` (v0.7.0): resolves every argument the schema types `x-apexe-path` and checks it against two compiled-in baselines — system paths bind writers, credential paths bind readers and writers alike. **Always-on, no flag.** `config.yaml` extends it with `additional_denied_paths` and relaxes it with `allowed_paths`; `callpact paths` reports the installed boundary
 - `ApprovalGate`: weighs actual escalating inputs and audits refusals. Local execution installs it automatically. MCP interactive approval is opt-in via `--enable-approval`; approval stores can be supplied through the MCP/A2A library builders
 - CLI process controls: always-on in `module/executor.rs` and `module/io.rs` — env scrubbing, direct argv, captured output cap, timeout + `kill_on_drop`, plus option-injection, control-character and `x-apexe-exec` guards. Captured execution is bounded by `default_timeout`; local passthrough is unbounded by default (`local_timeout: 0`) because the caller owns a terminal. Native streams are inherited. Normal execution is unsandboxed by default; `governance::sandbox` adds opt-in per-module confinement in 0.15.0 (see below and [`sandbox.md`](sandbox.md)).
@@ -246,7 +246,7 @@ Additional: ParserPipeline, SubcommandDiscovery, ScanCache, ToolResolver, progra
 ## Tool Overlays & Variant Detection (v0.4.0, extended in v0.5.0)
 
 - **Variant detection**: every scan probes the binary (`<binary> --version`) and classifies it as `bsd`, `gnu`, `apple`, `busybox` or `unknown`, surfaced as `ScannedCLITool.variant`. Same command name, different implementation (macOS `/bin/ls` vs. Homebrew GNU `ls`) now yields different, correct results instead of one overwriting the other in cache.
-- **Curated overlays**: a reviewed description of one `(command, variant, version_range)`, matched by `probe` > `platform` + `binary_globs` > `platform` alone. `mode: authoritative` replaces the scan surface; `mode: merge` overrides matching flags on top of the scan. **apexe ships none**: the corpus is the [cli-permissions](https://github.com/aiperceivable/cli-permissions) repository, read through `overlay_dirs`, `~/.apexe/overlays/*.{json,yaml}`, `callpact scan --overlay <PATH>`, or one of the packaged locations searched by default. Format defined by [`tool-overlay.schema.json`](https://github.com/aiperceivable/cli-permissions/blob/main/schemas/tool-overlay.schema.json), which lives with the corpus. That schema still pins `1.0`/`1.1`; `commands[]` and `global_flags` at `schema_version: "2.0"` are a preview this build accepts ahead of the schema. See [`docs/overlays.md`](overlays.md) for the authoring/verification procedure.
+- **Curated overlays**: a reviewed description of one `(command, variant, version_range)`, matched by `probe` > `platform` + `binary_globs` > `platform` alone. `mode: authoritative` replaces the scan surface; `mode: merge` overrides matching flags on top of the scan. **CallPact ships none**: the corpus is the [cli-permissions](https://github.com/aiperceivable/cli-permissions) repository, read through `overlay_dirs`, `~/.apexe/overlays/*.{json,yaml}`, `callpact scan --overlay <PATH>`, or one of the packaged locations searched by default. Format defined by [`tool-overlay.schema.json`](https://github.com/aiperceivable/cli-permissions/blob/main/schemas/tool-overlay.schema.json), which lives with the corpus. That schema still pins `1.0`/`1.1`; `commands[]` and `global_flags` at `schema_version: "2.0"` are a preview this build accepts ahead of the schema. See [`docs/overlays.md`](overlays.md) for the authoring/verification procedure.
 - **Per-route grammar trust** (v0.10.0): `metadata.grammar` is stamped on every binding, `reviewed` only when every flag the route can emit, globals included, came from a curated overlay and `scanned` otherwise. Native `callpact exec` and `Verified` shims admit reviewed routes only; bindings written before the stamp fall back to `shim_contract.authoritative`. See the [threat model](threat-model.md).
 - **Provenance requirement**: an overlay at `confidence: verified` must record how it was checked (platform, version, source document, date); the schema rejects a `verified` overlay without it.
 - **Per-flag confidence/sources**: every `ScannedFlag` records source evidence capped at `high`; runtime `verified` module confidence is earned by explicit cases with matching digests. `callpact verify --record` persists case evidence and invalidates stale binding, binary and case-file fingerprints. Dry-run and private-CLI cases require OS isolation; see [verification](verification.md).
@@ -281,7 +281,7 @@ existing policy and custom/edited bindings, and reports fallback coverage.
 - **Broader native command coverage** — Requires matching reviewed grammar and
   explicit stdin/bundling capabilities. Scanner coverage alone does not make a
   command eligible for native argv or PATH shims.
-- **Session daemon** — Deferred F8 stage; current shims invoke the apexe process
+- **Session daemon** — Deferred F8 stage; current shims invoke the CallPact process
   for each command. See [F8](features/v2-f8-local-execution.md) for measurements.
 - **Normal execution sandboxing** — 0.15.0 implements opt-in delegation for
   modules listed in `sandbox.modules`: contract + four built-in backends
@@ -297,4 +297,4 @@ existing policy and custom/edited bindings, and reports fallback coverage.
   See [OpenAPI import](openapi.md) for supported method/parameter combinations.
 - **Native Windows scanning** — Not supported; Windows help and PowerShell
   reflection need their own discovery path.
-- **`apexe evo`** — Deferred; depends on apevo product maturity.
+- **`CallPact evo`** — Deferred; depends on apevo product maturity.

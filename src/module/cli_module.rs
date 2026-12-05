@@ -696,7 +696,7 @@ impl Module for CliModule {
             Ok(args) => {
                 let mut command = vec![self.binary_path.clone()];
                 command.extend(args);
-                format!("This will run: {}. Destructive command — apexe cannot statically predict the exact effects of an arbitrary CLI tool.", command.join(" "))
+                format!("This will run: {}. Destructive command — CallPact cannot statically predict the exact effects of an arbitrary CLI tool.", command.join(" "))
             }
         };
 

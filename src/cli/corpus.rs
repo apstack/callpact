@@ -12,7 +12,7 @@ use std::io::IsTerminal;
 
 #[derive(Debug, clap::Args)]
 #[command(
-    after_help = "Examples:\n  apexe corpus list                 Show installed corpora, sources and identities\n  apexe corpus list --format json   Machine-readable inventory\n  apexe corpus remove cli-permissions\n\nRemoving a corpus deletes its snapshots and catalog entry. Bindings already\nwritten stay until a later `callpact init` or scan replaces them."
+    after_help = "Examples:\n  callpact corpus list                 Show installed corpora, sources and identities\n  callpact corpus list --format json   Machine-readable inventory\n  callpact corpus remove cli-permissions\n\nRemoving a corpus deletes its snapshots and catalog entry. Bindings already\nwritten stay until a later `callpact init` or scan replaces them."
 )]
 pub struct CorpusArgs {
     #[command(subcommand)]

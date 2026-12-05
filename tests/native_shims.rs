@@ -448,7 +448,7 @@ fn test_deactivation_helper_refuses_without_a_selected_directory() {
         "sourcing with nothing selected is a no-op, not a failure"
     );
     assert!(
-        String::from_utf8_lossy(&output.stderr).contains("No apexe shim directory selected"),
+        String::from_utf8_lossy(&output.stderr).contains("No CallPact shim directory selected"),
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );

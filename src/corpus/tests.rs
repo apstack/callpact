@@ -905,7 +905,7 @@ fn test_name_from_a_different_source_is_a_conflict_not_a_refresh() {
         .install(other.repository.to_str().unwrap(), None, None, None, false)
         .unwrap_err()
         .to_string();
-    assert!(error.contains("apexe corpus remove"), "{error}");
+    assert!(error.contains("callpact corpus remove"), "{error}");
     assert!(error.contains("--force"), "{error}");
     assert!(
         !error.contains("--refresh"),

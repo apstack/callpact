@@ -1,4 +1,4 @@
-# apexe configuration.
+# CallPact configuration.
 #
 # This file answers one question: what may a governed command read or write, and
 # where. A second question — who may run which command — lives in acl.yaml.
@@ -58,7 +58,7 @@ sandbox:
 # at.
 schema_version: 1
 
-# Which built-in defaults this file was seeded from. `apexe config check`
+# Which built-in defaults this file was seeded from. `callpact config check`
 # reports entries the current release ships and this file lacks; it never
 # edits the file on its own.
 defaults_revision: 1
@@ -85,7 +85,7 @@ paths:
     - /Applications
     - /private/etc
     - /private/var
-    # apexe's own state: the policy, the audit trail and the recorded security
+    # CallPact's own state: the policy, the audit trail and the recorded security
     # evidence. Legible on purpose — an agent that can read the policy can
     # explain a refusal instead of guessing — and refused to writers, so a
     # wrapped tool cannot rewrite the policy that governs it.

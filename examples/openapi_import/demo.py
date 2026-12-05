@@ -222,7 +222,7 @@ def run(apexe, surface, remote):
         shared = ["--openapi", source, "--openapi-base-url", api["url"], "--acl", str(directory / "acl.yaml")]
         if remote:
             shared.extend(["--openapi-header", f"X-Spec-Key: {api['spec_token']}"])
-        # Shared flags are subcommand arguments, not global apexe options.
+        # Shared flags are subcommand arguments, not global CallPact options.
         results = {}
         for mode in (["mcp", "a2a"] if surface == "both" else [surface]):
             command = [apexe]

@@ -1,6 +1,6 @@
 # Programmatic Example: Custom MCP Server and Tool Export
 
-This example shows how to use apexe as a Rust library to:
+This example shows how to use the CallPact Rust library (`apexe`) to:
 
 1. Scan CLI tools programmatically
 2. Convert scan results to apcore ScannedModules

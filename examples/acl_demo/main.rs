@@ -1,11 +1,11 @@
-//! ACL demo — enforce apcore Access Control Lists on apexe's CLI-wrapped
+//! ACL demo — enforce apcore Access Control Lists on CallPact's CLI-wrapped
 //! modules.
 //!
 //! The same `orders.delete` (admins only) / `orders.list` (public read)
 //! contract used across the apcore framework integrations (see
-//! `axum-apcore/examples/acl_demo`), applied here to apexe's `CliModule` +
+//! `axum-apcore/examples/acl_demo`), applied here to CallPact's `CliModule` +
 //! `Executor` + [`AclManager`](apexe::governance::AclManager) — the exact
-//! building blocks `apexe serve --acl` / `apexe a2a --acl` use under the
+//! building blocks `callpact serve --acl` / `callpact a2a --acl` use under the
 //! hood.
 //!
 //! Run it:
@@ -25,14 +25,14 @@ use apexe::output::YamlOutput;
 use serde_json::json;
 use tempfile::TempDir;
 
-/// Register the two ACL-protected `orders.*` modules as apexe `CliModule`s
+/// Register the two ACL-protected `orders.*` modules as CallPact `CliModule`s
 /// and load `acl.yaml` on top -- the same "scan → write bindings → serve
-/// --acl" pipeline `apexe` runs, minus the actual CLI scan step (these two
-/// modules are hand-built here instead of coming from `apexe scan`).
+/// --acl" pipeline CallPact runs, minus the actual CLI scan step (these two
+/// modules are hand-built here instead of coming from `callpact scan`).
 ///
 /// Both wrap a harmless `echo` invocation: this demo is about the ACL
 /// contract, not the underlying command. A real integration would point
-/// `target` at the actual delete/list binary (as `apexe scan` does).
+/// `target` at the actual delete/list binary (as `callpact scan` does).
 fn build_demo_executor(bindings_dir: &Path) -> Arc<Executor> {
     let mut delete_module = ScannedModule::new(
         "orders.delete".to_string(),

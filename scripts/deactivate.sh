@@ -3,7 +3,7 @@
 # Only this shell changes: the shim directory is removed from PATH and commands
 # stop resolving through it, while entries added after activation stay where
 # they are. Nothing on disk is removed -- uninstalling is
-# `apexe env --disable`, a separate and deliberate action, because a helper
+# `callpact env --disable`, a separate and deliberate action, because a helper
 # named `deactivate` that takes the whole installation down is one keystroke
 # away from being run by accident.
 if [ -n "${_APEXE_ACTIVE_SHIM_DIR-}" ]; then
@@ -44,16 +44,16 @@ if [ -n "${_APEXE_ACTIVE_SHIM_DIR-}" ]; then
     fi
     unset _APEXE_ACTIVE_SHIM_DIR _APEXE_PREVIOUS_PATH_SET _APEXE_PREVIOUS_PATH
     unset _APEXE_PREVIOUS_SHIM_DIR_SET _APEXE_PREVIOUS_SHIM_DIR
-    printf '%s\n' 'This shell no longer resolves shims. The installation is unchanged; remove it with apexe env --disable' >&2
+    printf '%s\n' 'This shell no longer resolves shims. The installation is unchanged; remove it with callpact env --disable' >&2
   fi
 elif [ -n "${APEXE_SHIM_DIR-}" ]; then
   # A directory is named but this shell never saved the environment it replaced,
   # so there is nothing to restore. Say so instead of uninstalling the directory.
-  printf '%s\n' "This shell has no saved activation for $APEXE_SHIM_DIR; remove that directory from PATH yourself, or uninstall it with apexe env --disable --shim-dir $APEXE_SHIM_DIR" >&2
+  printf '%s\n' "This shell has no saved activation for $APEXE_SHIM_DIR; remove that directory from PATH yourself, or uninstall it with callpact env --disable --shim-dir $APEXE_SHIM_DIR" >&2
   return 0
 else
   # Nothing is selected and nothing is active, so the shell already matches the
   # goal: succeed without touching any installation, and say so once.
-  printf '%s\n' 'No apexe shim directory selected; nothing to deactivate' >&2
+  printf '%s\n' 'No CallPact shim directory selected; nothing to deactivate' >&2
   return 0
 fi

@@ -1,6 +1,6 @@
-# apexe ACL demo
+# CallPact ACL demo
 
-Shows how apcore **Access Control Lists (ACL)** gate calls to apexe's
+Shows how apcore **Access Control Lists (ACL)** gate calls to CallPact's
 `CliModule`-wrapped commands — the same `orders.delete` (admins only) /
 `orders.list` (public read) contract used across the apcore framework
 integrations (see [`axum-apcore/examples/acl_demo`](https://github.com/aiperceivable/axum-apcore/tree/main/examples/acl_demo)).
@@ -16,7 +16,7 @@ integrations (see [`axum-apcore/examples/acl_demo`](https://github.com/aiperceiv
 
 ## How it works
 
-1. `build_demo_executor()` registers two apexe `CliModule`s with explicit IDs
+1. `build_demo_executor()` registers two CallPact `CliModule`s with explicit IDs
    — `orders.delete` (`destructive: true, requires_approval: true`) and
    `orders.list` (`readonly: true`) — via the exact pipeline `callpact scan`
    produces: build a `ScannedModule`, write it as a `.binding.yaml` with
@@ -87,7 +87,7 @@ apcore's ACL engine is transport-agnostic — it evaluates whatever
 `Context::identity.roles` the caller passes in, regardless of whether that
 call came from a library, an MCP tool invocation, or an A2A task. This demo
 exercises that engine directly (like `axum-apcore/examples/acl_demo`'s own
-test does), which is also exactly what embedding apexe as a library looks
+test does), which is also exactly what embedding CallPact as a library looks
 like (see [`examples/programmatic.rs`](../programmatic.rs)).
 
 The CLI also supports token/JWT transport authentication. Token mode shares

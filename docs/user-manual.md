@@ -1,6 +1,6 @@
 # CallPact User Manual
 
-> **Audience:** This manual is for people operating `apexe` from the terminal:
+> **Audience:** This manual is for people operating `callpact` from the terminal:
 > initializing CLI coverage, executing commands locally, reviewing policy,
 > exposing CLI and HTTP operations to AI clients, and troubleshooting a deployment. For Rust embedding, parser
 > extensions, overlays, and architecture records, see the
@@ -8,7 +8,7 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.16.0 |
+| **Version** | 0.17.0 |
 | **Date** | 2026-11-15 |
 | **Platform** | macOS / Linux |
 
@@ -21,9 +21,9 @@
 3. [Quick Start](#3-quick-start)
 4. [Commands Reference](#4-commands-reference)
 5. [Configuration](#5-configuration)
-6. [How apexe reads a CLI](#6-scanning-engine)
+6. [How CallPact reads a CLI](#6-scanning-engine)
 7. [What agents receive](#7-schema-generation)
-8. [How apexe classifies risk](#8-behavioral-annotations)
+8. [How CallPact classifies risk](#8-behavioral-annotations)
 9. [Governance](#9-governance)
 10. [MCP Server](#10-mcp-server)
 11. [A2A Server](#11-a2a-server)
@@ -37,7 +37,7 @@
 
 ## 1. Introduction
 
-**apexe** is a governed execution layer for CLI tools and HTTP APIs, for
+**CallPact** is a governed execution layer for CLI tools and HTTP APIs, for
 humans and AI agents. It discovers supported CLI commands, describes their
 inputs with JSON Schema, and runs them through configured access rules,
 approval checks and audit records. The same executor serves CLI modules and
@@ -65,14 +65,14 @@ Local exec/shims load the default ACL when present. Servers need `--acl` to
 apply access control; MCP interactive approval is enabled separately with
 `--enable-approval`. Verification evidence covers explicit cases and does not
 certify all invocations. Normal execution uses the host process's privileges;
-apexe does not replace a sandbox. The opt-in sandbox delegation introduced in
+CallPact does not replace a sandbox. The opt-in sandbox delegation introduced in
 0.15.0 confines only the modules listed in `sandbox.modules`; unselected
 modules still run with the host process's privileges. See
 [`sandbox.md`](sandbox.md).
 
-apexe uses apcore for the shared executor and APCore Surfaces for binding and
+CallPact uses apcore for the shared executor and APCore Surfaces for binding and
 OpenAPI helpers, the MCP and A2A adapters, and `--man` pages and module detail
-formatting. See §9.2 for the apexe audit trail.
+formatting. See §9.2 for the CallPact audit trail.
 [APCore](https://crates.io/crates/apcore) · [APCore Surfaces](https://crates.io/crates/apcore-surfaces)
 
 ---
@@ -142,7 +142,7 @@ callpact scan <TOOLS>... [OPTIONS]
 | `--format <FMT>` | `table` | Output format: `json`, `yaml`, or `table` |
 | `--skills-dir <DIR>` | - | Also write a Claude Skill (`SKILL.md`) per module under `<DIR>/.claude/skills/<module_id>/` |
 | `--overlay <PATH>` | - | Load one explicit curated overlay file (JSON/YAML). See [§6.5 Tool Overlays](#65-tool-overlays) |
-| `--prune` | off | Delete scan-generated bindings for the scanned tools that this run did not write. Only files whose `metadata.generated_by` names apexe are considered |
+| `--prune` | off | Delete scan-generated bindings for the scanned tools that this run did not write. Only files with the existing `apexe ` prefix in `metadata.generated_by` are considered |
 | `--write-acl` | off | Deprecated. Refresh the policy's destructive and open-world denials after scanning, writing a starter policy only when none exists. `scan` writes bindings, not policy: use `callpact acl init` and `callpact acl sync` |
 | `--verify` | off | Fail the command when a written binding does not verify. The YAML verifier runs either way; without this a failure is a warning and the scan still exits 0 |
 | `--dry-run` | off | Report what would be written — bindings and skills, plus the policy only with the deprecated `--write-acl` — without creating or overwriting anything |
@@ -199,7 +199,7 @@ callpact serve [OPTIONS]
 | `--port <PORT>` | `8000` | Port for HTTP/SSE transports (1-65535) |
 | `--explorer` | off | Enable the browser-based Tool Explorer UI. HTTP/SSE only — on stdio it warns and mounts nothing, since there is no HTTP surface to serve it on |
 | `--bindings-dir <DIR>` | `~/.apexe/bindings/` | Directory containing binding files |
-| `--name <NAME>` | `apexe` | MCP server name |
+| `--name <NAME>` | `callpact` | MCP server name |
 | `--show-config <TARGET>` | - | Print an integration snippet for `claude-desktop` or `cursor` and exit — see [§12](#12-integrating-with-ai-agents). Any other value is an error on stderr with a non-zero exit |
 | `--prefix <PREFIX>` | - | Serve only modules whose id starts with `<PREFIX>` — excluded modules are not callable either |
 | `--tags <TAGS>` | - | Serve only modules carrying every listed tag (comma-separated, AND) |
@@ -237,7 +237,7 @@ callpact a2a [OPTIONS]
 |--------|---------|-------------|
 | `--url <URL>` | `http://127.0.0.1:8000` | Base URL to bind the A2A server to |
 | `--bindings-dir <DIR>` | `~/.apexe/bindings/` | Directory containing binding files |
-| `--name <NAME>` | `apexe` | A2A agent name |
+| `--name <NAME>` | `callpact` | A2A agent name |
 | `--explorer` | off | Enable browser-based Explorer UI |
 | `--acl <PATH>` | - | Path to ACL policy YAML file |
 | `--tags <T1,T2>` | - | Serve only modules carrying every listed tag. Excluded modules are neither advertised nor callable |
@@ -261,7 +261,7 @@ callpact a2a [OPTIONS]
 > decision — see §9.6.
 
 > **A2A requires bearer authentication by default.** apcore-a2a provides an
-> `Authenticator`, and apexe now wires token/JWT modes. `--auth token` generates
+> `Authenticator`, and CallPact now wires token/JWT modes. `--auth token` generates
 > a startup token when none is supplied. `--auth none` on a non-loopback bind
 > requires `--allow-unauthenticated-bind`. The shared token authenticates as
 > `apexe-token`; JWT preserves its subject and roles for ACL and audit.
@@ -339,7 +339,7 @@ declared routes; it cannot widen the set.
 
 ### 4.5 `callpact config`
 
-Shows, initializes or updates apexe configuration. Without an operation or flag,
+Shows, initializes or updates CallPact configuration. Without an operation or flag,
 `callpact config` prints the same resolved YAML as `callpact config --show`.
 
 ```
@@ -422,7 +422,7 @@ input and captured output. `apexe run` has been removed; there is no compatibili
 alias. Native execution does not require activation or installing shims.
 
 ```bash
-# Native argv: put apexe options before -- and child arguments after it.
+# Native argv: put `callpact` options before -- and child arguments after it.
 callpact exec --dry-run -- ls -la
 callpact exec -- ls -la
 printf 'one\ntwo\n' | callpact exec -- cat | callpact exec -- head -n1
@@ -520,14 +520,14 @@ programs, including ones that launch other commands, and needs an external
 sandbox when used by an agent. It does not certify an unknown command as safe.
 
 These policies apply to calls through `callpact exec`. Activating PATH shims still
-leaves uninstalled commands, builtins and shell functions outside apexe; use an
+leaves uninstalled commands, builtins and shell functions outside CallPact; use an
 external execution boundary to require agents to enter through `exec`.
 
 ### 4.8 `callpact env`
 
 The installed source helpers enable governed external-command shims, configure
 automatic activation in future terminals, and activate the current terminal.
-Use the installed apexe binary in bash or zsh; no repository checkout is required:
+Use the installed CallPact binary in bash or zsh; no repository checkout is required:
 
 ```bash
 callpact scan cat head ls --no-cache
@@ -571,7 +571,7 @@ use the shell-specific setup below.
 `--enable` detects the shell from `SHELL` and integrates startup configuration
 with shim installation. Startup blocks are validated before links are installed.
 An unknown shell requires an explicit `--shell`. The startup block activates
-only when the apexe executable and shim manifest exist. Once enabled, use native
+only when the CallPact executable and shim manifest exist. Once enabled, use native
 commands directly; there is no per-command or per-terminal setup to repeat.
 
 `--no-rc` drops the startup half and leaves the operator's own terminal
@@ -673,10 +673,10 @@ Setting `SHELL=apexe-sh` alone does not select Codex's shell. This integration
 was checked with Codex CLI 0.145.0 on macOS, with shell snapshots both enabled
 and disabled; later user startup code can still change PATH.
 
-New terminals calculate activation using their current PATH. An apexe subprocess
+New terminals calculate activation using their current PATH. An CallPact subprocess
 cannot modify the parent shell, so source a helper to change an existing terminal.
 `--enable` and `--reload` install two namespaced files in `<shim-dir>`
-(default `~/.apexe/bin`), even when apexe itself is installed in `~/.cargo/bin`:
+(default `~/.apexe/bin`), even when CallPact itself is installed in `~/.cargo/bin`:
 
 ```bash
 source ~/.apexe/bin/apexe-activate.sh
@@ -704,7 +704,7 @@ to generate the current helper paths in `bin`; previously installed helpers
 outside the shim directory are left untouched.
 
 If the installation record itself is lost while `apexe-sh` or the activation
-helpers remain on disk, nothing proves which of those files apexe wrote, and
+helpers remain on disk, nothing proves which of those files CallPact wrote, and
 `callpact env --enable` refuses to touch them. `--reload` and `--disable` read the
 same record and fail the same way, so the installation cannot be repaired
 without deleting files by hand. The `--replace-unowned` flag states that those
@@ -715,16 +715,16 @@ regenerated in that state:
 callpact env --enable --replace-unowned
 ```
 
-Command shims that are links to the apexe binary are recovered without the flag,
+Command shims that are links to the CallPact binary are recovered without the flag,
 because the link itself shows what wrote it. A file sitting on a command name is
 never replaced, whatever else is missing.
 
 These scripts work like Python venv activation by changing the current shell.
-apexe prepends command shims, while venv selects Python. The full namespaced
-paths distinguish the two; apexe does not define or replace the venv's
+CallPact prepends command shims, while venv selects Python. The full namespaced
+paths distinguish the two; CallPact does not define or replace the venv's
 `deactivate` function, change VIRTUAL_ENV or add a prompt prefix. Activate the
-venv before apexe,
-then deactivate apexe before the venv so the saved PATH is restored in order:
+venv before CallPact,
+then deactivate CallPact before the venv so the saved PATH is restored in order:
 
 ```bash
 source .venv/bin/activate
@@ -743,7 +743,7 @@ manifest; disable removes these compatibility files. `activate`, `deactivate`,
 `apexe-activate.sh`, `apexe-deactivate.sh` and `.apexe-source-scripts.json` are
 reserved names in the shim directory. Repository
 `scripts/activate.sh` and `scripts/deactivate.sh` are optional development
-conveniences, requiring apexe on PATH.
+conveniences, requiring CallPact on PATH.
 
 For custom shim directories, both scripts and their ownership record are
 installed directly in that directory. Enable/reload prints their full paths:
@@ -797,7 +797,7 @@ directory entries, and validates owned links, executable permissions, compatibil
 helpers and persistent namespaced scripts with their ownership record. Legacy
 installations without source scripts receive a warning
 to reload; recorded scripts that are missing or modified fail the check.
-The installed executable must match the apexe execning the check; when multiple
+The installed executable must match the CallPact executable running the check; when multiple
 installations exist, run the recorded executable or reload using the intended one.
 The manifest must contain valid absolute paths and unambiguous command routes.
 Bindings are loaded using the manifest's directory, pattern and filters, then
@@ -927,7 +927,7 @@ must match. A failed case is `failed`, an inadmissible case `unverifiable`.
 
 `passed` is earned for the specific case and hashes in the report. The corpus's
 legacy `confidence: verified` remains an author assertion backed by provenance;
-apexe caps source-derived flag confidence at `high`. No case requested means
+CallPact caps source-derived flag confidence at `high`. No case requested means
 behavioral `unverifiable`, without failing the drift-only command.
 
 | Additional option | Description |
@@ -1134,13 +1134,13 @@ and author verification requirements remain documented in
 
 Run a shell with the installed shim environment, or report launcher readiness.
 This is the integration point for terminal agents that can be configured to use
-a shell executable. `callpact sh` prepares `PATH` and the apexe environment
+a shell executable. `callpact sh` prepares `PATH` and the CallPact environment
 variables, then replaces itself with the real shell through `exec`. It does not
 parse `-c` strings, proxy output, or remain in the process tree.
 
 `callpact env --enable` also installs `apexe-sh` in the shim directory. Hosts that
 only accept a shell path can use that absolute path. `apexe-sh` forwards every
-argument to the real shell and does not accept apexe options.
+argument to the real shell and does not accept CallPact options.
 
 | Option | Default | Behavior |
 |---|---|---|
@@ -1170,7 +1170,7 @@ Applications inherit that PATH as well. A program started from an activated
 shell — an editor opened with `code .`, a GUI launcher, or your own wrapper under
 a different name — hands the shim directory to everything it spawns, and those
 calls are refused exactly like a person typing an undeclared route. The command
-still runs inside apexe's boundary, but the operator never asked for it: a Git
+still runs inside CallPact's boundary, but the operator never asked for it: a Git
 integration that probes `git --version` and `git rev-parse` to decide whether a
 folder is a repository is refused both times and reports "no repository".
 `callpact env --check` names the commands where this is possible as
@@ -1226,7 +1226,7 @@ are governed; builtins, functions, absolute paths, `sudo`, interpreter-internal
 execution and commands without a shim are not. Login shells (`-l`) may rebuild
 `PATH` from profile files after `path_helper`; use the managed startup block
 written by `callpact env --enable`. This is not a sandbox and does not guarantee
-that every command in the shell passes through apexe.
+that every command in the shell passes through CallPact.
 
 ### 4.12 `callpact hook`
 
@@ -1257,7 +1257,7 @@ For Claude Code, configure it as a `PreToolUse` hook matching `Bash`. A simple
 external command is rewritten to `callpact sh -c '<command>'` with
 `permissionDecision: "allow"`; Claude Code still evaluates its own deny/ask
 rules against the rewritten command. The original `tool_input` fields are
-preserved. A command that is already routed through `apexe`/`apexe-sh` is left
+preserved. A command that is already routed through `callpact`, the legacy `apexe` executable or `apexe-sh` is left
 unchanged, so the hook does not recurse.
 
 Shell builtins that change session state (`cd`, `export`, `set`, `alias`, …),
@@ -1505,10 +1505,10 @@ CLI flags  >  Environment variables  >  Config file  >  Defaults
 
 **`bindings_dir` has a fifth tier, and apcore owns it.** `bindings.dir` is
 apcore's canonical key for the directory holding `.binding.yaml` files
-(PROTOCOL_SPEC §9.1.1). apexe used to carry a second name for the same
+(PROTOCOL_SPEC §9.1.1). CallPact used to carry a second name for the same
 location, which is the kind of duplication that ends with the two disagreeing,
 so where an `~/.apexe/apcore.yaml` **declares** `bindings.dir`, that value beats
-apexe's own `config.yaml`:
+CallPact's own `config.yaml`:
 
 ```
 --bindings-dir  >  APEXE_BINDINGS_DIR  >  apcore.yaml bindings.dir  >  config.yaml bindings_dir  >  default
@@ -1517,19 +1517,19 @@ apexe's own `config.yaml`:
 The two override tiers stay on top because they are per-invocation instructions
 rather than a second standing opinion. Only a *declared* value counts: apcore
 answers `./bindings` for a configuration that declares nothing, and taking that
-would replace apexe's absolute default with a working-directory-relative path on
+would replace CallPact's absolute default with a working-directory-relative path on
 every machine that merely has an `apcore.yaml` — `callpact scan` would write beside
 wherever you were standing, and `callpact serve` from elsewhere would find nothing.
-apexe logs at `info` when apcore's declaration is the one that decided.
+CallPact logs at `info` when apcore's declaration is the one that decided.
 
-**`bindings.pattern` is apcore's too, and apexe holds no copy of it.** The glob
+**`bindings.pattern` is apcore's too, and CallPact holds no copy of it.** The glob
 selecting binding files inside that directory is read from the same
 `apcore.yaml`, on the same declared-only terms. There is no callpact config key and
-no default value here: when nothing declares the key, apexe passes nothing and
+no default value here: when nothing declares the key, CallPact passes nothing and
 the Surfaces Toolkit loader applies the identical canonical default
 (`*.binding.yaml`) itself — so there is no second string that could drift. The
 pattern matches the **file name** only; `*` and `?` are the metacharacters, and
-recursion is not expressible through it (apexe loads one directory,
+recursion is not expressible through it (CallPact loads one directory,
 non-recursively).
 
 **Binding validation.** `serve`, `a2a`, and `list`
@@ -1537,8 +1537,8 @@ load bindings in strict mode. Unknown document or entry keys, a missing half
 of the `input_schema` / `output_schema` pair, and non-list `tags` fail loading
 with a diagnostic naming the file. Move custom entry fields into `metadata`,
 provide both inline schemas, and use a YAML list for `tags`. Runtime-only
-`auto_schema` and `schema_ref` are unsupported because apexe loads pure data
-and constructs its own governed CLI modules. Bindings generated by `apexe
+`auto_schema` and `schema_ref` are unsupported because CallPact loads pure data
+and constructs its own governed CLI modules. Bindings generated by `callpact
 scan` already satisfy these requirements; hand-edited bindings may need these
 changes.
 
@@ -1595,7 +1595,7 @@ child_exec:
 ### Embedded child commands (`find -exec`)
 
 A command like `find . -exec rm {} \;` runs a **second program** whose argv is
-not `find`'s grammar. apexe refuses every such list by default: letting the
+not `find`'s grammar. CallPact refuses every such list by default: letting the
 parent call admit it would hide the child from its own ACL, path policy and
 approval gate. Set `child_exec.mode: analyze` (reviewed and native grammar
 only) to have the child resolved and gated:
@@ -1678,7 +1678,7 @@ into a format selector. Native exec and shims keep native output unchanged.
 After changing the setting, rescan the affected tools or use `init --refresh`
 for unchanged init-owned bindings; custom or edited bindings stay preserved.
 
-The key set above is closed. A key apexe does not read is **ignored**, and a
+The key set above is closed. A key CallPact does not read is **ignored**, and a
 startup diagnostic names the key and the one it was probably meant to be.
 Read the log files or use `--log-stderr` to display it:
 
@@ -1693,7 +1693,7 @@ The last sentence appears only for `additional_denied_paths` and
 will permit: a misspelled `additional_denied_paths` leaves only the path-guard
 baseline in force, and nothing else in the run would tell you.
 
-An unrecognised key does **not** stop apexe or discard the rest of the file —
+An unrecognised key does **not** stop CallPact or discard the rest of the file —
 the remaining keys still apply.
 
 ### Environment variables
@@ -1719,7 +1719,7 @@ to the working directory.
 
 ## 6. Scanning Engine
 
-apexe uses a three-tier deterministic scanning engine. No LLM is involved.
+CallPact uses a three-tier deterministic scanning engine. No LLM is involved.
 
 A scan that matches a curated overlay reports **tier 4** (§6.5). The three tiers
 below are the ones that read the binary; tier 4 is a human-reviewed description
@@ -1760,7 +1760,7 @@ Discovers subcommands that Tier 1 missed and merges them into the result (added 
 
 ### Subcommand Discovery
 
-For tools with subcommands, apexe recursively runs `--help` on each subcommand up to `--depth` levels. For example, with `--depth 2`:
+For tools with subcommands, CallPact recursively runs `--help` on each subcommand up to `--depth` levels. For example, with `--depth 2`:
 
 ```
 git --help          → discovers: commit, push, remote, ...
@@ -1787,7 +1787,7 @@ The same command name can be a different program depending on the host, and BSD/
 
 ### 6.5 Tool Overlays
 
-An overlay is a curated, human-reviewed description of one tool variant, keyed by `(command, variant, version_range)`. apexe ships no overlays itself. The independently maintained [cli-permissions](https://github.com/aiperceivable/cli-permissions) corpus contains reviewed POSIX-core and `sed` variants, and apexe automatically obtains and consumes a cached snapshot at scan time.
+An overlay is a curated, human-reviewed description of one tool variant, keyed by `(command, variant, version_range)`. CallPact ships no overlays itself. The independently maintained [cli-permissions](https://github.com/aiperceivable/cli-permissions) corpus contains reviewed POSIX-core and `sed` variants, and CallPact automatically obtains and consumes a cached snapshot at scan time.
 
 - **`mode: authoritative`** replaces the scan result for that command entirely.
 - **`mode: merge`** keeps the scan as the base and only overrides the flags the overlay declares — a gap in the overlay degrades to the scanner's answer instead of erasing a real flag.
@@ -1800,10 +1800,10 @@ changes the set of installed corpora: if any managed corpus is installed, a scan
 uses it and does not also fetch the configured default. Adopting a new default
 is an explicit `callpact init`. Install another managed corpus
 with `callpact init --overlays <REPOSITORY>`, load one explicit overlay with `callpact scan <tool> --overlay <PATH>` (JSON or YAML), add a corpus directory through `overlay_dirs` or `APEXE_OVERLAY_DIRS`, or place a local correction under `~/.apexe/overlays/`. The format is defined by [`tool-overlay.schema.json`](https://github.com/aiperceivable/cli-permissions/blob/main/schemas/tool-overlay.schema.json), which ships with
-the corpus rather than with apexe. That schema still pins `1.0`/`1.1`; the
+the corpus rather than with CallPact. That schema still pins `1.0`/`1.1`; the
 `commands[]`/`global_flags` 2.0 surface is a preview accepted by this build
 only. See the [cli-permissions example](../examples/cli_permissions/README.md) for an operator walkthrough, [`docs/overlay-consumers.md`](overlay-consumers.md) for reading overlays from
-outside apexe, and [`docs/overlays.md`](overlays.md) for the full authoring and verification procedure — writing a `verified` overlay from memory instead of a real installation is exactly what it warns against.
+outside CallPact, and [`docs/overlays.md`](overlays.md) for the full authoring and verification procedure — writing a `verified` overlay from memory instead of a real installation is exactly what it warns against.
 
 ---
 
@@ -1864,7 +1864,7 @@ extension keywords rather than constraints on purpose — `follow: true` is a
 perfectly valid *value*, and what these tell an executor is how to render it or
 whether to refuse, not that the input is malformed.
 
-Read this table if you are writing an MCP client against apexe, consuming
+Read this table if you are writing an MCP client against CallPact, consuming
 `callpact scan --format json`, or authoring an overlay.
 
 | Keyword | Where | Value | Meaning |
@@ -1885,7 +1885,7 @@ Read this table if you are writing an MCP client against apexe, consuming
 | `x-apexe-escalates` | property | `true` \| `false` | Three-state with absence. `true` sends the call to the approval gate when that parameter is present — a flag, or an operand an overlay marked with `risk`; `false` is a human overruling the name list for this parameter; absent defers to the name list (§8) |
 | `x-apexe-exec` | property | `true` | The value **is** a command the wrapped tool will run. The executor refuses any call that fills it (§8) |
 | `x-apexe-end-of-options` | **schema root** | `true` | The tool honours the `--` separator. Root-level because `--` describes the whole invocation, not one property. Permits a `-`-leading value and tells the executor where to emit the separator |
-| `x-sensitive` | property | `true` | The value is credential-bearing, so the logging middleware redacts it (§10). Note the different prefix — this one is apcore's, not apexe's |
+| `x-sensitive` | property | `true` | The value is credential-bearing, so the logging middleware redacts it (§10). Note the different prefix — this one is apcore's, not CallPact's |
 
 Two more live on the module's **annotations**, not the schema, and are written
 together by the converter:
@@ -1898,15 +1898,15 @@ together by the converter:
 | `x-apexe-writes-with` | array of property names | Narrow the path guard's access mode per call: when none of these properties is set, the call's path arguments are checked at **read** strength even though the module is not `readonly`. It can only narrow, never widen, so a module that writes without them must not carry the key — `sed` is the standing example (`sed -n 'w /etc/x' file` writes with no flag at all). Without the key the module is checked at write strength, which is the safe direction |
 | `x-apexe-escalating-params` | array of property names | Which properties those are. A `"flags"` basis without this list is a corrupted annotation, and the gate prompts rather than standing down |
 
-A binding written by an older apexe carries only the keywords that existed then.
-Re-scan with `--no-cache` to pick up new ones — upgrading apexe does not rewrite
+A binding written by an older CallPact carries only the keywords that existed then.
+Re-scan with `--no-cache` to pick up new ones — upgrading CallPact does not rewrite
 bindings already on disk.
 
 ---
 
 ## 8. Behavioral Annotations
 
-apexe infers behavioral annotations from the command's name, from the tool it
+CallPact infers behavioral annotations from the command's name, from the tool it
 belongs to, and — for approval only — from the arguments an individual call
 actually sends.
 
@@ -1979,7 +1979,7 @@ name list matches on spelling and spelling is sometimes a coincidence:
 `bsdtar -y` is bzip2, `sort -f` folds case, `cut -f` selects fields, and none of
 them mean "force".
 
-`executes` is a different claim rather than a louder one. apexe's central
+`executes` is a different claim rather than a louder one. CallPact's central
 guarantee is that argv reaches `execve` with no shell on the path; a flag whose
 value becomes a command hands that guarantee back, and no JSON Schema constrains
 what the string becomes. So such a parameter is **refused with `ACL_DENIED`**
@@ -2118,14 +2118,14 @@ write a protected system location or read a credential store.
 > populate a distinct `Identity` or role set for each network caller. Rules
 > that use `roles` or `identity_types` are useful when embedding the Executor
 > with an explicit apcore `Context`, but do not currently provide per-user RBAC
-> over apexe's built-in MCP or A2A commands. Use the generated module-level
+> over CallPact's built-in MCP or A2A commands. Use the generated module-level
 > allow/deny rules, `--prefix`/`--tags`, transport authentication where
 > available, and the path guard as the current served boundary.
 
 #### 9.1.2 A wrapped tool is not a shell pipeline
 
 Each generated module executes exactly one scanned binary with a direct argv
-array. apexe does not parse shell source, spawn a shell, or connect one module's
+array. CallPact does not parse shell source, spawn a shell, or connect one module's
 stdout to another module's stdin. A `|` in an input value is just an argument
 byte; it cannot create a pipeline. The child receives stdin from `/dev/null`.
 
@@ -2144,13 +2144,13 @@ be emulated with `sh -c`.
 > of this manual showed the destructive-deny rule carrying
 > `conditions: {require_approval: true}`; copied verbatim under
 > `default_effect: allow`, that rule denies nothing and the destructive command
-> runs. apexe logs the reason when it happens:
+> runs. CallPact logs the reason when it happens:
 >
 > ```
 > WARN apcore::acl: Unknown ACL condition 'require_approval' — treated as unsatisfied
 > ```
 >
-> The `~/.apexe/acl.yaml` that apexe generates has always been correct; only the
+> The `~/.apexe/acl.yaml` that CallPact generates has always been correct; only the
 > manual was wrong. There is **no ACL condition that means "ask a human
 > first"** — approval is a separate layer (§9.6), not an ACL condition.
 
@@ -2254,7 +2254,7 @@ A call the governance stack stopped — `event: "refusal"`. `error_code` replace
   kinds in one file disagreeing about one caller.
 - **`duration_ms` is 0 for a refusal that short-circuited** ahead of the
   middleware phase — in practice the approval gate, since an ACL denial
-  produces no apexe `refusal` row at all (see below). No clock had started.
+  produces no CallPact `refusal` row at all (see below). No clock had started.
 - **No input values, hashed or otherwise.** Earlier versions wrote an
   `input_hash`; it was salted with random bytes that were then discarded, so
   nothing could ever be checked against it. A field that cannot be verified is
@@ -2264,7 +2264,7 @@ A call the governance stack stopped — `event: "refusal"`. `error_code` replace
 - **Permissions**: the file is created `0600` — the mode is set through `OpenOptions::mode`, so it never exists world-readable even briefly, and an operator's own later `chmod` is left alone.
 
 **A third shape appears in the same file.** ACL decisions are written by apcore
-itself, not by apexe, and carry its richer entry — `decision`, `reason`,
+itself, not by CallPact, and carry its richer entry — `decision`, `reason`,
 `identity_type`, `roles`, `call_depth`, and an RFC 3339 timestamp with a
 `+00:00` offset rather than `Z`:
 
@@ -2282,7 +2282,7 @@ itself, not by apexe, and carry its richer entry — `decision`, `reason`,
 }
 ```
 
-apexe deliberately does **not** also emit a `refusal` row for an ACL denial: it
+CallPact deliberately does **not** also emit a `refusal` row for an ACL denial: it
 would double-count the same event with strictly less detail. A consumer counting
 refusals should count `event == "refusal"` plus `decision == "deny"`. A call
 that reached the wrapped binary and then failed — a timeout, a spawn failure,
@@ -2305,7 +2305,7 @@ toggle: sandboxing is opt-in through `sandbox.modules` in `config.yaml`, and
 0.15.0 implements it for the selected modules. Imported HTTP operations use a
 proxy instead of this subprocess path.
 
-- **Environment policy**: captured subprocesses (MCP/A2A and module JSON) do **not** inherit apexe's full environment. The env is cleared and only a base allowlist is passed through (`PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `LANG`, `LC_*`, `TERM`, `TZ`, `TMPDIR`), so secrets in apexe's environment cannot leak to — or be surfaced by — a wrapped tool. Local native exec, PATH shims and `callpact sh` instead inherit the caller's environment so credential helpers (`GH_TOKEN`, `AWS_PROFILE`, `KUBECONFIG`, `SSH_AUTH_SOCK`) keep working; `LD_PRELOAD`, `LD_LIBRARY_PATH` and `DYLD_*` are removed. This is a trust decision, not a sandbox: a local wrapped tool can use the caller's credentials.
+- **Environment policy**: captured subprocesses (MCP/A2A and module JSON) do **not** inherit CallPact's full environment. The env is cleared and only a base allowlist is passed through (`PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `LANG`, `LC_*`, `TERM`, `TZ`, `TMPDIR`), so secrets in CallPact's environment cannot leak to — or be surfaced by — a wrapped tool. Local native exec, PATH shims and `callpact sh` instead inherit the caller's environment so credential helpers (`GH_TOKEN`, `AWS_PROFILE`, `KUBECONFIG`, `SSH_AUTH_SOCK`) keep working; `LD_PRELOAD`, `LD_LIBRARY_PATH` and `DYLD_*` are removed. This is a trust decision, not a sandbox: a local wrapped tool can use the caller's credentials.
 - **No shell**: arguments are passed as direct argv and handed to `execve` — no shell is spawned anywhere on the execution path, so shell metacharacters are inert data and pass through unchanged. (`curl --data '{"a":1}'` and every `jq` filter depend on that.) A caller-supplied value is rejected only for NUL and the five line terminators, which would corrupt the audit trail's framing, and for a leading `-`, which the wrapped tool would parse as an option the caller was not granted — see `CONTROL_CHARS` and `validate_argument_value` in `src/module/executor.rs`. The shell-metacharacter blacklist that remains (`BINDING_INJECTION_CHARS`) applies only to `json_flag` and the command path read out of a *binding file*, which is a build-time artifact rather than caller input.
 - **Captured output cap**: module JSON and server CLI calls cap stdout/stderr at 64 MiB each (`executor::DEFAULT_MAX_OUTPUT_BYTES`). A command that exceeds it gets `stdout_truncated`/`stderr_truncated: true` in the result. Native exec/shims inherit output streams instead of capturing them, so this cap does not apply there.
 - **Timeout kills the process**: the child is spawned with `kill_on_drop(true)`; when the effective bound (`--timeout`, or `default_timeout` for captured calls and `local_timeout` for passthrough calls) elapses, the subprocess is actually terminated rather than left running as an orphan.
@@ -2322,7 +2322,7 @@ those backends are scoped to case execution. See [verification](verification.md)
 
 ### 9.4 Preview (Dry-Run Prediction)
 
-Destructive modules (`annotations.destructive == true`) implement apcore's `Module::preview()` hook. It does not attempt to predict the actual side effects of an arbitrary CLI binary (`apexe` has no way to know what `git push --force` will do to a remote) — it only surfaces the exact resolved command line, so an approver can see what they're about to allow. Readonly/non-destructive modules return no preview (nothing to predict). Reachable via apcore-mcp's `__apcore_module_preview` meta-tool.
+Destructive modules (`annotations.destructive == true`) implement apcore's `Module::preview()` hook. It does not attempt to predict the actual side effects of an arbitrary CLI binary (CallPact has no way to know what `git push --force` will do to a remote) — it only surfaces the exact resolved command line, so an approver can see what they're about to allow. Readonly/non-destructive modules return no preview (nothing to predict). Reachable via apcore-mcp's `__apcore_module_preview` meta-tool.
 
 ### 9.5 Resilience Middleware
 
@@ -2355,7 +2355,7 @@ received only the JSON `Context`, whose `data` map holds the string
 *id* in the context instead, which is a `Value`, so the handler can exchange it
 for the live callback.
 
-apexe wraps the Surfaces MCP `ElicitationApprovalHandler` in its own `ApprovalGate`
+CallPact wraps the Surfaces MCP `ElicitationApprovalHandler` in its own `ApprovalGate`
 for two things upstream cannot do from where it sits: every refusal is written
 to the audit trail (§9.2) — the approval gate runs ahead of the middleware
 phase, so nothing else in the stack observes it — and a refusal for want of a
@@ -2372,7 +2372,7 @@ agent cannot hang. The prompt waits 60 seconds by default;
 module JSON and server calls keep the MCP path.
 
 For approval flows where the approver isn't in the session (e.g. a Slack bot),
-`apexe`'s `ExecutorOptions`/`McpServerBuilder`/`A2aServerBuilder` accept an
+The Rust library's `ExecutorOptions`/`McpServerBuilder`/`A2aServerBuilder` accept an
 `Arc<dyn apcore_mcp::ApprovalStore>` — when set, approvals become non-blocking
 (`StorageBackedApprovalHandler`): the call returns an `ApprovalPending` error
 immediately, and a separate mechanism you build resolves the decision later via
@@ -2395,7 +2395,7 @@ immediately, and a separate mechanism you build resolves the decision later via
 > gated by nothing here: they are `open-world`, not `destructive`, and accept no
 > flag on the list.
 
-There is no CLI flag for this — `apcore-mcp`'s `InMemoryApprovalStore` is documented as unsuitable for production (state isn't shared across process invocations, so a hypothetical `apexe approval resolve` command couldn't reach a running server's store anyway). Embed apexe as a library and supply your own persistent store (Redis, a database, etc.) to use this for real.
+There is no CLI flag for this — `apcore-mcp`'s `InMemoryApprovalStore` is documented as unsuitable for production (state isn't shared across process invocations, so a hypothetical `callpact approval resolve` command couldn't reach a running server's store anyway). Embed CallPact as a library and supply your own persistent store (Redis, a database, etc.) to use this for real.
 
 ---
 
@@ -2456,7 +2456,7 @@ a call comes from the module's `readonly` annotation (§8):
 |------|-----------|-------------|
 | `read_only` | `/bin` `/boot` `/dev` `/etc` `/lib` `/lib32` `/lib64` `/proc` `/run` `/sbin` `/sys` `/usr` `/var` — plus `/System` `/Library` `/Applications` `/private/etc` `/private/var` on macOS | writes refused; editable in `config.yaml` |
 | Credential | `~/.ssh` `~/.aws` `~/.gnupg` `~/.kube` `~/.docker` `~/.config/gh` `~/.config/gcloud` `~/.config/apcore` `~/.git-credentials` `~/.netrc` | read and write |
-| apexe's own state | `~/.apexe` (policy, audit trail, security evidence) | **write only** — legible, so an operator or an agent can see what is enforced; refused to writers, so a tool cannot govern itself |
+| CallPact's own state | `~/.apexe` (policy, audit trail, security evidence) | **write only** — legible, so an operator or an agent can see what is enforced; refused to writers, so a tool cannot govern itself |
 
 `cat /etc/hosts` and `ls /usr/bin` are ordinary work, so a `readonly` module may
 name a system path — refusing it protected nothing, since the file is
@@ -2500,7 +2500,7 @@ This is the **only** setting that relaxes the guard, and it is **empty by
 default** — the feature is inert until you write it down. It exists because the
 alternative is worse: an agent that legitimately has to write
 `/etc/nginx/conf.d` would otherwise have to be handed that tooling outside
-apexe entirely, which drops the audit trail and the ACL along with the path
+CallPact entirely, which drops the audit trail and the ACL along with the path
 check.
 
 **You own what you open here.** Nothing validates that an entry is wise —
@@ -2631,14 +2631,14 @@ Two consequences worth knowing before choosing:
 | **sse** | ⚠️ Deprecated upstream, but served | `callpact serve --transport sse --port 8000` |
 
 > **`--transport sse` is deprecated, but it works again and no longer needs an acknowledgement.**
-> apexe used to refuse it: apcore-mcp shared one process-global channel across
+> CallPact used to refuse it: apcore-mcp shared one process-global channel across
 > every connection, so responses went round-robin to whichever stream was next
 > and, with two clients connected, **one client received the other's tool
 > output**. apcore-mcp 0.18 scopes a session per connection and emits the
 > `event: endpoint` a spec-compliant MCP SSE client waits for. The Surfaces MCP
 > adapter retains that per-connection routing.
 >
-> SSE is still **deprecated upstream** and apexe warns at startup. Prefer
+> SSE is still **deprecated upstream** and CallPact warns at startup. Prefer
 > `--transport http` (streamable HTTP) for anything new.
 >
 > `--allow-deprecated-sse` is still accepted so existing invocations keep
@@ -2652,15 +2652,15 @@ defaults:
 
 | Transport / bind | Default | Why |
 |---|---|---|
-| **stdio** | no auth | The boundary is the parent/child process relationship — whatever can spawn apexe already holds your privileges. A token adds nothing and would break every Claude Desktop / Cursor config. |
+| **stdio** | no auth | The boundary is the parent/child process relationship — whatever can spawn CallPact already holds your privileges. A token adds nothing and would break every Claude Desktop / Cursor config. |
 | **HTTP/SSE on `127.0.0.1`** | bearer token, **generated and written to stderr at startup** | Any local process can reach the port, including a page in your browser. You should not have to manage a secret for a local dev server. |
-| **HTTP/SSE on any other host** | authentication required | apexe wraps arbitrary local binaries. An unauthenticated non-loopback bind is a remote-execution entry point for every executable on the host. |
+| **HTTP/SSE on any other host** | authentication required | CallPact wraps arbitrary local binaries. An unauthenticated non-loopback bind is a remote-execution entry point for every executable on the host. |
 
-> **apexe terminates no TLS.** On a non-loopback bind the bearer token or JWT
+> **CallPact terminates no TLS.** On a non-loopback bind the bearer token or JWT
 > travels in cleartext, and anything on the path can replay it to reach the same
-> remote-execution surface the credential exists to close. apexe warns at
+> remote-execution surface the credential exists to close. CallPact warns at
 > startup — both through `tracing` and in the token notice on stderr, since the
-> two can be filtered differently — but it cannot refuse: apexe behind a
+> two can be filtered differently — but it cannot refuse: CallPact behind a
 > TLS-terminating reverse proxy is the correct deployment and looks identical
 > from inside the process. Put one in front, or bind to `127.0.0.1` and reach it
 > through an SSH tunnel.
@@ -2712,7 +2712,7 @@ forever.
 >
 > **The marker lives in the binding file, so a binding scanned before the
 > release that introduced it carries none and redacts nothing.** Redaction is not retroactive: it is
-> the scanner that writes `x-sensitive`, and upgrading apexe does not rewrite
+> the scanner that writes `x-sensitive`, and upgrading CallPact does not rewrite
 > bindings already on disk. Check with
 >
 > ```bash
@@ -2725,14 +2725,14 @@ forever.
 >
 > A heuristic cannot be exhaustive over every wrapped tool's option set — a request body (`curl
 > --data`) and a key sitting in a URL's query string announce themselves in no
-> schema — so if you pass secrets through options apexe may not recognize, run
+> schema — so if you pass secrets through options CallPact may not recognize, run
 > with `--no-log-arguments`.
 >
 > `--no-log-arguments` drops the payload from **every** log event, the error
 > record included. That matters because apcore's error record renders the same
 > partially-redacted argument object as the `START` line, so a call rejected by
 > schema validation used to print the body a successful call would have hidden.
-> The operational record survives in a different shape: apexe installs its own
+> The operational record survives in a different shape: CallPact installs its own
 > `FailureLogMiddleware`, which emits one `ERROR` per failed call carrying
 > `module_id`, `trace_id`, `caller_id`, `error_code` and `duration_ms` — and
 > nothing the caller sent, not even the error message, since a validation
@@ -2787,7 +2787,7 @@ For per-caller rules, use `--acl` (§9.2).
 > error naming the empty tag instead. A tag that is merely unknown to *this*
 > host is not an error (one invocation is meant to be portable across
 > differently scanned machines), but if the filter excludes every loaded
-> module apexe logs a **warning** saying so, rather than the `admitted=0` info
+> module CallPact logs a **warning** saying so, rather than the `admitted=0` info
 > line that looked identical to an empty bindings directory.
 
 ### Availability Filtering
@@ -2884,7 +2884,7 @@ callpact a2a --acl ~/.apexe/acl.yaml               # governed by an ACL policy
 
 ### Calling a skill: send a DataPart, not prose
 
-Every apexe skill takes a JSON object — `build_input_schema` always produces
+Every CallPact skill takes a JSON object — `build_input_schema` always produces
 `"type": "object"` — so its arguments ride in a **DataPart**, and the skill's
 `skillId` goes in the message metadata:
 
@@ -2927,11 +2927,11 @@ say the same thing.
 > advertises `["application/json"]`, computed from its own schema. The card also
 > carries an agent-level `defaultInputModes` of `["text/plain",
 > "application/json"]` — that is apcore-a2a's hardcoded default and describes
-> what the *framework* can accept, not this agent: apexe never produces a
+> what the *framework* can accept, not this agent: CallPact never produces a
 > string-rooted skill, so `text/plain` is unreachable here. Per the A2A spec a
 > skill's own `inputModes` overrides the default, so a client that reads it gets
 > the right answer; one that reads only the agent default will try prose and hit
-> the error above. apexe cannot narrow the default — `APCoreA2AConfig` exposes
+> the error above. CallPact cannot narrow the default — `APCoreA2AConfig` exposes
 > no field for it.
 
 ### Endpoints
@@ -3032,7 +3032,7 @@ scanned elsewhere would get a server with **no tools at all**.
 **Paths are made absolute.** A relative `--bindings-dir ./modules` is written
 into the snippet as `/abs/path/to/cwd/modules`, resolved against the directory
 you ran `--show-config` in. The client that later runs the snippet launches
-`apexe` from its own working directory, so a relative path would resolve
+`callpact` from its own working directory, so a relative path would resolve
 somewhere else entirely — the server would log `Bindings directory not found,
 starting with zero tools` and exit 0, and a relative `--acl` would silently
 apply no policy at all.
@@ -3082,7 +3082,7 @@ The MCP endpoint is at `POST /mcp` (the deprecated SSE transport is served at
 
 ### Display Names
 
-apexe generates display metadata for MCP clients:
+CallPact generates display metadata for MCP clients:
 
 | Module ID | MCP Display Alias |
 |-----------|------------------|
@@ -3105,7 +3105,7 @@ single-line, versioned error envelope on stderr. The default remains human
 text. Help, version, man pages, successful stdout and wrapped child exit codes
 keep their existing behavior. Argument errors exit `2`; runtime failures exit
 `1`. A completed child with exit `1` still returns its captured result on stdout
-without an apexe error envelope.
+without a CallPact error envelope.
 
 ```bash
 callpact --error-format json exec cli.ls --input-file request.json
@@ -3141,7 +3141,7 @@ positions, not the input body. Inline `--input` and its default `{}` are preserv
 | Command timeout | "The command took too long. Try with simpler arguments or increase timeout." |
 | Option injection (value starts with `-`) | The value would be read as an option the caller was never granted. Send it without the leading dash, or use a tool whose overlay declares `--` support (`x-apexe-end-of-options`) |
 | Path refused by the guard | "'/etc/passwd' resolves to '/private/etc/passwd', inside or above the protected location '/private/etc'. … Choose a path outside the protected system and credential directories." |
-| Parameter refused as a command executor | "Parameter 'upload_pack' is refused: its value is a command the wrapped tool would run … send the call without it, or run the tool outside apexe." |
+| Parameter refused as a command executor | "Parameter 'upload_pack' is refused: its value is a command the wrapped tool would run … send the call without it, or run the tool outside CallPact." |
 | Permission denied | "Permission denied. Check file permissions or run with appropriate privileges." |
 | Non-zero exit code | "Command 'git push' exited with code 1. stderr: (first 200 chars)" |
 
@@ -3206,7 +3206,7 @@ Output validation supports a single declared Draft 7, 2019-09 or 2020-12 dialect
 unresolved references, mixed dialects and precision-losing JSON numbers are
 rejected without exposing the payload. External schema resources are never fetched.
 
-apexe gets this implementation through its Cargo dependency.
+CallPact gets this implementation through its Cargo dependency.
 [Surfaces MCP adapter](https://surfaces.apstack.org/mcp/)
 
 A client supports both result formats with:
@@ -3461,7 +3461,7 @@ Fix, in order of preference:
 governance for every caller. A terminal opened inside the editor is a new shell
 and activates shims normally.
 
-### The installed apexe does not recognize `env --check`
+### The installed CallPact does not recognize `env --check`
 
 Confirm which build the terminal uses, then update it using your installation
 method. For a source installation, run `cargo install --path . --force` from

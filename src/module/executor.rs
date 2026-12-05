@@ -416,7 +416,7 @@ pub(crate) fn reject_exec_parameters(
                     "Parameter '{key}' is refused: its value is a command the wrapped tool \
                      would run, which puts a shell back on a path apexe guarantees has none. \
                      No argument value makes this parameter safe, so there is nothing to \
-                     approve — send the call without it, or run the tool outside apexe."
+                     approve — send the call without it, or run the tool outside CallPact."
                 ),
             ));
         }

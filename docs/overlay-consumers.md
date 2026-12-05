@@ -1,11 +1,11 @@
-# Reading Overlays Without apexe
+# Reading Overlays Without CallPact
 
 An overlay is a reviewed description of **one variant of one command** — BSD `ls`
 as macOS ships it, GNU coreutils `ls`, BusyBox `ls`. The format is defined by
 [`tool-overlay.schema.json`](https://github.com/aiperceivable/cli-permissions/blob/main/schemas/tool-overlay.schema.json) and
-describes the command, not apexe: nothing in a `.json` file names a Rust type, a
-scan tier, or an apexe concept. This document is what a second implementation
-needs, because until now that knowledge lived only in apexe's source.
+describes the command, not CallPact: nothing in a `.json` file names a Rust type, a
+scan tier, or a CallPact concept. This document is what a second implementation
+needs, because until now that knowledge lived only in CallPact's source.
 
 For **writing** an overlay, see [`overlays.md`](overlays.md). This is the other
 half: how to consume one you were handed.
@@ -51,7 +51,7 @@ not a candidate, however well its paths match.
 | Platform + globs | both `platform` and `binary_globs` declared and satisfied |
 | Platform | `platform` alone |
 
-Among overlays of equal strength, apexe breaks the tie toward the one that came
+Among overlays of equal strength, CallPact breaks the tie toward the one that came
 from a source closer to the operator, and then toward the one loaded last. A
 consumer with its own layering should apply the same principle — the more local
 source wins — and should make its order explicit rather than inheriting it from
@@ -87,7 +87,7 @@ Four levels, describing the **evidence** rather than the author's certainty:
 | `medium` | Two independent sources agree. |
 | `low` | One unconfirmed source. |
 
-These corpus levels describe author-provided source evidence. apexe caps source
+These corpus levels describe author-provided source evidence. CallPact caps source
 confidence at `high`; module-level runtime `verified` requires matching
 case-scoped evidence from `callpact verify --record`. See [verification](verification.md).
 The corpus format and its provenance requirement remain compatible.
@@ -194,7 +194,7 @@ Two traps worth stating, both drawn from the shipped corpus:
   released since then may have changed.
 - **No subcommand tree** in the published format: an overlay describes one
   command's own surface, so a tool with subcommands needs one overlay per
-  invocable command. apexe additionally accepts a preview `commands[]`
+  invocable command. CallPact additionally accepts a preview `commands[]`
   extension at `schema_version: "2.0"`; it is not in
   `tool-overlay.schema.json`, so a second consumer should ignore it rather than
   depend on it.
@@ -202,7 +202,7 @@ Two traps worth stating, both drawn from the shipped corpus:
 ## 8. What the format does not settle
 
 Found by writing a second consumer against this document alone — a Python script
-that shares no code with apexe. It worked, including probe-based variant
+that shares no code with CallPact. It worked, including probe-based variant
 selection, but these had to be decided by the consumer rather than read off the
 data. They are listed so the next implementer does not think they missed
 something.

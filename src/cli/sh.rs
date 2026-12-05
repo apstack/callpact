@@ -382,7 +382,7 @@ pub(crate) fn check_report(
     let entry_installed = is_owned_link(&entry_point, &current);
     if !entry_installed {
         problems.push(format!(
-            "{} is missing or is not owned by this apexe; run 'callpact env --enable'",
+            "{} is missing or is not owned by this CallPact installation; run 'callpact env --enable'",
             entry_point.display()
         ));
     }

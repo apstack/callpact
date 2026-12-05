@@ -154,7 +154,7 @@ Add a `PreToolUse` hook matching `Bash` in `.claude/settings.json` (project) or
         "hooks": [
           {
             "type": "command",
-            "command": "/Users/you/.apexe/bin/apexe hook claude",
+            "command": "/Users/you/.local/bin/callpact hook claude",
             "timeout": 30
           }
         ]
@@ -164,14 +164,14 @@ Add a `PreToolUse` hook matching `Bash` in `.claude/settings.json` (project) or
 }
 ```
 
-Use the real `apexe` executable path, not `apexe-sh`: `apexe-sh` forwards its
+Use the full path to `callpact`, not `apexe-sh`: `apexe-sh` forwards its
 arguments to the shell, while `callpact hook` is a normal subcommand.
 
 The hook rewrites simple external commands to
-`<apexe> sh -c '<command>'` through `updatedInput` and returns
+`<callpact> sh -c '<command>'` through `updatedInput` and returns
 `permissionDecision: "allow"`. Claude Code still evaluates its own deny/ask
 rules against the rewritten command. Commands already routed through
-`apexe`/`apexe-sh` are left unchanged, so the hook does not recurse.
+`callpact`, the legacy `apexe` executable or `apexe-sh` are left unchanged, so the hook does not recurse.
 
 Stateful builtins (`cd`, `export`, `set`, `alias`, `echo`, …), pipelines,
 redirections, command substitution, compound commands and `sudo` are left
@@ -212,7 +212,7 @@ Add an `apexe` hook entry matching `run_command` in `.agents/hooks.json`
         "hooks": [
           {
             "type": "command",
-            "command": "/Users/you/.apexe/bin/apexe hook antigravity",
+            "command": "/Users/you/.local/bin/callpact hook antigravity",
             "timeout": 30
           }
         ]
@@ -222,11 +222,11 @@ Add an `apexe` hook entry matching `run_command` in `.agents/hooks.json`
 }
 ```
 
-Use the real `apexe` executable path, not `apexe-sh`. The hook reads
+Use the full path to `callpact`, not `apexe-sh`. The hook reads
 Antigravity's camelCase `PreToolUse` JSON payload (`toolCall.name ==
 "run_command"`, `toolCall.args.CommandLine`) and rewrites simple external
-commands to `<apexe> sh -c '<command>'` through `overwrite.CommandLine` with
-`decision: "allow"`. Commands already routed through `apexe`/`apexe-sh`,
+commands to `<callpact> sh -c '<command>'` through `overwrite.CommandLine` with
+`decision: "allow"`. Commands already routed through `callpact`, the legacy `apexe` executable or `apexe-sh`,
 stateful builtins, pipelines, redirections, command substitution, compound
 commands and `sudo` exit `0` with empty stdout so Antigravity leaves them
 unchanged and PATH shims govern eligible external commands (returning `{}`
@@ -236,7 +236,7 @@ manifest makes the hook return `decision: "deny"` with a remedy.
 Verified on Antigravity Desktop (macOS arm64, 2026-11-25): simple `run_command`
 calls (`ls README.md`) were rewritten through `overwrite.CommandLine`, resolved
 to `~/.apexe/bin/ls` and recorded both ACL `allow` and `execution` entries in
-`~/.apexe/audit.jsonl`; compound commands and already-routed `apexe` commands
+`~/.apexe/audit.jsonl`; compound commands and already-routed `callpact` commands
 passed through unchanged; a missing shim manifest denied `run_command` with the
 hook's remedy text. Note that Antigravity's Terminal Sandbox blocks
 `run_command` from reading or writing `~/.apexe` outside the workspace (`os
@@ -268,7 +268,7 @@ callpact agent codex --write
   `--scope user` for `~/.claude/settings.json`.
 - Antigravity writes a `PreToolUse` hook to `.agents/hooks.json`; use
   `--scope user` for `~/.gemini/config/hooks.json`.
-- Codex has no apexe-specific shell file; `--write` reloads startup files for
+- Codex has no CallPact-specific shell file; `--write` reloads startup files for
   the resolved real shell (`APEXE_REAL_SHELL`, then `SHELL`, then the launcher
   fallback), preserving the selected shim directory. The check reads that
   shell's noninteractive login startup file rather than accepting a block from
@@ -337,7 +337,7 @@ governed shell alive across calls:
         "hooks": [
           {
             "type": "command",
-            "command": "/Users/you/.apexe/bin/apexe hook claude --persistent",
+            "command": "/Users/you/.local/bin/callpact hook claude --persistent",
             "timeout": 30
           }
         ]
@@ -363,7 +363,7 @@ this as experimental until it has run across your host versions.
 
 ## MCP-only deployment
 
-MCP-only configures access to apexe tools and requests that the host disable
+MCP-only configures access to CallPact tools and requests that the host disable
 its shell tool. Verify the effective permission in the running host after
 reload before relying on it as a boundary. It is not suitable for agents that
 must do arbitrary coding.
@@ -376,7 +376,7 @@ callpact agent codex --mcp-only
 ```
 
 - OpenCode: merges `mcp.servers.apexe` and a V2 `shell` deny rule. Automatic edits
-  require OpenCode 2.3.0. apexe checks discovered permission sources and
+  require OpenCode 2.3.0. CallPact checks discovered permission sources and
   previews the proposed rule through the host's effective agent diagnostics.
   A conflict or an inconclusive preview stops publication. In user scope,
   this preview covers the current project context. For other versions or
@@ -428,7 +428,7 @@ Ask the agent for a normal detailed directory listing, including hidden entries.
 In the terminal tool request, check for `ls -la` with ordinary command syntax.
 Use an equivalent CLI operation if this installation covers a different tool.
 
-Check the apexe audit log (default `~/.apexe/audit.jsonl`) for a new
+Check the CallPact audit log (default `~/.apexe/audit.jsonl`) for a new
 `"event":"execution"` record with the expected module ID. Confirm the
 corresponding ACL decision as well. Scanned routes carry `"tier":"scanned"`.
 To test denial, use a harmless command with an installed shim and an explicit

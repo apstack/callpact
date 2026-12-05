@@ -108,7 +108,7 @@ network annotation or unavailable isolation refuses execution.
   starts empty; system binaries/libraries and the tested executable are mounted
   read-only, host runtime/socket directories are absent, and network, IPC and
   PID namespaces are private. Only case data is writable. `bwrap` is an optional
-  runtime dependency, not installed by apexe.
+  runtime dependency, not installed by CallPact.
 - Other platforms report required isolation as unavailable. They do not run
   dry-run or isolated cases without it.
 
@@ -125,7 +125,7 @@ continue to use their configured host boundary.
 
 Source provenance and runtime evidence are distinct. The corpus's legacy
 `confidence: verified` label remains an author claim requiring provenance;
-apexe caps source-derived flag confidence at `high`. It earns module
+CallPact caps source-derived flag confidence at `high`. It earns module
 `metadata.confidence: verified` only for passed explicit cases, an unchanged
 source contract and matching recorded digests. `metadata.verification.scope`
 is `explicit_cases`: it identifies the tested cases rather than certifying every

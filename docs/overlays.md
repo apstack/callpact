@@ -1,6 +1,6 @@
 # Authoring Tool Overlays
 
-> **Where a new entry goes.** apexe ships no overlays; the corpus is the
+> **Where a new entry goes.** CallPact ships no overlays; the corpus is the
 > [cli-permissions](https://github.com/aiperceivable/cli-permissions)
 > repository, obtained during `callpact init` and cached locally. A first online
 > custom scan can also acquire it automatically.
@@ -13,20 +13,20 @@ An overlay is a hand-written, reviewed description of **one variant of one comma
 That power is the reason this document exists. A wrong overlay is worse than no overlay: `mode: authoritative` discards the scan result, so a flag you got wrong becomes authoritative fact that an agent will act on, carrying a reviewed source assertion that requires evidence.
 
 The corpus's legacy `confidence: verified` field records an author claim and
-requires provenance. apexe caps resulting source-derived flag confidence at
+requires provenance. CallPact caps resulting source-derived flag confidence at
 `high`. Runtime `verified` confidence is earned through explicit cases and
 matching digests with `callpact verify --record`; see [verification](verification.md).
 A bounded case certifies its declared inputs/outputs, so the authoring procedure
 still establishes full flag coverage, conflicts and native capabilities.
 
-There is deliberately **no `apexe overlay verify` command**. See [What cannot be automated](#what-cannot-be-automated) for why. The verification described here is a procedure a human follows, and its reliability comes from the human.
+There is deliberately **no `callpact overlay verify` command**. See [What cannot be automated](#what-cannot-be-automated) for why. The verification described here is a procedure a human follows, and its reliability comes from the human.
 
 ---
 
 ## The declared surface
 
 An overlay is a **permission**: it declares the routes a tool may execute through
-apexe, and nothing else. A tool with no subcommands has exactly one route — its
+CallPact, and nothing else. A tool with no subcommands has exactly one route — its
 own invocation — so it keeps the flat spelling it always had:
 
 ```json
@@ -132,7 +132,7 @@ release without installing Git, pass its archive URL.
 
 A release archive is named after its repository: `<repo>.tar.gz`, under both
 `releases/latest/download/` and `releases/download/<tag>/`. That is the contract
-apexe resolves, so a fork publishes under its own name without any
+CallPact resolves, so a fork publishes under its own name without any
 configuration.
 
 `--refresh` reproduces the recorded source: a corpus installed from `latest`
@@ -146,7 +146,7 @@ both attempts. Pass `--ref` to state the source explicitly instead of relying on
 discovery.
 
 An archive must contain one top-level directory with a `manifest.json`, and its
-corpus version must fall inside the range this apexe supports. Both are checked
+corpus version must fall inside the range this CallPact supports. Both are checked
 before any overlay is registered. Entries are limited to regular files and
 directories under that one directory; links, devices and `..` components are
 rejected, so an archive cannot write outside the snapshot directory.
@@ -230,7 +230,7 @@ analysis can only see arguments, so it refuses such a child instead of
 pretending the path set is complete; the module stays callable through its own
 route, where its existing write-strength policy applies.
 
-A name the module does not declare is a defect, and apexe treats it as one: the
+A name the module does not declare is a defect, and CallPact treats it as one: the
 whole flag list is dropped and an error naming the unknown property and the real
 ones is logged. Dropping keeps the module at **write** strength — the same state
 as a module with no lists at all — because applying a trigger that can never fire
@@ -357,7 +357,7 @@ docker run --rm debian:stable-slim ls --help \
   | grep -oE '\--?[A-Za-z0-9][A-Za-z0-9-]*' | sort -u
 ```
 
-and from the overlay, run in the corpus checkout's `overlays/` directory (apexe
+and from the overlay, run in the corpus checkout's `overlays/` directory (CallPact
 ships none of its own — see [Where the file goes](#where-the-file-goes)):
 
 ```bash
@@ -433,7 +433,7 @@ This is why there is no `verify` subcommand. A green check that only covers the 
 **Two flags that must not be sent together** — whether the binary rejects the
 pair outright or silently resolves it last-one-wins.
 
-Both belong there, and the reason is specific to how apexe is called. Its input
+Both belong there, and the reason is specific to how CallPact is called. Its input
 is a JSON object, and an object has no ordering. For a last-one-wins group,
 *which* flag wins is decided by the order the caller happened to write the keys
 in — so `{"f": true, "i": true}` on `rm` is not "`-i` wins", it is
@@ -493,7 +493,7 @@ GNU's `-h` also affects `-s`; BSD's does not. Never copy a description across va
 > Writing one is this document. **Reading** one — selecting which overlay
 > applies, what `mode` and `confidence` oblige you to, and the four placement
 > fields that decide an `argv` — is
-> [Reading Overlays Without apexe](overlay-consumers.md).
+> [Reading Overlays Without CallPact](overlay-consumers.md).
 
 ## Where the file goes
 
@@ -510,18 +510,18 @@ maintain.** Config (`overlay_dirs:` in `config.yaml`, or `APEXE_OVERLAY_DIRS`)
 names extra directories read *before* `~/.apexe/overlays/`. This is where a
 corpus someone else publishes belongs — a team policy repository, a checked-out
 data set, a plugin that ships overlays — so that consuming it does not mean
-copying files into a directory apexe also treats as your own scratch space. A
+copying files into a directory CallPact also treats as your own scratch space. A
 listed directory that does not exist is warned about, not ignored silently.
 
-**A packaged corpus in a well-known location — nothing to configure.** apexe
+**A packaged corpus in a well-known location — nothing to configure.** CallPact
 also reads `$XDG_DATA_HOME/cli-permissions/overlays`,
 `/usr/local/share/cli-permissions/overlays`, `/usr/share/…`, and Homebrew's
 prefix on macOS. That is where a package manager should install the corpus, so
 that installing it is enough. It ranks below both directories above, so a local
 correction always wins.
 
-**apexe itself carries none.** There is no built-in set to add to: the corpus is
-the `cli-permissions` repository, and apexe reads it like any other consumer.
+**CallPact itself carries none.** There is no built-in set to add to: the corpus is
+the `cli-permissions` repository, and CallPact reads it like any other consumer.
 
 ### Amending a corpus entry from your own directory
 
@@ -581,7 +581,7 @@ describe, so nothing is displaced.
    [Amending a corpus entry from your own directory](#amending-a-corpus-entry-from-your-own-directory).
 8. Test it with `callpact scan <tool> --overlay <file> --no-cache`. **`--no-cache` is not optional here** — see below.
 9. Open a pull request against [cli-permissions](https://github.com/aiperceivable/cli-permissions). Nothing is needed to use it locally — `~/.apexe/overlays/` picks it up as soon as it is on disk.
-10. Run `cargo test` in apexe with `APEXE_TEST_CORPUS` pointing at your corpus, so the tests that assert against real entries actually run.
+10. Run `cargo test` in CallPact with `APEXE_TEST_CORPUS` pointing at your corpus, so the tests that assert against real entries actually run.
 
 ### `--no-cache` when testing an overlay
 
@@ -737,7 +737,7 @@ Two consequences worth knowing:
 
 ## Long-running flags
 
-`tail -f` may never terminate. An agent invoking it through apexe blocks until
+`tail -f` may never terminate. An agent invoking it through CallPact blocks until
 the harness timeout kills the subprocess — this happened for a full two minutes
 during overlay verification. The flag type therefore carries a boolean:
 
@@ -775,7 +775,7 @@ tool you have not checked.
 Two things a scan cannot infer, and the reason it cannot: help text does not
 distinguish `--exec-path=<path>`, which sets a search path, from
 `--upload-pack=<cmd>`, which runs one. Both read as "takes a value" to every
-parser apexe has. Guessing produces exactly the failure this document exists to
+parser CallPact has. Guessing produces exactly the failure this document exists to
 prevent — a plausible, mostly-correct assertion that omits the flag that
 mattered — so the field defaults to absent and only a human raises it.
 
@@ -784,7 +784,7 @@ mattered — so the field defaults to absent and only a human raises it.
 { "long": "--privileged",  "type": "boolean", "risk": "escalates", "description": "..." }
 ```
 
-| `risk` | Meaning | What apexe does |
+| `risk` | Meaning | What CallPact does |
 |--------|---------|-----------------|
 | absent / `"none"` | Nobody has said. | The name-based floor decides. |
 | `"benign"` | A human checked; the floor is wrong about this flag. | The floor is overruled for this flag only. |
@@ -844,7 +844,7 @@ three-state meaning, and the same requirement: write it only after reading what
 the operand does in the real tool.
 
 `executes` is stronger and is not a severity notch above `escalates` — it is a
-different claim. apexe's central guarantee is that argv reaches `execve` with no
+different claim. CallPact's central guarantee is that argv reaches `execve` with no
 shell on the path, so a metacharacter is an inert byte rather than something to
 blacklist. A flag whose value becomes a command hands that guarantee back: the
 wrapped tool spawns a shell of its own with a string the caller chose, and no
@@ -900,7 +900,7 @@ Four rules for setting it:
   <operands>` and `<tool> --flag=VALUE <operands>`. The value is optional when
   the separated form loses `VALUE` into the operand list; it is required when
   both forms behave the same. Bare-form-works is a weaker signal — probe the
-  separated form, because that is the one apexe would otherwise emit.
+  separated form, because that is the one CallPact would otherwise emit.
 - **An enum is not evidence.** The temptation is to infer the marker from
   `enum_values`, and it goes the wrong way on real flags: GNU `ls --sort=WORD`
   and `sort --sort=WORD` are both enum-valued with a *required* value, while
@@ -917,12 +917,12 @@ On GNU tools `--help` states the answer outright — `--opt[=VAL]` is optional a
 BSD man pages have no such notation, so there the probe is the only evidence.
 Either way, run it: the notation is a claim, not a result.
 
-Note that the marker travels with the *long* form. apexe emits the long literal
+Note that the marker travels with the *long* form. CallPact emits the long literal
 when a flag has both (`x-apexe-flag`), and the short form's arity is frequently
 different: `diff`'s help line reads `-c, -C NUM, --context[=NUM]`, so `-C` takes
 a required, separated value while `--context` does not.
 
-A change to any of this is a change to what apexe understands about an unchanged
+A change to any of this is a change to what CallPact understands about an unchanged
 binary, so it also needs `SCAN_FORMAT_VERSION` bumped in `src/scanner/cache.rs`
 — otherwise an existing install keeps serving the cached, pre-fix contract.
 
@@ -1054,7 +1054,7 @@ last positional arg carries `tail_parsed`; a file without it is refused at load.
 
 ### `end_of_options` — passing a value that begins with `-`
 
-apexe refuses any caller-supplied value starting with `-`, because the wrapped
+CallPact refuses any caller-supplied value starting with `-`, because the wrapped
 tool's parser cannot distinguish it from an option the caller was never granted.
 That is the right default, and it is wrong for the parameters that exist for
 exactly this case: every one of `find`'s expression primaries begins with a

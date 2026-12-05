@@ -383,7 +383,7 @@ fn resolve_binary(command: &str) -> anyhow::Result<PathBuf> {
     let canonical = binary.canonicalize()?;
     anyhow::ensure!(
         canonical != std::env::current_exe()?.canonicalize()?,
-        "Native execution cannot target apexe itself"
+        "Native execution cannot target CallPact itself"
     );
     Ok(binary)
 }

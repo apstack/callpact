@@ -1,7 +1,7 @@
-# CallPact 0.16.0 Examples
+# CallPact 0.17.0 Examples
 
 Explore governed CLI execution, contract verification and HTTP API import.
-Choose an example based on whether you are operating the `apexe` command or
+Choose an example based on whether you are operating the `callpact` command or
 developing against its Rust library.
 
 ## Use CallPact from the terminal
@@ -36,7 +36,7 @@ configuration and transport ACL conditions. See the
 
 ## Prerequisites
 
-Install apexe from the repository root, then run the user or developer example
+Install CallPact from the repository root, then run the user or developer example
 that matches your goal:
 
 ```bash

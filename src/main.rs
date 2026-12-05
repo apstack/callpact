@@ -214,7 +214,7 @@ fn report_argument_error(error: clap::Error, format: ErrorFormat) -> anyhow::Res
     } else {
         report_error(
             ModuleError::new(apcore::ErrorCode::GeneralInvalidInput, error.to_string())
-                .with_ai_guidance("Run 'apexe <command> --help' to check arguments.")
+                .with_ai_guidance("Run 'callpact <command> --help' to check arguments.")
                 .into(),
             format,
         );

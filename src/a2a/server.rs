@@ -664,7 +664,7 @@ impl A2aServerBuilder {
 
         let config = APCoreA2AConfig {
             name: self.name.clone(),
-            description: format!("apexe A2A agent '{}'", self.name),
+            description: format!("CallPact A2A agent '{}'", self.name),
             // The agent card's `version` describes THIS agent, not the
             // framework serving it. The default is apcore-a2a's package
             // version, so override it with apexe's package version.

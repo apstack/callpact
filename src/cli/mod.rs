@@ -1455,7 +1455,7 @@ impl ListArgs {
             "  is outside that check: `python3 -c 'os.remove(...)'` reaches files `rm` cannot."
         );
         println!(
-            "  This is every granted non-readonly module, not a verdict on each: apexe cannot"
+            "  This is every granted non-readonly module, not a verdict on each: CallPact cannot"
         );
         println!("  tell which ones compute paths internally. A precise list needs a corpus");
         println!("  annotation; until then, remove grants that must not write, or confine them");

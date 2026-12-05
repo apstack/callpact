@@ -2,7 +2,7 @@
 
 Run existing tools through schemas, access rules and audit records. The standard
 terminal-agent setup connects a [shell or hook](agent-shell.md) so covered
-commands enter apexe with their ordinary syntax. Use the [Agent Skill](agent-skill.md)
+commands enter CallPact with their ordinary syntax. Use the [Agent Skill](agent-skill.md)
 for explicit `exec` routing when the host cannot use that integration. Use
 [OpenAPI import](openapi.md) to expose HTTP operations over MCP or A2A.
 
@@ -134,9 +134,9 @@ callpact exec -- ls -la
 printf 'one\ntwo\n' | callpact exec -- cat | callpact exec -- head -n1
 ```
 
-Put apexe options before `--`, then the command and its arguments. Native calls
+Put CallPact options before `--`, then the command and its arguments. Native calls
 preserve child streams and exit status. The shell owns pipelines and
-redirections; each external stage above enters apexe independently. stdin is
+redirections; each external stage above enters CallPact independently. stdin is
 inherited only with an explicit reviewed capability. Local execution loads the
 default ACL when present and uses caller `local`. Native local calls that need
 approval prompt on the controlling terminal; a non-interactive process is

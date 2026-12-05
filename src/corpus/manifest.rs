@@ -61,7 +61,7 @@ pub(super) fn validate(manifest: &CorpusManifest) -> Result<(), CorpusError> {
     })?;
     if !supported.matches(&version) {
         return Err(CorpusError::UnsupportedCorpus(format!(
-            "Corpus version {} is outside the supported range {}; upgrade apexe or install an older corpus release",
+            "Corpus version {} is outside the supported range {}; upgrade CallPact or install an older corpus release",
             manifest.version, SUPPORTED_CORPUS_VERSIONS
         )));
     }

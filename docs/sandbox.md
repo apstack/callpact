@@ -9,15 +9,15 @@ documentation are written against one definition instead of three.
 
 ---
 
-## 1. What apexe is, and is not
+## 1. What CallPact is, and is not
 
-| apexe is | apexe is not |
+| CallPact is | CallPact is not |
 |---|---|
 | A **policy** layer: who may call what (`acl.yaml`), what a call may touch (`paths:` in `config.yaml`) | A **security executor**: it does not implement syscall filtering, kernel sandboxes or containers |
 | An **interpreter**: it translates a policy into the arguments of a mature enforcement backend | A **container runtime**: it does not build images, manage networks or map users |
 | An **auditor**: it records every decision *and* how the call was actually confined | The **sandbox** itself |
 
-The boundary in one sentence: **apexe decides and delegates; the kernel and the
+The boundary in one sentence: **CallPact decides and delegates; the kernel and the
 backend enforce.**
 
 ---
@@ -35,9 +35,9 @@ sed -n 'w /etc/hosts' file                           # the write lives in the sc
 
 Denying `rm` therefore constrains *which tool is spelled*, not *what can be
 done*. Closing that gap needs enforcement at a layer that sees the syscalls, and
-that layer belongs to the operating system. Writing one here would make apexe a
+that layer belongs to the operating system. Writing one here would make CallPact a
 security product with its own vulnerability surface; translating into an
-existing one keeps apexe small and keeps the security argument upstream.
+existing one keeps CallPact small and keeps the security argument upstream.
 
 There is a second reason, specific to this project: the `paths:` vocabulary was
 taken from systemd (`ReadOnlyPaths=`, `ReadWritePaths=`, `InaccessiblePaths=`),
@@ -63,7 +63,7 @@ Rules:
 
 1. `advisory` is never described as protection. Every surface that reports the
    level says so in those words.
-2. apexe does **not** claim `enforcing` for a policy the backend cannot express.
+2. CallPact does **not** claim `enforcing` for a policy the backend cannot express.
    A backend declares its capabilities (§5.1); if the requested policy exceeds
    them, the outcome is `refused`, not a quiet downgrade.
 3. With `sandbox.required`, a missing backend is a refusal to run, not a
@@ -93,7 +93,7 @@ same thing.
 | **probe** | The availability and capability check a backend performs before use | — |
 | **capability** | A path permission the backend can actually express | — |
 | **translate** | Policy + argv → backend invocation | — |
-| **confined invocation** | The argv apexe executes instead of the original one | — |
+| **confined invocation** | The argv CallPact executes instead of the original one | — |
 
 Rejected candidates: `isolation` (implies network/namespace isolation, which
 this does not provide), `jail` (FreeBSD-specific and carries a chroot
@@ -150,7 +150,7 @@ it does not have, it refuses rather than dropping an entry. The adapter is a
 **trusted** component: it can run commands, so installation is signed/allowlisted
 and the operator selects it. A probe is evidence, not proof; `sandbox check` and
 the audit record say which backend actually ran. Built-ins do not pay the
-out-of-process hop; the protocol exists for languages and distributions apexe
+out-of-process hop; the protocol exists for languages and distributions CallPact
 does not compile in.
 
 ### 5.1 `probe`
@@ -211,7 +211,7 @@ Inputs: the effective `PathPolicy`, and the invocation (argv, working directory,
 and the caller id). Output: a `LaunchSpec`, or a `Refusal` carrying
 `{ capability | probe }` and a human reason.
 
-Before translation, apexe normalizes each path to a
+Before translation, CallPact normalizes each path to a
 `PathSpelling { original, resolved, is_file }`; a path that does not exist is
 dropped, because it has no policy effect and would make `bwrap`/`systemd-run`/
 Docker fail on a baseline path the host lacks (e.g. `/lib32` on macOS). A
@@ -284,7 +284,7 @@ Rules:
 3. Selection does not change *who may call* — that stays in `acl.yaml`. It
    changes *what the call may touch*.
 4. A module selected here pays the wrapper cost on **every** call: `sed -n` is
-   confined exactly like `sed -i`, because apexe cannot read the script. That
+   confined exactly like `sed -i`, because CallPact cannot read the script. That
    trade-off is the operator's to accept, and the audit record (§9) shows which
    calls paid it.
 5. `external:` overrides `modules:` for callers that are not `local`: an
@@ -443,7 +443,7 @@ changed mount or rule surface must.
 
 ---
 
-## 10. What apexe will not do
+## 10. What CallPact will not do
 
 Each item names where the responsibility actually lives, so a future request can
 be answered without relitigating this document.

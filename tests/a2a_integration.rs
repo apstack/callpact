@@ -87,6 +87,11 @@ async fn test_a2a_agent_card_reports_the_apexe_version() {
         Some("apexe-test"),
         "agent card must advertise the configured agent name: {card}"
     );
+    assert_eq!(
+        card.get("description").and_then(serde_json::Value::as_str),
+        Some("CallPact A2A agent 'apexe-test'"),
+        "agent card description must use the product display name: {card}"
+    );
 }
 
 #[tokio::test]

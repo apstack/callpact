@@ -2,7 +2,7 @@
 
 - **Status**: Draft rev11 (stage 2 implemented: local environment inheritance, local approval, `scanned` original-argv execution and the Claude Code hook; verified with OpenCode 1.19.5, Codex CLI 0.145.0, Claude Code 2.1.318 and pi-coding-agent 1.1.0)
 - **Date**: 2026-11-05
-- **Scope**: how terminal AI agents (Claude Code, Codex, pi, OpenCode) reach apexe's local execution path
+- **Scope**: how terminal AI agents (Claude Code, Codex, pi, OpenCode) reach CallPact's local execution path
 - **Out of scope**: MCP/A2A server behaviour, OpenAPI import, the overlay authoring workflow
 - **Revision note**: rev1's "full governance" promise, three execution blockers, host-integration conclusions and acceptance cases were corrected after review (see Appendix D); rev3 records stage 1; rev4 records local environment inheritance, descendant routing and the restricted search path; rev5 records the local approval channel; rev6 records the shim coverage report; rev7 records `scanned` original-argv execution; rev8 records the Claude Code hook; rev9 records the host guide and `callpact agent`; rev10 records automatic config writes and MCP-only generation; rev11 records the experimental persistent shell.
 
@@ -11,7 +11,7 @@
 ## 0. Conclusions (after review)
 
 1. **`callpact sh` is worth building, but its role is "a shell launcher that joins the existing governance path automatically"**, not a new enforcement boundary.
-2. It reduces the ordinary mistake of an agent forgetting to call `callpact exec`; it **does not guarantee** that every execution goes through apexe. Prepending to PATH only changes command lookup order, and an agent can still modify PATH, use absolute paths, or route through an interpreter.
+2. It reduces the ordinary mistake of an agent forgetting to call `callpact exec`; it **does not guarantee** that every execution goes through CallPact. Prepending to PATH only changes command lookup order, and an agent can still modify PATH, use absolute paths, or route through an interpreter.
 3. **The Skill has been demoted to a fallback.** Host shell/hook integration comes first; the Skill performs exec routing only when neither a shell nor a hook can be configured, and it continues to provide discovery, refusal explanations and usage guidance.
 4. **Run a host-integration experiment before building the MVP.** Promote a host to the default route only after at least one target host passes end to end.
 5. `scanned + approval` and `--locked` are **deferred** for separate review. Under the current implementation neither can support what the documentation originally promised.
@@ -24,18 +24,18 @@
 ### 1.1 Where the experience stands
 
 - **Integration friction**: every host needs the Skill installed, `CLAUDE.md`/`AGENTS.md` parsed, and one preflight per step in the order the Skill prescribes; behaviour drifts when the host or the model is upgraded.
-- **Coverage friction**: `native_ready` currently covers only cat/head/ls; nearly every other command falls back to module JSON, so the agent must know apexe's module names. That breaks the "use your tools as they are" selling point.
+- **Coverage friction**: `native_ready` currently covers only cat/head/ls; nearly every other command falls back to module JSON, so the agent must know CallPact's module names. That breaks the "use your tools as they are" selling point.
 
 ### 1.2 Positioning
 
-The claim "agents already carry their own terminal safety, so apexe is redundant" conflates two layers:
+The claim "agents already carry their own terminal safety, so CallPact is redundant" conflates two layers:
 
 | Layer | Form | Can distinguish "an authorized rm" from "a catastrophic rm" | Evidence at execution time | Across CLI/HTTP |
 |---|---|---|---|---|
 | Agent system prompt / allowlist | String matching | No (the effect set is open-ended) | No | No |
-| apexe execution boundary | Declarative contract + ACL + audit | Yes | Yes | Yes |
+| CallPact execution boundary | Declarative contract + ACL + audit | Yes | Yes | Yes |
 
-The two do not overlap; what overlaps is only the appearance of "both stop commands". apexe's irreplaceable value is **central policy + execution-time audit + one executor for CLI and HTTP**.
+The two do not overlap; what overlaps is only the appearance of "both stop commands". CallPact's irreplaceable value is **central policy + execution-time audit + one executor for CLI and HTTP**.
 
 One rev1 wording needs correcting: **the Skill itself does not contradict the threat model.** What contradicts it is treating the Skill's routing convention as an enforcement guarantee. Skill routing is a prompt-layer constraint and should be described only as "reducing ordinary mistakes", never as a security boundary.
 
@@ -64,7 +64,7 @@ Stated explicitly:
 ### 3.1 Three hard constraints
 
 1. **Zero stdout pollution.** Banners, warnings and logs all go to stderr. Claude Code builds a snapshot from the shell, so one extra byte on stdout corrupts the output the agent captures. Explicit diagnostics such as `--check` are exempt.
-2. **`execve`, not a proxy.** After preparing the environment, `exec` the real shell directly and do not keep apexe in the process chain. TTY, signals, job control, exit codes and PID behaviour stay native.
+2. **`execve`, not a proxy.** After preparing the environment, `exec` the real shell directly and do not keep CallPact in the process chain. TTY, signals, job control, exit codes and PID behaviour stay native.
 3. **Do not parse the `-c` string.** Hand `callpact sh -c "a | b && c"` to the real shell unchanged; PATH shims intercept individual external commands. Any home-grown shell-string parser breaks pipes, redirects, subshells and quoting.
 
 ### 3.2 Process model
@@ -107,9 +107,9 @@ Unchanged: cwd, umask, file descriptors, locale and every other environment vari
 
 ### 3.5 Recursion and traps
 
-- **Self-identification**: `is_shim_invocation` (`src/cli/mod.rs`) treats any argv[0] whose basename is not `apexe` as a shim. An `apexe-sh` symlink therefore falls into `run_shim` by mistake, so it must be recognized explicitly before the shim branch.
-- **Refuse itself**: if resolving the real shell points at apexe, `apexe-sh` or a shim directory, fail with a clear error.
-- **`$SHELL` self-reference (a rev1 documentation defect)**: if a host is configured with `SHELL=/abs/apexe-sh` and the resolution order falls back to `$SHELL`, apexe selects itself and fails. Fix:
+- **Self-identification**: `is_shim_invocation` (`src/cli/mod.rs`) recognizes `callpact` and the legacy `apexe` as executable names. The CLI dispatch recognizes `apexe-sh` explicitly before routing command shims.
+- **Refuse itself**: if resolving the real shell points at CallPact, `apexe-sh` or a shim directory, fail with a clear error.
+- **`$SHELL` self-reference (a rev1 documentation defect)**: if a host is configured with `SHELL=/abs/apexe-sh` and the resolution order falls back to `$SHELL`, CallPact selects itself and fails. Fix:
   - Resolution order: explicit `--shell` → `APEXE_REAL_SHELL` → `$SHELL` when it is not self → `/bin/sh`.
   - `callpact sh --check` must report a clear diagnosis when `$SHELL` points at itself instead of failing to run.
 - **Nested shells**: running `bash` inside `callpact sh` inherits the environment, increments the recursion depth, and stays governed.
@@ -192,8 +192,8 @@ Local `Passthrough` execution (native argv, shims, `callpact sh`) cannot use MCP
 
 `callpact hook claude` reads Claude Code's PreToolUse JSON and rewrites simple external commands through `updatedInput`:
 
-- Rewrites to `<abs apexe> sh -c '<original>'` with `permissionDecision: "allow"`; Claude Code still evaluates its own deny/ask rules.
-- Commands already routed through `apexe` / `apexe-sh` pass through unchanged, preventing recursion.
+- Rewrites to `<absolute callpact path> sh -c '<original>'` with `permissionDecision: "allow"`; Claude Code still evaluates its own deny/ask rules.
+- Commands already routed through `callpact`, the legacy `apexe` executable or `apexe-sh` pass through unchanged, preventing recursion.
 - The following are not rewritten and continue to rely on PATH shims: state-changing builtins (`cd`, `export`, `set`, `alias`, `echo`, …), pipes, redirects, command substitution, compound commands and `sudo`.
 - When the manifest is missing it returns `deny` and asks the operator to run `callpact env --enable`.
 - Limitation: a one-shot `callpact sh -c` does not preserve a persistent shell's cwd, aliases or functions, so only simple external commands are rewritten.
@@ -201,9 +201,9 @@ Local `Passthrough` execution (native argv, shims, `callpact sh`) cannot use MCP
 
 ### 4.8 MCP-only deployment (a configuration mode, not a new code path)
 
-Goal: the agent has no shell and can only call the MCP tools apexe exposes. The tool surface is the boundary; no hook or PATH injection is required.
+Goal: the agent has no shell and can only call the MCP tools CallPact exposes. The tool surface is the boundary; no hook or PATH injection is required.
 
-- OpenCode: configure `mcp.apexe` in `opencode.json` (`type: "local"`, `command: ["apexe","serve","--acl",...]`) and set `"tools": {"bash": false}`.
+- OpenCode: configure `mcp.apexe` in `opencode.json` (`type: "local"`, `command: ["callpact","serve","--acl",...]`) and set `"tools": {"bash": false}`.
 - Claude Code: register `callpact serve` with `claude mcp add` and deny `Bash` in permissions.
 - Codex: register `[mcp_servers.apexe]` in `config.toml`; Codex keeps its shell, so this is not strictly MCP-only and needs a sandbox alongside it.
 - Advantage: no dependence on agent cooperation or command parsing; suitable for operations and read-only agents.
@@ -265,7 +265,7 @@ rev1's claim that it guarantees "every external command in this shell stays insi
 
 - A PATH entry is a directory, not an executable. Adding `/usr/bin` admits the whole directory; expressing a per-binary allowlist requires pre-building a directory containing only permitted commands (one shim/link per command) and keeping the language-runtime directories, which still expose every executable in them.
 - `command_not_found_handle` is not portable across shells (bash has it, zsh uses a different name, dash lacks it), and it only handles lookup failures; it cannot stop a command that was already found from taking a detour.
-- Even combined with a sandbox, ordinary filesystem/network isolation does not guarantee that "every command went through apexe".
+- Even combined with a sandbox, ordinary filesystem/network isolation does not guarantee that "every command went through CallPact".
 
 **Implemented (rev4)**: `callpact sh --locked` restricts PATH to the shim directory plus `--allow-path` entries; `apexe-sh` uses the same setting through `APEXE_SHELL_LOCKED` / `APEXE_SHELL_ALLOW_PATH`. The name and documentation still say **restricted command search path**, claiming only fewer accidental invocations, never full governance.
 
@@ -421,7 +421,7 @@ ls -la                            # hits the shim; assert output and exit status
 callpact sh -c 'exit 7'              # the outer exit status must be 7
 cat                               # assert stdin passthrough only for a reviewed module with streaming_stdin_safe
 bash -c 'ls'                      # a nested shell still hits the shim and produces a second audit record
-callpact sh -c 'echo ok' >out        # `out` contains only "ok", with no apexe bytes
+callpact sh -c 'echo ok' >out        # `out` contains only "ok", with no CallPact bytes
 callpact sh --check --format json    # diagnostics work; a $SHELL self-reference produces a clear error
 ```
 
@@ -459,7 +459,7 @@ Additional cases missing from rev1:
 
 ### Non-goals
 
-- It is not a sandbox; it provides no filesystem/network isolation and does not treat a sandbox as a guarantee that "every command went through apexe".
+- It is not a sandbox; it provides no filesystem/network isolation and does not treat a sandbox as a guarantee that "every command went through CallPact".
 - It does not replace the MCP/A2A tool surface or a host hook.
 - It does not govern builtins, functions, absolute paths, `sudo`, or direct `execve` inside a child process.
 - It does not promise transparent execution through `scanned + approval`.

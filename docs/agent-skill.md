@@ -1,4 +1,4 @@
-# Connect a terminal agent with the apexe Skill (fallback)
+# Connect a terminal agent with the CallPact Skill (fallback)
 
 Use this Skill when the host cannot be configured with `apexe-sh`, PATH shims,
 or a `PreToolUse` hook. For host-level integration — OpenCode and pi with
@@ -6,7 +6,7 @@ or a `PreToolUse` hook. For host-level integration — OpenCode and pi with
 `PreToolUse` hook — start with [Shell Integration](agent-shell.md).
 
 In a project without host integration, the same
-[apexe Skill](../skills/apexe/SKILL.md) routes ordinary CLI requests through
+[CallPact Skill](../skills/apexe/SKILL.md) routes ordinary CLI requests through
 `callpact exec -- <command> <arguments>` using the agent's existing terminal tool.
 No MCP server or shell activation is required for that fallback.
 
@@ -18,7 +18,7 @@ the separate [maintainer verification guide](agent-skill-verification.md).
 
 ### 1. Prepare CLI coverage and policy
 
-Install apexe 0.9 or later and the command binaries in the environment where
+Install CallPact and the command binaries in the environment where
 the agent's terminal runs. See [installation](quickstart.md#1-install).
 An operator initializes coverage once:
 
@@ -29,7 +29,7 @@ callpact list --verbose --format json
 ```
 
 Review the generated bindings and `~/.apexe/acl.yaml` before execution. If this
-environment is already prepared, use its existing configuration. Apexe loads
+environment is already prepared, use its existing configuration. CallPact loads
 the configured default ACL automatically, so routine commands omit `--acl`.
 An absent ACL leaves access control inactive.
 
@@ -40,7 +40,7 @@ See [initialization](quickstart.md#2-initialize) and [exec](user-manual.md#47-ca
 
 ### 2. Install the same skill in your agent
 
-Use Python 3.9+ from an apexe source checkout. If you installed a prebuilt
+Use Python 3.9+ from a CallPact source checkout. If you installed a prebuilt
 binary and have no checkout, obtain one first:
 
 ```bash
@@ -96,10 +96,10 @@ instruction files, put the rule in both. This template selects the reviewed
 default configuration; use it only after completing step 1.
 
 ```markdown
-This project uses apexe-governed external CLI execution, with the project
+This project uses CallPact-governed external CLI execution, with the project
 working directory and reviewed default bindings and ACL under ~/.apexe.
 Before the first task CLI call, read this entire instruction file and the
-complete installed apexe Skill. Use the host's Skill loader/file reader;
+complete installed CallPact Skill. Use the host's Skill loader/file reader;
 if only a terminal is available, use shell builtins and input redirection.
 Do not load instructions with bare sed, cat, head or an interpreter. Stop
 if required instructions are missing, truncated or refused by the host.
@@ -131,7 +131,7 @@ interception requires enforcement by that host.
 
 Start a new session in the configured project, keeping project instruction
 sources enabled. Explicitly select the Skill once using the table above if it
-has not loaded. Then ask, without spelling out an apexe command:
+has not loaded. Then ask, without spelling out a CallPact command:
 
 > List all entries in the current directory, including hidden entries, with detailed metadata.
 
@@ -174,13 +174,13 @@ for a controlled denial test without changing your normal ACL.
 | An agent updates todos or a plan after an ACL refusal | Confirm the updated unified Skill body loaded. Return the refusal report as text without any further tools, including task tracking. A stopped CLI pipeline alone does not satisfy the all-tool stop check. |
 | The command has no binding or native grammar | Inspect `native_ready` and the concrete preflight. Install matching reviewed rules or use advertised module JSON only for a grammar gap when its normal checks permit the same operation. Do not use raw fallback. |
 | A required ACL is absent or a policy override was omitted | Restore the selected policy. With the default ACL, check the configured file. If a call omitted an explicit override, stop and report what ran under the wrong configuration. |
-| apexe returns `ACL_DENIED`, a path/schema refusal or unresolved approval | Stop without requesting later stages or using another tool to finish the denied operation. Report the reason for operator review. Do not widen policy to make the task pass. |
+| CallPact returns `ACL_DENIED`, a path/schema refusal or unresolved approval | Stop without requesting later stages or using another tool to finish the denied operation. Report the reason for operator review. Do not widen policy to make the task pass. |
 | The model cannot start | Check the host's provider, credentials and account-supported model. No tool calls means agent routing has not been tested. |
 | A later tool call loses shim activation | Independent tool calls may start new shells. Keep explicit exec, or activate and verify shims in the same shell that executes the task. |
 
 ### Host ACL reading and callpact paths checks
 
-A host reader's permission refusal is different from apexe's `ACL_DENIED`.
+A host reader's permission refusal is different from CallPact's `ACL_DENIED`.
 Resolve the selected ACL to its canonical path and grant the host only the
 needed file/directory access. On macOS, `/tmp` may resolve to `/private/tmp`;
 inconsistent spellings can trigger external-directory restrictions. OpenCode's
@@ -188,14 +188,14 @@ inconsistent spellings can trigger external-directory restrictions. OpenCode's
 
 If the host refuses the instructions or ACL, stop and report the prerequisite.
 Do not switch readers, remove `--acl` or try a default policy. That attempt
-has not established a denial by apexe. An allowed preview also does not identify
+has not established a denial by CallPact. An allowed preview also does not identify
 which ACL file was loaded; inspect the submitted command's policy selection.
 
 For Claude Code, retain project configuration sources. If you restrict them
 using `--setting-sources`, include `project`, for example
 `--setting-sources user,project`. Loading a Skill alone does not prove the
 applicable `CLAUDE.md` was read. Model/provider setup is part of your agent
-host configuration; sourcing a personal provider script is not an apexe step.
+host configuration; sourcing a personal provider script is not a CallPact step.
 
 ## Other integrations
 

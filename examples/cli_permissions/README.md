@@ -2,13 +2,13 @@
 
 [`cli-permissions`](https://github.com/aiperceivable/cli-permissions) is a
 separate corpus of reviewed command-variant facts. It is not an ACL policy or a
-sandbox. apexe reads its overlays while scanning, then uses the resulting
+sandbox. CallPact reads its overlays while scanning, then uses the resulting
 bindings and its own reviewed ACL when it serves tools to an agent.
 
 This example scans `ls`, `grep`, `sort`, and `tail` with the corpus enabled.
 It makes variant-specific flags, mutual exclusions, behavioural annotations,
 and facts such as `tail -f` being potentially long-running available to the
-generated bindings. The command binaries still run directly through apexe's
+generated bindings. The command binaries still run directly through CallPact's
 normal execution path when an MCP or A2A client calls them.
 
 ## Initialize from managed rules
@@ -33,7 +33,7 @@ reproducibility.
 
 ## Local overlay development
 
-From the apexe checkout, use a sibling working directory directly while editing
+From the CallPact checkout, use a sibling working directory directly while editing
 overlays:
 
 ```bash
@@ -48,7 +48,7 @@ of the local Git repository's committed content.
 
 ## Prerequisites
 
-Install apexe and clone a reviewed revision of the corpus. The revision below
+Install CallPact and clone a reviewed revision of the corpus. The revision below
 is the one this example was checked against; use a newer revision only after
 reviewing its changes.
 

@@ -1,7 +1,7 @@
 # Import an HTTP API from OpenAPI
 
 This self-contained example starts an authenticated HTTP API on loopback,
-imports the checked-in OpenAPI document into apexe, and calls it through MCP
+imports the checked-in OpenAPI document into CallPact, and calls it through MCP
 and A2A. Python 3 uses only its standard library. No external service, API key,
 client application or generated binding files are required.
 
@@ -30,7 +30,7 @@ The JSON summary confirms these real checks:
   `--openapi-header`; those headers never reach API operations.
 
 The demo generates all three credentials at runtime. It creates a temporary
-HOME, writes no credentials into bindings, and terminates both apexe processes
+HOME, writes no credentials into bindings, and terminates both CallPact processes
 and the API server on exit. Four upstream operations succeed when both surfaces
 run; the denied DELETE is never executed. Only the process-local example data
 can be created, and it is discarded when the demo exits.

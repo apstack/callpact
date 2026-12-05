@@ -194,7 +194,7 @@ fn mcp(
     };
     let executable = executable
         .to_str()
-        .ok_or_else(|| anyhow::anyhow!("apexe executable path must be valid UTF-8"))?;
+        .ok_or_else(|| anyhow::anyhow!("CallPact executable path must be valid UTF-8"))?;
 
     match host {
         AgentHost::Opencode => {
@@ -763,7 +763,7 @@ fn repair_pretooluse_hooks(
 fn ensure_claude_hook(object: &mut Map<String, Value>, executable: &Path) -> anyhow::Result<()> {
     let executable = executable
         .to_str()
-        .ok_or_else(|| anyhow::anyhow!("apexe executable path must be valid UTF-8"))?;
+        .ok_or_else(|| anyhow::anyhow!("CallPact executable path must be valid UTF-8"))?;
     let hooks = object
         .entry("hooks")
         .or_insert_with(|| json!({}))
@@ -789,7 +789,7 @@ fn ensure_antigravity_hook(
 ) -> anyhow::Result<()> {
     let executable = executable
         .to_str()
-        .ok_or_else(|| anyhow::anyhow!("apexe executable path must be valid UTF-8"))?;
+        .ok_or_else(|| anyhow::anyhow!("CallPact executable path must be valid UTF-8"))?;
     if let Some(apexe) = object.get("apexe") {
         let apexe = apexe
             .as_object()
@@ -891,7 +891,7 @@ fn inspect_host(host: AgentHost, launcher: &CheckReport) -> HostReport {
         binary,
         config: first_existing,
         configured: false,
-        note: "no matching current apexe host configuration found; after `callpact env --enable`, run `callpact agent <host> --write` to install or repair the selected scope".into(),
+        note: "no matching current CallPact host configuration found; after `callpact env --enable`, run `callpact agent <host> --write` to install or repair the selected scope".into(),
     }
 }
 
@@ -926,10 +926,10 @@ fn inspect_configuration_file(
         return Some((true, configured_note(host)));
     }
     if host == AgentHost::Claude && !claude_hooks(&text).is_empty() {
-        return Some((false, "Claude hook selects a stale apexe executable; run `callpact env --enable`, then `callpact agent claude --write` for the same scope".into()));
+        return Some((false, "Claude hook selects a stale CallPact executable; run `callpact env --enable`, then `callpact agent claude --write` for the same scope".into()));
     }
     if host == AgentHost::Antigravity && !antigravity_hooks(&text).is_empty() {
-        return Some((false, "Antigravity hook selects a stale apexe executable; run `callpact env --enable`, then `callpact agent antigravity --write` for the same scope".into()));
+        return Some((false, "Antigravity hook selects a stale CallPact executable; run `callpact env --enable`, then `callpact agent antigravity --write` for the same scope".into()));
     }
     None
 }
@@ -1071,10 +1071,10 @@ pub(crate) fn warn_if_host_depends_on_removed_shims(shim_dir: &Path) {
             if host_text_configured(host, &text, shim_dir) {
                 match host {
                     AgentHost::Claude => {
-                        eprintln!("Warning: claude still has a callpact hook in {}; without shims it will refuse Bash calls. Run 'callpact env --enable' to restore the installation, or explicitly remove that hook to stop routing through apexe.", path.display());
+                        eprintln!("Warning: claude still has a callpact hook in {}; without shims it will refuse Bash calls. Run 'callpact env --enable' to restore the installation, or explicitly remove that hook to stop routing through CallPact.", path.display());
                     }
                     AgentHost::Antigravity => {
-                        eprintln!("Warning: antigravity still has a callpact hook in {}; without shims it will refuse run_command calls. Run 'callpact env --enable' to restore the installation, or explicitly remove that hook to stop routing through apexe.", path.display());
+                        eprintln!("Warning: antigravity still has a callpact hook in {}; without shims it will refuse run_command calls. Run 'callpact env --enable' to restore the installation, or explicitly remove that hook to stop routing through CallPact.", path.display());
                     }
                     _ => {
                         eprintln!(
@@ -1126,7 +1126,7 @@ pub(crate) fn report_unconfigured_hosts(shim_dir: &Path) {
     if lines.is_empty() {
         return;
     }
-    eprintln!("Detected agent hosts that do not use apexe yet:");
+    eprintln!("Detected agent hosts that do not use CallPact yet:");
     for line in lines {
         eprintln!("  {line}");
     }
@@ -1241,8 +1241,8 @@ fn configured_note(host: AgentHost) -> String {
         AgentHost::Opencode => "OpenCode is configured to use apexe-sh; restart it after changing the file".into(),
         AgentHost::Pi => "pi is configured to use apexe-sh; restart it after changing the file".into(),
         AgentHost::Codex => "Codex loads shims from its login-shell startup files; restart Codex after reloading shims".into(),
-        AgentHost::Claude => "Claude Code has an apexe PreToolUse hook configured".into(),
-        AgentHost::Antigravity => "Antigravity has an apexe PreToolUse hook configured".into(),
+        AgentHost::Claude => "Claude Code has a CallPact PreToolUse hook configured".into(),
+        AgentHost::Antigravity => "Antigravity has a CallPact PreToolUse hook configured".into(),
     }
 }
 

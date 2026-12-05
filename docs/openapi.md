@@ -1,6 +1,6 @@
 # OpenAPI import
 
-Connect an existing HTTP API to apexe by supplying an OpenAPI 3.0 or 3.1
+Connect an existing HTTP API to CallPact by supplying an OpenAPI 3.0 or 3.1
 JSON/YAML document to `serve` or `a2a`. Operations are registered alongside CLI
 bindings and share the executor's validation, ACL, approval configuration,
 filters and audit sink. No helper executable or persisted HTTP binding is

@@ -5,7 +5,7 @@ starts an HTTP server with both Explorer UI and ACL enforcement.
 
 ## Prerequisites
 
-- `apexe` installed (`cargo install --path ../..`)
+- `callpact` installed (`cargo install --path ../..`)
 - `ls`, `jq`, and `curl` on your `$PATH`
 
 ## Run
@@ -39,7 +39,7 @@ ACL for `cli.jq` rather than assuming a classification from its name.
 ```json
 {}
 ```
-You'll see your current directory listing immediately. This is the quickest way to verify apexe works.
+You'll see your current directory listing immediately. This is the quickest way to verify CallPact works.
 
 3. Click **`cli.ls`** again to request a long listing and an operand. Use the
    schema property that declares the `-l` flag: `l` for BSD/GNU `ls`, or `long`

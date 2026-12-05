@@ -118,7 +118,7 @@ macOS box with Homebrew coreutils. The BSD overlays declare `macos` and
 separately evolved code, not the same source, so claiming otherwise would be a
 guess.
 
-**On Windows apexe runs but produces little.** Tier 2 shells out to `man` and
+**On Windows CallPact runs but produces little.** Tier 2 shells out to `man` and
 tier 3 to `zsh`; both are absent, so both return nothing rather than failing
 loudly. Tier 1 still runs `--help`, but the parsers target Unix conventions
 while Windows help is `/?` output with `/X` switches. Expect near-empty results,
@@ -342,7 +342,7 @@ the current settings. Deactivation removes the shim directory from the current
 PATH and restores `APEXE_SHIM_DIR` without uninstalling anything, and the
 namespaced helpers stay installed. Unlike a Python venv, sourcing selects
 governed external commands but adds no prompt prefix: activate the venv first,
-then apexe, and deactivate in the reverse order. `--check` prints `PASS`,
+then CallPact, and deactivate in the reverse order. `--check` prints `PASS`,
 `FAIL`, `WARN` and `SKIP` results plus a summary without executing wrapped
 commands; failures, including a missing ACL, return status 1, warnings 0.
 
@@ -351,7 +351,7 @@ policy. Only matching authoritative overlays that declare order-independent
 accepted invocations are eligible; stdin and short bundles require explicit
 capabilities, and the verified BSD corpus pilot enables `cat`, `head` and `ls`.
 Builtins, aliases and absolute paths bypass PATH shims. The namespaced helpers
-are installed with apexe, so no source checkout is needed. See
+are installed with CallPact, so no source checkout is needed. See
 [F8](docs/features/v2-f8-local-execution.md) and the
 [env reference](docs/user-manual.md#48-callpact-env) for shell support and
 activation boundaries.
@@ -457,7 +457,7 @@ callpact a2a --cors-origin https://example.com --acl ~/.apexe/acl.yaml # Allow a
 ```
 
 > **A2A requires bearer authentication by default.** apcore-a2a provides an
-> `Authenticator`; apexe wires it through token/JWT modes. Use `APEXE_AUTH_TOKEN`
+> `Authenticator`; CallPact wires it through token/JWT modes. Use `APEXE_AUTH_TOKEN`
 > or the generated startup token. `--auth none` off loopback requires
 > `--allow-unauthenticated-bind`. JWT subjects and roles reach ACL and audit.
 
@@ -596,7 +596,7 @@ reports `2.3-Apple (197)`, `git` reports `(Apple Git-155)`).
 `match.platform`, by contrast, is an **open string** taken verbatim from Rust's
 `std::env::consts::OS` — `macos`, `linux`, `freebsd`, `openbsd`, `netbsd`,
 `dragonfly`, `solaris` and anything else a host reports. Operating systems are
-not an enumerable set, so naming a new one needs no apexe change. There is
+not an enumerable set, so naming a new one needs no CallPact change. There is
 deliberately no Linux distribution dimension: GNU coreutils `ls` has the same
 83 flags on Debian, Ubuntu and Fedora across three different releases, while
 BusyBox `ls` has 21 — divergence tracks the implementation, which `variant`
@@ -616,7 +616,7 @@ missing ones. Overlays are the only source that can state `conflicts_with`,
 because no help or man page format expresses mutual exclusion machine-readably.
 
 **Initialize command coverage with `callpact init`.** Reviewed facts come from
-[cli-permissions](https://github.com/aiperceivable/cli-permissions); apexe does
+[cli-permissions](https://github.com/aiperceivable/cli-permissions); CallPact does
 not embed a second copy. Validated Git snapshots are cached under
 `~/.apexe/corpora/`. Normal initialization reuses the recorded commit. Selection
 checks the actual tool variant, platform, version constraints and probes.
@@ -649,7 +649,7 @@ overlay directory; legacy repositories use an `overlays` directory.
 For local overlay development, read the working directory directly:
 
 ```bash
-# From the apexe checkout, with cli-permissions checked out alongside it.
+# From the CallPact checkout, with cli-permissions checked out alongside it.
 APEXE_OVERLAY_DIRS=../cli-permissions/overlays callpact scan ls --no-cache
 ```
 
@@ -669,9 +669,9 @@ a corpus someone else maintains — a team policy repository, a plugin that ship
 overlays — is consumed without copying files into the operator's own directory;
 that directory is still read last, so a hand-written local file wins the tie.
 The format is defined by [`tool-overlay.schema.json`](https://github.com/aiperceivable/cli-permissions/blob/main/schemas/tool-overlay.schema.json), which lives with
-the corpus rather than here — apexe is one consumer of it, not its owner.
-It describes the command rather than apexe, so a second implementation can read
-the same files — see [Reading Overlays Without apexe](docs/overlay-consumers.md).
+the corpus rather than here — CallPact is one consumer of it, not its owner.
+It describes the command rather than CallPact, so a second implementation can read
+the same files — see [Reading Overlays Without CallPact](docs/overlay-consumers.md).
 
 Every emitted flag carries `sources` and source-derived `confidence`:
 `high` (author-reviewed overlay or completion spec) > `medium` (two independent
@@ -704,7 +704,7 @@ docker run --rm debian:stable-slim ls --help    # GNU coreutils
 docker run --rm alpine ls --help                # BusyBox
 ```
 
-There is deliberately **no `apexe overlay verify` command**. A tool can compare
+There is deliberately **no `callpact overlay verify` command**. A tool can compare
 flag names, but not descriptions, `conflicts_with`, types or enum values — and
 those are the reason overlays exist. A green check covering only the mechanical
 half would read as "this overlay is correct".
@@ -786,7 +786,7 @@ require an explicit `--acl` to enforce access control. MCP interactive approval
 is opt-in with `--enable-approval`; A2A approval stores are a library integration.
 OpenAPI import is a server feature; local exec and shims execute CLI commands.
 
-> **`apexe` is not a sandbox.** Normal execution runs with the host process's
+> **CallPact is not a sandbox.** Normal execution runs with the host process's
 > privileges. PATH shims cover eligible external commands and can be bypassed
 > by builtins, aliases or absolute paths. OS isolation for explicit verification
 > cases does not sandbox normal execution. A separate specification,
@@ -957,7 +957,7 @@ gh workflow run release.yml -f tag=rust/vX.Y.Z
 | **[Documentation hub](docs/README.md)** | Choose the user or developer documentation path |
 | **[Quick Start](docs/quickstart.md)** | Initialize command coverage, review the ACL, and connect an agent |
 | **[User Manual](docs/user-manual.md)** | Operator reference — commands, configuration, governance, transports, and troubleshooting |
-| **[Threat Model](docs/threat-model.md)** | What apexe enforces and what still requires sandboxing or host policy |
+| **[Threat Model](docs/threat-model.md)** | What CallPact enforces and what still requires sandboxing or host policy |
 | **[Security Policy](SECURITY.md)** | How to report a vulnerability privately, and what counts as one |
 | **[Basic example](examples/basic/README.md)** | Runnable terminal walkthrough with ACL enforcement |
 | **[cli-permissions example](examples/cli_permissions/README.md)** | Scan verified POSIX command facts from the external corpus |
@@ -983,7 +983,7 @@ gh workflow run release.yml -f tag=rust/vX.Y.Z
 | [F2: Module Executor](docs/features/v2-f2-module-executor.md) | apcore Module trait for CLI subprocess execution |
 | [F3: Binding Output](docs/features/v2-f3-binding-output.md) | apcore-toolkit YAMLWriter integration |
 | [F4: MCP Server](docs/features/v2-f4-mcp-server.md) | apcore-mcp server builder |
-| [F5: Governance](docs/features/v2-f5-governance.md) | apcore ACL wrapper + apexe's own audit trail |
+| [F5: Governance](docs/features/v2-f5-governance.md) | apcore ACL wrapper + CallPact's own audit trail |
 | [F6: Error Migration](docs/features/v2-f6-error-migration.md) | ApexeError → ModuleError conversion |
 | [F7: Config Integration](docs/features/v2-f7-config-integration.md) | apcore Config integration |
 | [F8: Local Execution](docs/features/v2-f8-local-execution.md) | Local module JSON, native argv and PATH shims |

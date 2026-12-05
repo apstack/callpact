@@ -81,8 +81,8 @@ sudo systemd-run --quiet --pipe --wait --collect \
   -- /bin/sh -c 'echo x > /etc/sandbox-probe'
 ```
 
-The probes must also be run **through apexe**, not only against the backend
-directly, or the test proves the backend works and says nothing about apexe's
+The probes must also be run **through CallPact**, not only against the backend
+directly, or the test proves the backend works and says nothing about CallPact's
 translation:
 
 ```bash
@@ -98,7 +98,7 @@ The class of command this exists for:
 ```bash
 # Probe C — the reason a sandbox is needed at all.
 python3 -c 'open("/etc/sandbox-probe","w").write("x")'
-# advisory: succeeds, and apexe cannot prevent it — no path appears in argv
+# advisory: succeeds, and CallPact cannot prevent it — no path appears in argv
 # enforcing: fails at the kernel
 ```
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Install the shared apexe Agent Skill fallback from a source checkout.
+"""Install the shared CallPact Agent Skill fallback from a source checkout.
 
 Use this only when the host cannot be configured with apexe-sh, PATH shims or a
-PreToolUse hook. Host integration is configured with `apexe agent`.
+PreToolUse hook. Host integration is configured with `callpact agent`.
 """
 
 import argparse
@@ -68,7 +68,7 @@ def write_skill(destination: Path, content: bytes) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(
         description=__doc__,
-        epilog="Prefer `apexe agent <host>` for shell/hook integration; this installer is the fallback.",
+        epilog="Prefer `callpact agent <host>` for shell/hook integration; this installer is the fallback.",
     )
     parser.add_argument(
         "--agent",

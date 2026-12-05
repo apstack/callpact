@@ -1,23 +1,23 @@
 ---
 name: apexe
-description: Route external CLI commands through explicit callpact exec when a project or operator has selected apexe and the agent lacks a configured shell or hook. Use the configured entry point directly when shell or MCP integration is already active.
+description: Route external CLI commands through explicit callpact exec when a project or operator has selected CallPact and the agent lacks a configured shell or hook. Use the configured entry point directly when shell or MCP integration is already active.
 license: Apache-2.0
 ---
 
-# apexe
+# CallPact
 
 Use the execution route already selected for this project or task.
 
 - **Configured terminal integration.** For commands covered by `apexe-sh`, PATH
   shims or the Claude Code `PreToolUse` hook, use the host terminal with ordinary
-  command syntax. The integration routes the call to apexe. Treat an uncovered
+  command syntax. The integration routes the call to CallPact. Treat an uncovered
   command as a coverage gap when the task requires governed execution.
 - **Configured MCP integration.** Use the advertised tool and input schema
   within the configured MCP surface. A refusal ends the attempted operation
   through that surface and any alternative route.
 - **Explicit exec fallback.** Use the steps below when project instructions or
-  the operator select apexe-governed terminal execution and there is no
-  configured shell or hook for the workflow. Mere discovery of apexe or this
+  the operator select CallPact-governed terminal execution and there is no
+  configured shell or hook for the workflow. Mere discovery of CallPact or this
   Skill does not enroll a project.
 
 ## Select the fallback configuration
@@ -32,14 +32,14 @@ orientation and readonly probes.
 
 Use the working directory, bindings and ACL selected by the project or
 operator. For the configured default ACL, leave `--acl` out of the command
-even when the project names the default file. Apexe loads that file
+even when the project names the default file. CallPact loads that file
 automatically. Use `--acl` only when the project or operator explicitly
 selects a different policy. Preserve any explicit `--acl` or `--bindings-dir`
 override through every preview, execution and pipeline stage. In native mode,
 put those options before `--`. If a submitted call omitted a required
 override, stop and report what already ran under the wrong configuration.
 
-For discovery, run apexe itself directly. `callpact config --show` reports
+For discovery, run CallPact itself directly. `callpact config --show` reports
 configuration, and `callpact list --verbose --format json` reports module IDs,
 schemas and ACL context. Supply the selected binding and ACL overrides to
 `list` when applicable. Check `native_ready` in an existing init report or
@@ -49,7 +49,7 @@ prerequisite. A preview with `acl_decision: no_acl_loaded` cannot authorize work
 
 ## Preview and execute
 
-Route every external program in scope through apexe, including external
+Route every external program in scope through CallPact, including external
 stages of compound commands. Shell builtins and native host file tools keep
 their own interfaces. Preserve literal arguments and quote shell strings
 for the host.
@@ -86,7 +86,7 @@ responses. For example, preview `callpact exec --dry-run -- cat input.txt` and
 set -o pipefail && callpact exec -- cat input.txt | callpact exec -- head -n 2
 ```
 
-The shell handles redirections outside apexe's typed-path checks. Native
+The shell handles redirections outside CallPact's typed-path checks. Native
 execution passes through child streams and exit status. Streaming stdin
 requires support in the reviewed binding.
 
@@ -99,7 +99,7 @@ decision before execution. Module JSON captures the result and supplies null
 stdin to the child. A child exit status may describe an ordinary command
 outcome. Check stderr before deciding what it means.
 
-On the first apexe governance refusal in fallback mode, or a host permission
+On the first CallPact governance refusal in fallback mode, or a host permission
 refusal that prevents loading required instructions or policy, stop all tool
 use for the task. Return a text report with the reason, completed work,
 remaining work and the operator action needed. This includes stopping later

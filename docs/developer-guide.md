@@ -1,6 +1,6 @@
-# apexe Developer Guide
+# CallPact Developer Guide
 
-This guide is for people embedding apexe as a Rust library, extending the
+This guide is for people embedding CallPact through its Rust library (`apexe`), extending the
 scanner, maintaining curated overlays, or changing the project itself. If you
 want to execute CLI commands locally or expose CLI and HTTP operations, start
 with the [Quick Start](quickstart.md) and [OpenAPI guide](openapi.md) instead.
@@ -10,14 +10,14 @@ with the [Quick Start](quickstart.md) and [OpenAPI guide](openapi.md) instead.
 | Task | Starting point |
 | --- | --- |
 | Maintain or install portable agent CLI execution routing | [Agent Skill guide](agent-skill.md) and [installer](../scripts/install_agent_skill.py) |
-| Embed apexe and export generated tool definitions | [Programmatic example](../examples/programmatic/README.md) |
+| Embed CallPact and export generated tool definitions | [Programmatic example](../examples/programmatic/README.md) |
 | Test ACL behaviour with an explicit caller identity | [ACL library example](../examples/acl_demo/README.md) |
 | Import HTTP operations through the shared executor | [OpenAPI guide](openapi.md) and [runnable example](../examples/openapi_import/README.md) |
 | Understand CLI verification and evidence scope | [Verification guide](verification.md) |
 | Understand the repository’s current modules and dependencies | [Feature Manifest](FEATURE_MANIFEST.md) |
 | Add or change a scanner parser | [README extension guidance](../README.md#adding-a-custom-parser) |
 | Author a verified CLI overlay | [Authoring Tool Overlays](overlays.md) |
-| Consume overlays outside apexe | [Overlay Consumers](overlay-consumers.md) |
+| Consume overlays outside CallPact | [Overlay Consumers](overlay-consumers.md) |
 
 ## Scope boundary for library examples
 
@@ -136,7 +136,7 @@ onboarding help should follow initialization, discovery, preview and execution.
 
 Protocol capability claims must match the negotiated version and actual response
 fields. Structured-output support belongs to the apcore-mcp SDK, not copied sources
-or dependency patches in apexe. The SDK implementation exposes object output
+or dependency patches in CallPact. The SDK implementation exposes object output
 schemas, validates after redaction and retains legacy text. Stdio/SSE use
 session negotiation; stateless HTTP uses the protocol header per request.
 The published SDKs support sensitive-field redaction through local schema
@@ -148,7 +148,7 @@ hints; access control remains an executor decision. See the
 Keep generated output schemas aligned with execution: the module envelope is an
 object, but optional `json_output` may hold any parsed JSON value. An object-only
 constraint rejects valid array/scalar/null output under SDK validation. A2A
-assembly restores apexe's configured logging instance after the SDK constructs
+assembly restores CallPact's configured logging instance after the SDK constructs
 its router, so automatic SDK logging cannot override `--no-logging` or
 `--no-log-arguments`.
 
@@ -157,7 +157,7 @@ That router independently records input values at DEBUG and executor errors at
 ERROR, so disabling only the execution middleware does not remove all call
 payloads. Apply this filter before formatting or writing diagnostics and keep it
 effective even when `RUST_LOG` requests verbose SDK output. Safe server lifecycle
-diagnostics and apexe's payload-free failure records keep their existing policy.
+diagnostics and CallPact's payload-free failure records keep their existing policy.
 
 CLI JSON failures use `CliErrorEnvelope` with `schema_version: 1`. Preserve
 domain codes, details and recovery fields instead of classifying messages.

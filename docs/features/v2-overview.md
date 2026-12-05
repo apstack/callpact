@@ -1,4 +1,4 @@
-# apexe Feature Index
+# CallPact Feature Index
 
 | Field | Value |
 |---|---|
@@ -45,7 +45,7 @@ says so inline: F3 never built `RegistryOutput` (registration is
 `module::build_executor`, reading bindings from disk); F4's authentication
 became a first-class CLI flag set rather than a library-API concern; F5 replaced
 the planned `SandboxManager` with always-on isolation in the executor, and its
-audit trail is apexe's own rather than a wrapper around `apcore_cli::AuditLogger`.
+audit trail is CallPact's own rather than a wrapper around `apcore_cli::AuditLogger`.
 
 Governance also grew past F5's scope after it shipped — the always-on path guard
 and per-call approval escalation are documented in the user manual §9.6–§9.7 and

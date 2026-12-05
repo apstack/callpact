@@ -6,6 +6,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follo
 
 ---
 
+## [0.17.0] - 2026-12-05
+
+### Changed
+
+- Renamed the product to CallPact. The Cargo package, primary executable and
+  release archives now use `callpact`.
+- Updated installation instructions, command examples, help and documentation
+  for the CallPact command and repository.
+- Consolidated CLI, MCP, A2A and HTTP proxy integrations on APCore Surfaces 0.1.1
+  with APCore 0.34.1.
+- Kept the existing Rust import, `apexe-sh` entry point, configuration paths,
+  environment variables and binding metadata so existing integrations still work.
+
 ## [0.16.0] - 2026-11-25
 
 ### Added

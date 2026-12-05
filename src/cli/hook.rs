@@ -95,7 +95,7 @@ fn claude(config: &ApexeConfig, persistent: bool) -> anyhow::Result<()> {
         return allow(
             tool_input,
             &rewritten,
-            "Routed through the apexe persistent governed session",
+            "Routed through the CallPact persistent governed session",
         );
     }
     if !should_rewrite(command) {
@@ -106,7 +106,7 @@ fn claude(config: &ApexeConfig, persistent: bool) -> anyhow::Result<()> {
     allow(
         tool_input,
         &rewritten,
-        "Routed through the apexe governed shell",
+        "Routed through the CallPact governed shell",
     )
 }
 
@@ -150,7 +150,7 @@ fn antigravity(config: &ApexeConfig, persistent: bool) -> anyhow::Result<()> {
         let rewritten = persistent_command(session_id, &cwd, &executable, command)?;
         return antigravity_allow(
             &rewritten,
-            "Routed through the apexe persistent governed session",
+            "Routed through the CallPact persistent governed session",
         );
     }
     if !should_rewrite(command) {
@@ -158,13 +158,13 @@ fn antigravity(config: &ApexeConfig, persistent: bool) -> anyhow::Result<()> {
     }
 
     let rewritten = shell_command(&executable, command)?;
-    antigravity_allow(&rewritten, "Routed through the apexe governed shell")
+    antigravity_allow(&rewritten, "Routed through the CallPact governed shell")
 }
 
 fn shell_command(executable: &Path, command: &str) -> anyhow::Result<String> {
     let executable = executable
         .to_str()
-        .ok_or_else(|| anyhow::anyhow!("apexe executable path must be valid UTF-8"))?;
+        .ok_or_else(|| anyhow::anyhow!("CallPact executable path must be valid UTF-8"))?;
     Ok(format!(
         "{} sh -c {}",
         shell_words::quote(executable),
@@ -181,7 +181,7 @@ fn persistent_command(
     let socket = session_path(session_id, cwd);
     let executable = executable
         .to_str()
-        .ok_or_else(|| anyhow::anyhow!("apexe executable path must be valid UTF-8"))?;
+        .ok_or_else(|| anyhow::anyhow!("CallPact executable path must be valid UTF-8"))?;
     Ok(format!(
         "APEXE_SESSION_SOCKET={} APEXE_SESSION_CWD={} {} sh -c {}",
         shell_words::quote(socket.to_str().unwrap_or_default()),

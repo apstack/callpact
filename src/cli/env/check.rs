@@ -256,11 +256,11 @@ fn check_links(directory: &Path, manifest: &Manifest, report: &mut Report) {
         (|| {
             let running = std::env::current_exe()?.canonicalize()?;
             anyhow::ensure!(running == manifest.executable.canonicalize()?,
-                "Running apexe {} differs from the installed executable {}; run the installed apexe or reload shims with this installation",
+                "Running CallPact {} differs from the installed executable {}; run the installed CallPact executable or reload shims with this installation",
                 running.display(), manifest.executable.display());
             Ok(())
         })(),
-        |_| "Matches the installed apexe".into(),
+        |_| "Matches the installed CallPact executable".into(),
     );
     for name in manifest.commands.keys() {
         let entry = entry_path(directory, name);
@@ -356,7 +356,7 @@ fn check_persistent_scripts(directory: &Path, manifest: &Manifest, report: &mut 
             crate::cli::source_scripts::check(source, directory, &manifest.executable),
             |_| {
                 format!(
-                    "Owned apexe scripts in {} remain available after disable",
+                    "Owned CallPact scripts in {} remain available after disable",
                     source.display()
                 )
             },
