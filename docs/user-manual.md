@@ -2380,12 +2380,14 @@ module JSON and server calls keep the MCP path.
 
 For approval flows where the approver isn't in the session (e.g. a Slack bot),
 The Rust library's `ExecutorOptions`/`McpServerBuilder`/`A2aServerBuilder` accept an
-`Arc<dyn apcore_mcp::ApprovalStore>` — when set, approvals become non-blocking
-(`StorageBackedApprovalHandler`): the call returns an `ApprovalPending` error
-immediately, and a separate mechanism you build resolves the decision later via
-`ApprovalStore::resolve`.
+`Arc<dyn apcore_surfaces::mcp::ApprovalStore>`. With an enabled store, MCP uses
+the Surfaces scoped approval handler on stdio or Streamable HTTP. A tool call
+reports a pending decision with a public approval ID and a private resume
+credential. Resolve the decision using the public ID, then resume the same
+invocation with the private credential. The Core pipeline records a refused
+attempt when auditing is enabled and keeps the credential out of the audit log.
 
-> **The gate weighs the arguments a call actually sent.** A module marked
+> **Interactive approval weighs the arguments a call actually sent.** A module marked
 > `requires_approval` only because it *accepts* an escalating flag (§8) records
 > which schema properties those are, and the gate stands down for a call that
 > carries none of them — `git log` runs unprompted, `git log --all` prompts.
@@ -2395,6 +2397,9 @@ immediately, and a separate mechanism you build resolves the decision later via
 > `approved_by: "apexe-approval-gate"`, so an audit reader can tell it from a
 > human's yes. A module marked `destructive` **by name** carries no such basis
 > and always prompts.
+>
+> The scoped MCP store holds every invocation that Core marks as requiring
+> approval, including one that omits the flags that caused the annotation.
 >
 > **Known limitation.** The escalating-flag list is still name-based, so a
 > dangerous flag under an unremarkable name is not on it — that is what an

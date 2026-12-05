@@ -34,6 +34,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use apcore::approval::{ApprovalHandler, ApprovalRequest, ApprovalResult};
+use apcore::pipeline::{PipelineState, StepMiddleware};
 use apcore::{ErrorCode, ModuleError};
 use apcore_surfaces::mcp::ElicitationApprovalHandler;
 use async_trait::async_trait;
@@ -76,6 +77,40 @@ const NO_ANSWER_REASON: &str = "Elicitation returned no response";
 /// the field a governance record's identity depends on. The token itself is
 /// still recorded, in `ExecutionRecord::approval_id`.
 const APPROVAL_TOKEN_LOOKUP_MODULE_ID: &str = "<approval-token-lookup>";
+
+/// Audit a scoped MCP denial before the request returns. Module middleware has
+/// not entered yet and the SDK-owned handler stays responsible for decisions.
+pub(crate) struct ScopedApprovalAudit(pub(crate) Arc<crate::governance::AuditManager>);
+
+#[async_trait]
+impl StepMiddleware for ScopedApprovalAudit {
+    async fn on_step_error(
+        &self,
+        step: &str,
+        state: &PipelineState<'_>,
+        error: &ModuleError,
+    ) -> Result<Option<serde_json::Value>, ModuleError> {
+        if matches!(step, "approval_gate" | "post_validation_policy")
+            && matches!(
+                error.code,
+                ErrorCode::ApprovalDenied | ErrorCode::ApprovalTimeout
+            )
+        {
+            let context = &state.context.context;
+            self.0
+                .log_refusal(
+                    &state.context.module_id,
+                    &context.trace_id,
+                    crate::governance::audit_caller_id(context),
+                    None,
+                    error.code,
+                    0,
+                )
+                .await;
+        }
+        Ok(None)
+    }
+}
 
 /// What the gate does with one outcome from the upstream handler.
 #[derive(Debug, PartialEq, Eq)]

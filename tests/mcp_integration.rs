@@ -852,6 +852,98 @@ async fn http_rpc(
 }
 
 #[tokio::test]
+async fn test_mcp_scoped_review_audits_refusal_and_consumes_approval_once() {
+    use apcore_surfaces::mcp::{ApprovalStore, InMemoryApprovalStore};
+
+    let dir = TempDir::new().unwrap();
+    write_echo_binding(dir.path());
+    let acl = dir.path().join("acl.yaml");
+    std::fs::write(
+        &acl,
+        "rules:\n- callers: ['*']\n  targets: ['cli.echo']\n  effect: allow\n  approval: required\ndefault_effect: deny\n",
+    )
+    .unwrap();
+    let audit = dir.path().join("audit.jsonl");
+    let store = Arc::new(InMemoryApprovalStore::new());
+    let app = McpServerBuilder::new()
+        .bindings_dir(dir.path())
+        .transport("http")
+        .auth(apexe::auth::AuthOptions {
+            mode: Some(apexe::auth::AuthMode::None),
+            ..Default::default()
+        })
+        .acl_path(acl)
+        .audit_path(&audit)
+        .enable_approval(true)
+        .approval_store(store.clone())
+        .build()
+        .unwrap()
+        .async_serve(apcore_surfaces::mcp::AsyncServeOptions::default())
+        .await
+        .unwrap();
+    let call = |metadata| {
+        http_rpc(
+            &app,
+            Some("2025-06-18"),
+            json!({"jsonrpc":"2.0","id":1,"method":"tools/call",
+                "params":{"name":"cli.echo","arguments":{},"_meta":metadata}}),
+        )
+    };
+    let (_, pending) = call(json!({})).await;
+    let approval = &pending["result"]["_meta"]["apcore"]["approval"];
+    let id = approval["approvalId"].as_str().expect("public approval ID");
+    let credential = approval["resumeToken"].as_str().expect("resume credential");
+    let (_, status) = http_rpc(
+        &app,
+        Some("2025-06-18"),
+        json!({"jsonrpc":"2.0","id":2,"method":"tools/call",
+            "params":{"name":"__apcore_approval_check","arguments":{"approval_id":id}}}),
+    )
+    .await;
+    assert!(!status.to_string().contains(credential));
+    assert!(status["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("pending"));
+    assert!(store.resolve(id, false, None).await.unwrap());
+    let (_, refusal) = call(json!({"approvalId": credential})).await;
+    assert_eq!(refusal["result"]["isError"], true, "{refusal}");
+    let raw = std::fs::read_to_string(&audit).unwrap();
+    let rows: Vec<serde_json::Value> = raw
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let refusals: Vec<_> = rows
+        .iter()
+        .filter(|row| row["event"] == "refusal")
+        .collect();
+    assert_eq!(refusals.len(), 1, "{raw}");
+    assert_eq!(refusals[0]["module_id"], "cli.echo");
+    assert_eq!(refusals[0]["error_code"], "APPROVAL_DENIED");
+    assert!(!raw.contains(credential));
+    assert!(rows.iter().all(|row| row["event"] != "execution"));
+
+    let (_, pending) = call(json!({})).await;
+    let approval = &pending["result"]["_meta"]["apcore"]["approval"];
+    let id = approval["approvalId"].as_str().unwrap();
+    let credential = approval["resumeToken"].as_str().unwrap();
+    assert!(store.resolve(id, true, None).await.unwrap());
+    let (_, allowed) = call(json!({"approvalId": credential})).await;
+    assert_eq!(allowed["result"]["isError"], false, "{allowed}");
+    let (_, replay) = call(json!({"approvalId": credential})).await;
+    assert_eq!(replay["result"]["isError"], true, "{replay}");
+    let raw = std::fs::read_to_string(audit).unwrap();
+    assert!(!raw.contains(credential));
+    assert_eq!(
+        raw.lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+            .filter(|row| row["event"] == "execution")
+            .count(),
+        1
+    );
+}
+
+#[tokio::test]
 async fn test_mcp_http_structured_results_are_request_scoped_and_legacy_safe() {
     let dir = TempDir::new().unwrap();
     write_echo_binding(dir.path());

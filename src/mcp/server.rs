@@ -7,6 +7,9 @@ use apcore_surfaces::mcp::{APCoreMCP, ApprovalStore, BackendSource};
 use serde_json::Value;
 
 use crate::auth::{resolve_auth, AuthOptions, ResolvedAuth};
+use crate::module::registry::{
+    build_executor_with_approval, build_openapi_executor_with_approval, ApprovalWiring,
+};
 use crate::module::{build_executor, ExecutorOptions, ModuleFilter};
 
 /// Paths served without a credential when authentication is on.
@@ -289,8 +292,9 @@ impl McpServerBuilder {
     // the rest of the apexe/apcore API surface.
     #[allow(clippy::result_large_err)]
     pub fn build(self) -> Result<APCoreMCP, ModuleError> {
-        let executor = build_executor(&self.executor_options())?;
         let transport = self.resolve_transport()?;
+        let executor =
+            build_executor_with_approval(&self.executor_options(), self.approval_wiring())?;
         self.build_mcp_server(executor, transport)
     }
 
@@ -301,9 +305,21 @@ impl McpServerBuilder {
         openapi: &crate::openapi::OpenApiOptions,
     ) -> Result<APCoreMCP, ModuleError> {
         let transport = self.resolve_transport()?;
-        let executor =
-            crate::module::build_executor_with_openapi(&self.executor_options(), openapi).await?;
+        let executor = build_openapi_executor_with_approval(
+            &self.executor_options(),
+            openapi,
+            self.approval_wiring(),
+        )
+        .await?;
         self.build_mcp_server(executor, transport)
+    }
+
+    fn approval_wiring(&self) -> ApprovalWiring {
+        if Self::effective_approval_store(self.enable_approval, &self.approval_store).is_some() {
+            ApprovalWiring::Surface
+        } else {
+            ApprovalWiring::Host
+        }
     }
 
     /// Options shared with the A2A builder for assembling a governed `Executor`.
@@ -455,12 +471,7 @@ impl McpServerBuilder {
         if let Some(ref prefix) = self.prefix {
             builder = builder.prefix(prefix);
         }
-        // Only wire the store into APCoreMCP (which registers the
-        // `__apcore_approval_check` meta-tool) when approval is actually
-        // enabled on the Executor side (see `build_executor` in
-        // `crate::module::registry`) — otherwise the meta-tool would be
-        // exposed to MCP clients while the Executor never gates any call on
-        // approval, so nothing would ever create a pending approval to check.
+        // Surfaces installs the scoped handler and status tool on the same executor.
         if let Some(store) =
             Self::effective_approval_store(self.enable_approval, &self.approval_store)
         {
@@ -868,6 +879,29 @@ mod tests {
         // silently ignored rather than producing an inconsistent server.
         let result = McpServerBuilder::new().approval_store(store).build();
         assert!(result.is_ok());
+    }
+
+    #[test]
+    fn test_mcp_server_installs_one_scoped_approval_handler_for_an_approval_acl() {
+        use apcore_surfaces::mcp::InMemoryApprovalStore;
+
+        let dir = tempfile::tempdir().unwrap();
+        let acl = dir.path().join("acl.yaml");
+        std::fs::write(
+            &acl,
+            "rules:\n- callers: ['*']\n  targets: ['*']\n  effect: allow\n  approval: required\ndefault_effect: deny\n",
+        )
+        .unwrap();
+        let server = McpServerBuilder::new()
+            .acl_path(acl)
+            .enable_approval(true)
+            .approval_store(Arc::new(InMemoryApprovalStore::new()))
+            .build()
+            .unwrap_or_else(|error| panic!("scoped approvals should start: {error}"));
+        let executor = server.executor();
+        let handler = executor.approval_handler.as_ref().unwrap();
+        assert!(handler.supports_final_scope());
+        assert!(executor.governance_state().builtin_approval_gate_wired);
     }
 
     #[test]

@@ -167,8 +167,23 @@ pub struct ExecutorOptions<'a> {
 // the rest of the apexe/apcore API surface.
 #[allow(clippy::result_large_err)]
 pub fn build_executor(opts: &ExecutorOptions<'_>) -> Result<Arc<Executor>, ModuleError> {
+    build_executor_with_approval(opts, ApprovalWiring::Host)
+}
+
+/// Which layer installs the approval handler once the ACL is validated.
+pub(crate) enum ApprovalWiring {
+    Host,
+    Surface,
+    Delegated(LocalDelegation),
+}
+
+#[allow(clippy::result_large_err)] // Match the public Executor builder.
+pub(crate) fn build_executor_with_approval(
+    opts: &ExecutorOptions<'_>,
+    approval: ApprovalWiring,
+) -> Result<Arc<Executor>, ModuleError> {
     let modules = load_scanned_modules(opts.bindings_dir, opts.bindings_pattern)?;
-    build_executor_from_modules(opts, modules)
+    assemble_from_modules(opts, modules, super::ExecutionIo::Captured, approval)
 }
 
 /// Assemble a local executor and preflight from a single binding snapshot.
@@ -185,6 +200,16 @@ pub(crate) fn build_executor_from_modules_with_io(
     opts: &ExecutorOptions<'_>,
     modules: Vec<ScannedModule>,
     io: super::ExecutionIo,
+) -> Result<Arc<Executor>, ModuleError> {
+    assemble_from_modules(opts, modules, io, ApprovalWiring::Host)
+}
+
+#[allow(clippy::result_large_err)] // Match the public Executor builder.
+fn assemble_from_modules(
+    opts: &ExecutorOptions<'_>,
+    modules: Vec<ScannedModule>,
+    io: super::ExecutionIo,
+    approval: ApprovalWiring,
 ) -> Result<Arc<Executor>, ModuleError> {
     // Governance audit sink (F5 §4.3): shared across all modules and the ACL.
     let audit = opts
@@ -205,7 +230,7 @@ pub(crate) fn build_executor_from_modules_with_io(
         opts.sandbox.clone(),
     );
     tracing::info!(count = registry.count(), "Registered CLI modules");
-    finish_executor(opts, registry, audit, local_io)
+    finish_executor(opts, registry, audit, local_io, approval)
 }
 
 /// Register a module bound to a single native invocation with shared governance.
@@ -256,7 +281,13 @@ fn build_bound_invocation(
     let mut descriptor = build_descriptor(scanned);
     descriptor.output_schema = apcore::Module::output_schema(&module);
     registry.register(&scanned.module_id, Box::new(module), descriptor)?;
-    assemble_executor(opts, registry, audit, true, approval)
+    assemble_executor(
+        opts,
+        registry,
+        audit,
+        true,
+        approval.map_or(ApprovalWiring::Host, ApprovalWiring::Delegated),
+    )
 }
 
 #[derive(Default)]
@@ -361,7 +392,7 @@ pub(crate) fn build_executor_for_replay(
         registry,
         audit,
         matches!(io, crate::module::ExecutionIo::Passthrough { .. }),
-        approval,
+        approval.map_or(ApprovalWiring::Host, ApprovalWiring::Delegated),
     )
     .map(|(executor, _)| executor)
 }
@@ -371,6 +402,15 @@ pub(crate) fn build_executor_for_replay(
 pub async fn build_executor_with_openapi(
     opts: &ExecutorOptions<'_>,
     openapi: &crate::openapi::OpenApiOptions,
+) -> Result<Arc<Executor>, ModuleError> {
+    build_openapi_executor_with_approval(opts, openapi, ApprovalWiring::Host).await
+}
+
+#[allow(clippy::result_large_err)] // Match the public Executor builder.
+pub(crate) async fn build_openapi_executor_with_approval(
+    opts: &ExecutorOptions<'_>,
+    openapi: &crate::openapi::OpenApiOptions,
+    approval: ApprovalWiring,
 ) -> Result<Arc<Executor>, ModuleError> {
     let modules = load_scanned_modules(opts.bindings_dir, opts.bindings_pattern)?;
     let audit = opts
@@ -392,7 +432,7 @@ pub async fn build_executor_with_openapi(
         opts.sandbox.clone(),
     );
     crate::openapi::register_operations(&registry, opts, openapi, audit.clone()).await?;
-    finish_executor(opts, registry, audit, false)
+    finish_executor(opts, registry, audit, false, approval)
 }
 
 /// Build the apcore config used by the shared executor.
@@ -429,8 +469,9 @@ fn finish_executor(
     registry: Arc<Registry>,
     audit: Option<Arc<crate::governance::AuditManager>>,
     local_io: bool,
+    approval: ApprovalWiring,
 ) -> Result<Arc<Executor>, ModuleError> {
-    assemble_executor(opts, registry, audit, local_io, None).map(|(executor, _)| executor)
+    assemble_executor(opts, registry, audit, local_io, approval).map(|(executor, _)| executor)
 }
 
 #[allow(clippy::result_large_err)] // Match the crate-wide ModuleError boundary.
@@ -439,7 +480,7 @@ fn assemble_executor(
     registry: Arc<Registry>,
     audit: Option<Arc<crate::governance::AuditManager>>,
     local_io: bool,
-    approval: Option<LocalDelegation>,
+    approval: ApprovalWiring,
 ) -> Result<(Arc<Executor>, AclSummary), ModuleError> {
     // Snapshot the ids that survived registration (a module whose `CliModule`
     // failed to build is logged and skipped), taken before the registry moves
@@ -447,7 +488,17 @@ fn assemble_executor(
     // `discoverable: false` is still callable by id and so still needs an ACL.
     let registered_ids: Vec<String> = registry.module_ids_full(true);
 
-    let mut executor = Executor::new(registry, config_for_timeouts(opts.timeout_ms));
+    let config = config_for_timeouts(opts.timeout_ms);
+    let mut executor = match (&approval, &audit) {
+        (ApprovalWiring::Surface, Some(audit)) => {
+            let mut strategy = apcore::builtin_steps::build_standard_strategy();
+            strategy.add_step_middleware(Arc::new(super::approval::ScopedApprovalAudit(
+                Arc::clone(audit),
+            )));
+            Executor::with_strategy(registry, config, strategy)
+        }
+        _ => Executor::new(registry, config),
+    };
     install_middleware(&executor, opts, audit.clone());
     let acl = install_acl(
         &mut executor,
@@ -456,30 +507,35 @@ fn assemble_executor(
         audit.as_ref(),
         !local_io,
     )?;
-    if let Some(approval) = approval {
-        if approval.policy_digest() != &acl.policy_digest {
-            return Err(ModuleError::new(
-                ErrorCode::ApprovalDenied,
-                "ACL changed after embedded command analysis; retry the parent command",
-            ));
+    match approval {
+        ApprovalWiring::Delegated(approval) => {
+            if approval.policy_digest() != &acl.policy_digest {
+                return Err(ModuleError::new(
+                    ErrorCode::ApprovalDenied,
+                    "ACL changed after embedded command analysis; retry the parent command",
+                ));
+            }
+            let gate = match approval {
+                LocalDelegation::Parent { human_approved, .. } => ApprovalGate::wrapping(
+                    Box::new(crate::module::approval::LocalApprovalHandler::new()),
+                    audit,
+                )
+                .record_local_approval(human_approved),
+                LocalDelegation::Child { approved, .. } => ApprovalGate::wrapping(
+                    Box::new(crate::module::approval::DelegatedApproval(approved)),
+                    audit,
+                ),
+            };
+            executor.set_approval_handler(Box::new(require_human_with_acl(
+                gate,
+                acl.requires_approval,
+            )));
         }
-        let gate = match approval {
-            LocalDelegation::Parent { human_approved, .. } => ApprovalGate::wrapping(
-                Box::new(crate::module::approval::LocalApprovalHandler::new()),
-                audit,
-            )
-            .record_local_approval(human_approved),
-            LocalDelegation::Child { approved, .. } => ApprovalGate::wrapping(
-                Box::new(crate::module::approval::DelegatedApproval(approved)),
-                audit,
-            ),
-        };
-        executor.set_approval_handler(Box::new(require_human_with_acl(
-            gate,
-            acl.requires_approval,
-        )));
-    } else {
-        install_approval_handler(&mut executor, opts, audit, local_io, acl.requires_approval);
+        ApprovalWiring::Host => {
+            install_approval_handler(&mut executor, opts, audit, local_io, acl.requires_approval);
+        }
+        // Surfaces installs the handler and the MCP polling bridge together.
+        ApprovalWiring::Surface => {}
     }
     Ok((Arc::new(executor), acl))
 }
