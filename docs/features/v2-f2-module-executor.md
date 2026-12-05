@@ -16,7 +16,7 @@
 
 ## 1. Purpose
 
-Implement the apcore `Module` trait for CLI subprocess execution. Each scanned CLI command becomes a `CliModule` that can be registered in an apcore `Registry`, executed through an apcore `Executor`, and participate in middleware chains. This is the central integration point that connects apexe's scanning output to the apcore runtime.
+Implement the apcore `Module` trait for CLI subprocess execution. Each scanned CLI command becomes a `CliModule` that can be registered in an apcore `Registry`, executed through an apcore `Executor`, and participate in middleware chains. This is the central integration point that connects CallPact's scanning output to the apcore runtime.
 
 ---
 

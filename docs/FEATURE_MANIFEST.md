@@ -195,7 +195,7 @@ src/
 | Crate | Version | Usage |
 |-------|---------|-------|
 | `apcore` | 0.34.1 | Module trait, Registry, ACL, ModuleError, ErrorCode, Context, Config |
-| `apcore-surfaces` | 0.1 | Toolkit scanning and writers, HTTP proxying, MCP and A2A servers, man pages and module detail formatting |
+| `apcore-surfaces` | 0.1.1 | Toolkit scanning and writers, HTTP proxying, MCP and A2A servers, man pages and module detail formatting |
 
 ## v0.1.0 Features
 

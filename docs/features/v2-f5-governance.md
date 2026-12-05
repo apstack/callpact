@@ -1,4 +1,4 @@
-# F5: Governance -- apcore ACL + apexe's own audit trail + always-on subprocess isolation
+# F5: Governance -- apcore ACL + CallPact's own audit trail + always-on subprocess isolation
 
 | Field | Value |
 |---|---|
@@ -16,7 +16,7 @@
 
 ## 1. Purpose
 
-Replace apexe's custom governance layer (ACL generator, annotation logic, audit logger) with `apcore::ACL` for access control plus a purpose-built append-only JSONL audit trail. **The audit half of this was planned as a wrapper around `apcore_cli::AuditLogger` and was not built that way** — see §4 for what shipped and why. Subprocess isolation (timeout, output cap, no-shell argv, environment scrubbing) is applied unconditionally in the executor — see §5 — rather than via a toggleable sandbox module.
+Replace CallPact's custom governance layer (ACL generator, annotation logic, audit logger) with `apcore::ACL` for access control plus a purpose-built append-only JSONL audit trail. **The audit half of this was planned as a wrapper around `apcore_cli::AuditLogger` and was not built that way** — see §4 for what shipped and why. Subprocess isolation (timeout, output cap, no-shell argv, environment scrubbing) is applied unconditionally in the executor — see §5 — rather than via a toggleable sandbox module.
 
 ---
 
@@ -176,7 +176,7 @@ pub fn generate_default(modules: &[ScannedModule]) -> ACL {
 
 ## 4. AuditManager
 
-**This section describes apexe's own hand-rolled JSONL writer, not a wrapper
+**This section describes CallPact's own hand-rolled JSONL writer, not a wrapper
 around `apcore_cli::AuditLogger` — that design was superseded during
 implementation. Deliberately absent from the record: no `input` and no
 `output`, hashed or otherwise. See `docs/user-manual.md` §9.2 for the
@@ -267,7 +267,7 @@ if let Some(ref audit) = self.audit {
 
 ## 5. Subprocess Isolation (always-on)
 
-> **Design note (revised):** apexe does **not** expose a toggleable
+> **Design note (revised):** CallPact does **not** expose a toggleable
 > `SandboxManager`. There is no safe "unsandboxed" mode to opt out of, so
 > isolation is applied unconditionally to every wrapped-tool execution in
 > `execute_subprocess` (`src/module/executor.rs`). This supersedes the earlier
@@ -289,7 +289,7 @@ Every subprocess execution applies:
   `x-apexe-exec` — see F2 §3.1.
 - **Environment scrubbing** — the child inherits only a base allowlist
   (`PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `LANG`, `LC_*`, `TERM`, `TZ`,
-  `TMPDIR`), never apexe's full environment, so secrets in apexe's env (API
+  `TMPDIR`), never CallPact's full environment, so secrets in CallPact's env (API
   tokens, cloud credentials) cannot leak to an agent-invoked tool. File-based
   credentials under `$HOME` still work.
 - **stdin** is connected to `/dev/null` so a tool waiting on input fails fast.
@@ -353,7 +353,7 @@ Isolation is verified where it lives — in the executor
 | `serde_json::Map` ACL format | `apcore::ACL` type | Type change |
 | Custom `write_acl()` | `AclManager::write_config()` | Simplified |
 | `annotate_bindings()` | Moved to F1 `adapter::annotations::infer()` | Relocated |
-| Custom audit JSONL writer | apexe's own `AuditManager` (§4) | Rewritten — the planned `apcore_cli::AuditLogger` wrapper was not built |
+| Custom audit JSONL writer | CallPact's own `AuditManager` (§4) | Rewritten — the planned `apcore_cli::AuditLogger` wrapper was not built |
 | Ad-hoc subprocess spawn | Always-on isolation in `executor.rs` (timeout, output cap, no-shell, env scrubbing) | Hardened — see §5 |
 
 ### ACL YAML Format Change

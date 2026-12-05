@@ -77,7 +77,7 @@ Each run directory contains:
 | `manifest.json`, `manifest.sha256`, `source-*.md`, `review.md` | Frozen input, Skill/document/validator hashes and materials for review |
 | `projects/AGENT/SCENARIO/` | Separate directory, input, project declaration and explicit ACL for each scenario |
 | `prerequisites/AGENT/` | Operator native readiness checks, outside Agent task traces |
-| `attempts/AGENT/SCENARIO/` | Agent/apexe versions, launch arguments, raw stdout/stderr, normalized native trace and immutable scenario receipt |
+| `attempts/AGENT/SCENARIO/` | Agent and CallPact versions, launch arguments, raw stdout/stderr, normalized native trace and immutable scenario receipt |
 | `rollout.jsonl` or `actual-model.json` inside an attempt | Owned Codex native rollout or OpenCode assistant model metadata |
 | `receipt.json`, `report.md` | Aggregate counts and per-host/scenario results |
 

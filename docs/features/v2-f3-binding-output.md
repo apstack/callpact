@@ -16,7 +16,7 @@
 
 ## 1. Purpose
 
-Replace apexe's custom binding generator (`BindingGenerator`, `SchemaGenerator`, `BindingYAMLWriter`) with apcore-toolkit's standardized output pipeline (`YAMLWriter`, `RegistryWriter`, `Verifier`). This gains output verification, display metadata resolution, and consistency with other apcore ecosystem tools.
+Replace CallPact's custom binding generator (`BindingGenerator`, `SchemaGenerator`, `BindingYAMLWriter`) with apcore-toolkit's standardized output pipeline (`YAMLWriter`, `RegistryWriter`, `Verifier`). This gains output verification, display metadata resolution, and consistency with other apcore ecosystem tools.
 
 ---
 

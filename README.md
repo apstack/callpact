@@ -4,16 +4,16 @@
 
 # CallPact
 
-CallPact is the new name for apexe. The Cargo package and executable are
-`callpact`. Use `CALLPACT_*` for environment settings. When both spellings of
-a setting are present, `CALLPACT_*` takes precedence over `APEXE_*`.
-Existing `~/.apexe` configuration, generated bindings and the managed
-`apexe-sh` shell entry point keep their existing names.
-
 **Run your tools. Enforce your rules.**
 
 Governed execution for CLI tools and HTTP APIs. Run CLI commands locally and
 expose CLI and OpenAPI operations to AI agents through MCP and A2A.
+
+The Cargo package and executable are named `callpact`. Use `CALLPACT_*` for
+environment settings. When both spellings of a setting are present,
+`CALLPACT_*` takes precedence over `APEXE_*`. Existing `~/.apexe`
+configuration, generated bindings and the managed `apexe-sh` shell entry
+point keep their existing names.
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-stable-orange.svg)](https://www.rust-lang.org)
@@ -901,7 +901,7 @@ Built on the apcore ecosystem:
 | Crate | Role |
 |-------|------|
 | [apcore](https://crates.io/crates/apcore) 0.34.1 | Module trait, Registry, ACL, ModuleError, Context |
-| [apcore-surfaces](https://crates.io/crates/apcore-surfaces) 0.1 | Toolkit scanning and writers, HTTP proxying, MCP and A2A servers, man pages and module detail formatting |
+| [apcore-surfaces](https://crates.io/crates/apcore-surfaces) 0.1.1 | Toolkit scanning and writers, HTTP proxying, MCP and A2A servers, man pages and module detail formatting |
 
 ### Adding a Custom Parser
 

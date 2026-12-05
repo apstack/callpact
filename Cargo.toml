@@ -19,7 +19,7 @@ anyhow = "1"
 axum = "0.8"
 async-trait = "0.1"
 apcore = "0.34.1"
-apcore-surfaces = { version = "0.1", default-features = false, features = ["a2a", "cli", "mcp", "http-proxy"] }
+apcore-surfaces = { version = "0.1.1", default-features = false, features = ["a2a", "cli", "mcp", "http-proxy"] }
 # RFC 3339 timestamps for the governance audit records apexe writes itself
 # (see `governance::audit`). Already in the graph via apcore; declared here so
 # the format the audit trail promises has an owner in this manifest.

@@ -90,7 +90,7 @@ pub struct ApexeConfig {
 ### 3.2 Why `core_config` is `Option` and `#[serde(skip)]`
 
 - `Option`: Allows graceful fallback when apcore Config cannot be loaded (e.g., missing apcore config file).
-- `#[serde(skip)]`: The `CoreConfig` is loaded separately from the apcore config file, not serialized into apexe's config.yaml. This avoids coupling the two config formats.
+- `#[serde(skip)]`: The `CoreConfig` is loaded separately from the apcore config file, not serialized into CallPact's config.yaml. This avoids coupling the two config formats.
 
 ### 3.3 Updated load_config()
 

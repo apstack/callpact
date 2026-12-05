@@ -71,7 +71,7 @@ description rather than buried in a caveats list.
 
 **Bypassable by absolute path.** `/bin/ls` is not on `PATH` lookup, and a user
 who can type `|` can type a path. This is `docs/threat-model.md` §5.1 ("An agent
-that has a shell does not need apexe") applied locally.
+that has a shell does not need CallPact") applied locally.
 
 **Shell builtins are never intercepted, and the gap is silent.** `cd`, `echo`,
 `test`, `[`, and in most shells `kill`, are resolved by the shell without
@@ -265,7 +265,7 @@ refusal tombstones until an explicit uninstall. Removed modules never cause a
 silent fallback to the real command.
 
 The default directory is `<config_dir>/bin`. Unix entries are symbolic links to
-the apexe binary; Windows entries are hard links. A versioned `.apexe-shims.json`
+the CallPact binary; Windows entries are hard links. A versioned `.apexe-shims.json`
 manifest stores the binding source, filter, explicit ACL override and command
 routes, plus the owned compatibility helper contents and persistent helper
 directory. Namespaced `apexe-activate.sh` and `apexe-deactivate.sh` files are
@@ -337,7 +337,7 @@ terminal active. The persistent deactivation helper can leave the governed shell
 even after manual disable.
 These helpers support sh/bash/zsh; POSIX sh uses `.`. They define no generic
 `deactivate` function and preserve Python venv's function and VIRTUAL_ENV.
-Activate venv before apexe and deactivate them in reverse order.
+Activate venv before CallPact and deactivate them in reverse order.
 Persistent helpers use the absolute installed executable, including Cargo
 installations. Owned content is checked before updates; each persistent file is
 published atomically, with rollback if a later helper publication fails.

@@ -15,7 +15,7 @@
 ## 1. Purpose
 
 Give selected CLI calls a real operating-system sandbox **without** writing a
-new sandbox runtime. apexe translates its existing `paths:` policy into the
+new sandbox runtime. CallPact translates its existing `paths:` policy into the
 arguments of an existing backend, executes the call through one spawn point,
 and records which backend actually ran.
 

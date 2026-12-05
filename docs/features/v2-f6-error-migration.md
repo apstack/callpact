@@ -16,7 +16,7 @@
 
 ## 1. Purpose
 
-Add a `From<ApexeError> for ModuleError` conversion so that apexe's internal scanner errors can propagate through apcore's error system. The existing `ApexeError` enum is preserved for scanner-internal use. The conversion layer maps each variant to the appropriate `ErrorCode` with structured details and AI guidance.
+Add a `From<ApexeError> for ModuleError` conversion so that CallPact's internal scanner errors can propagate through apcore's error system. The existing `ApexeError` enum is preserved for scanner-internal use. The conversion layer maps each variant to the appropriate `ErrorCode` with structured details and AI guidance.
 
 ---
 

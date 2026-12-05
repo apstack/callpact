@@ -16,7 +16,7 @@
 
 ## 1. Purpose
 
-Bridge the gap between apexe's scanner output (`ScannedCLITool`) and the apcore-toolkit's standardized module descriptor (`ScannedModule`). This conversion layer is the linchpin of the v0.2.0 integration: every downstream feature (output, serving, governance) consumes `ScannedModule`.
+Bridge the gap between CallPact's scanner output (`ScannedCLITool`) and the apcore-toolkit's standardized module descriptor (`ScannedModule`). This conversion layer is the linchpin of the v0.2.0 integration: every downstream feature (output, serving, governance) consumes `ScannedModule`.
 
 ---
 
