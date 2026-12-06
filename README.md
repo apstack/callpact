@@ -14,6 +14,8 @@ The Cargo package, Rust library and executable are named `callpact`. Use
 setting is unset. Fresh installations use `~/.callpact` and `callpact-sh`;
 existing `~/.apexe` state and the old shell helper names remain usable.
 
+[![Website](https://img.shields.io/badge/website-apstack.org-1558b0.svg)](https://www.apstack.org/products/callpact/)
+[![Docs](https://img.shields.io/badge/docs-callpact.apstack.org-1e88e5.svg)](https://callpact.apstack.org/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-stable-orange.svg)](https://www.rust-lang.org)
 
@@ -989,6 +991,15 @@ gh workflow run release.yml -f tag=rust/vX.Y.Z
 | [F7: Config Integration](docs/features/v2-f7-config-integration.md) | apcore Config integration |
 | [F8: Local Execution](docs/features/v2-f8-local-execution.md) | Local module JSON, native argv and PATH shims |
 | [F9: Sandbox Delegation](docs/features/v2-f9-sandbox.md) | Opt-in per-module OS/backend confinement in 0.15.0 |
+
+---
+
+## Links
+
+- **Website**: [APStack — CallPact](https://www.apstack.org/products/callpact/) ([apstack.org](https://www.apstack.org/))
+- **Documentation**: [callpact.apstack.org](https://callpact.apstack.org/)
+- **APCore Runtime**: [apcore.apstack.org](https://apcore.apstack.org/)
+- **GitHub**: [apstack/callpact](https://github.com/apstack/callpact)
 
 ---
 

@@ -1,9 +1,15 @@
 site_name: CallPact
 site_description: Governed execution for CLI tools and HTTP APIs. Run CLI commands locally and expose CLI and OpenAPI operations through MCP and A2A.
-site_url: https://apexe.apstack.org/
+site_url: https://callpact.apstack.org/
 
 repo_name: apstack/callpact
 repo_url: https://github.com/apstack/callpact
+
+copyright: >-
+  Part of the <a href="https://www.apstack.org/" target="_blank" rel="noopener">APStack</a> ecosystem &middot;
+  <a href="https://www.apstack.org/products/callpact/" target="_blank" rel="noopener">CallPact</a> &middot;
+  <a href="https://apcore.apstack.org/" target="_blank" rel="noopener">APCore</a> &middot;
+  Licensed under <a href="https://github.com/apstack/callpact/blob/main/LICENSE" target="_blank" rel="noopener">Apache-2.0</a>
 
 validation:
   links:
@@ -14,31 +20,57 @@ theme:
   name: material
   logo: assets/callpact-logo.svg
   favicon: assets/callpact-logo.svg
+  font:
+    text: Inter
+    code: JetBrains Mono
+  icon:
+    repo: fontawesome/brands/github
   palette:
-    - scheme: default
-      primary: deep purple
-      accent: amber
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
       toggle:
         icon: material/brightness-7
         name: Switch to dark mode
-    - scheme: slate
-      primary: deep purple
-      accent: amber
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
       toggle:
         icon: material/brightness-4
         name: Switch to light mode
   features:
+    - navigation.tracking
+    - navigation.tabs
+    - navigation.tabs.sticky
     - navigation.sections
+    - navigation.indexes
     - navigation.expand
+    - navigation.footer
     - navigation.top
-    - content.code.copy
+    - search.suggest
     - search.highlight
+    - search.share
+    - content.code.annotate
+    - content.code.copy
+    - content.code.select
+    - content.tabs.link
+    - toc.follow
+
+extra_css:
+  - stylesheets/extra.css
+
+plugins:
+  - search
 
 markdown_extensions:
   - tables
   - admonition
+  - pymdownx.details
   - pymdownx.highlight:
       anchor_linenums: true
+  - pymdownx.inlinehilite
   - pymdownx.superfences:
       custom_fences:
         - name: mermaid
@@ -46,41 +78,49 @@ markdown_extensions:
           format: !!python/name:pymdownx.superfences.fence_code_format
   - pymdownx.tabbed:
       alternate_style: true
+  - attr_list
+  - md_in_html
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
   - toc:
       permalink: true
 
 nav:
   - Home: index.md
-  - Guide Index: documentation.md
-  - Quick Start: quickstart.md
-  - Agent Integration: agent-skill.md
-  - Shell Integration: agent-shell.md
-  - User Manual: user-manual.md
-  - Contract Verification: verification.md
-  - OpenAPI Import: openapi.md
-  - Threat Model: threat-model.md
-  - Sandboxing: sandbox.md
-  - Sandbox Testing: sandbox-testing.md
-  - Agent Shell Design (evaluation): agent-shell-integration.md
-  - Authoring Overlays: overlays.md
-  - Overlay Consumers: overlay-consumers.md
-  - Developer Guide: developer-guide.md
-  - Agent Skill Verification: agent-skill-verification.md
-  - Changelog: changelog.md
+  - Guides:
+      - Guide Index: documentation.md
+      - Quick Start: quickstart.md
+      - Agent Integration: agent-skill.md
+      - Shell Integration: agent-shell.md
+      - User Manual: user-manual.md
+      - Contract Verification: verification.md
+      - OpenAPI Import: openapi.md
+      - Changelog: changelog.md
+  - Security:
+      - Threat Model: threat-model.md
+      - Sandboxing: sandbox.md
+      - Sandbox Testing: sandbox-testing.md
+  - Developers:
+      - Developer Guide: developer-guide.md
+      - Authoring Overlays: overlays.md
+      - Overlay Consumers: overlay-consumers.md
+      - Agent Skill Verification: agent-skill-verification.md
+      - Agent Shell Design (evaluation): agent-shell-integration.md
   - Architecture:
       - Feature Manifest: FEATURE_MANIFEST.md
       - Technical Design (historical): apcore-integration/tech-design.md
-  - Feature Specs:
-      - Overview: features/v2-overview.md
-      - F1 - Scanner Adapter: features/v2-f1-scanner-adapter.md
-      - F2 - Module Executor: features/v2-f2-module-executor.md
-      - F3 - Binding Output: features/v2-f3-binding-output.md
-      - F4 - MCP Server: features/v2-f4-mcp-server.md
-      - F5 - Governance: features/v2-f5-governance.md
-      - F6 - Error Migration: features/v2-f6-error-migration.md
-      - F7 - Config Integration: features/v2-f7-config-integration.md
-      - F8 - Local Execution: features/v2-f8-local-execution.md
-      - F9 - Sandbox: features/v2-f9-sandbox.md
+      - Feature Specs:
+          - Overview: features/v2-overview.md
+          - F1 - Scanner Adapter: features/v2-f1-scanner-adapter.md
+          - F2 - Module Executor: features/v2-f2-module-executor.md
+          - F3 - Binding Output: features/v2-f3-binding-output.md
+          - F4 - MCP Server: features/v2-f4-mcp-server.md
+          - F5 - Governance: features/v2-f5-governance.md
+          - F6 - Error Migration: features/v2-f6-error-migration.md
+          - F7 - Config Integration: features/v2-f7-config-integration.md
+          - F8 - Local Execution: features/v2-f8-local-execution.md
+          - F9 - Sandbox: features/v2-f9-sandbox.md
   - Examples:
       - Overview: examples.md
       - Basic: examples/basic/README.md
@@ -91,3 +131,17 @@ nav:
       - Path Guard: examples/path_guard/README.md
       - Programmatic: examples/programmatic/README.md
       - ACL Library: examples/acl_demo/README.md
+  - APCore ↗: https://apcore.apstack.org/
+  - APStack ↗: https://www.apstack.org/
+
+extra:
+  social:
+    - icon: fontawesome/solid/globe
+      link: https://www.apstack.org/
+      name: APStack Website
+    - icon: fontawesome/solid/cube
+      link: https://apcore.apstack.org/
+      name: APCore Documentation
+    - icon: fontawesome/brands/github
+      link: https://github.com/apstack/callpact
+      name: CallPact on GitHub

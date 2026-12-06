@@ -1,0 +1,152 @@
+/* APStack / CallPact brand theme overrides for MkDocs Material.
+ * Aligned with the APStack ocean design system (apstack.org) and CallPact orca emblem.
+ */
+
+:root,
+[data-md-color-scheme="default"] {
+  --md-primary-fg-color: #1558b0;
+  --md-primary-fg-color--light: #1e88e5;
+  --md-primary-fg-color--dark: #0f3e72;
+  --md-primary-bg-color: #ffffff;
+  --md-primary-bg-color--light: rgba(255, 255, 255, 0.8);
+
+  --md-accent-fg-color: #d97a3c;
+  --md-accent-fg-color--transparent: rgba(217, 122, 60, 0.12);
+  --md-accent-bg-color: #ffffff;
+
+  --md-default-bg-color: #fbfdff;
+  --md-default-fg-color: #0c1d36;
+  --md-default-fg-color--light: #465b75;
+  --md-default-fg-color--lighter: #6d8199;
+  --md-code-bg-color: #eef5fc;
+  --md-typeset-a-color: #1558b0;
+
+  --callpact-border: #c9d9eb;
+  --callpact-border-hover: rgba(21, 88, 176, 0.38);
+  --callpact-surface: #ffffff;
+  --callpact-subtle-bg: #eef5fc;
+  --callpact-card-shadow:
+    0 12px 32px -12px rgba(12, 29, 54, 0.11),
+    0 2px 6px rgba(12, 29, 54, 0.04);
+}
+
+[data-md-color-scheme="slate"] {
+  --md-primary-fg-color: #1e88e5;
+  --md-primary-fg-color--light: #29b6f6;
+  --md-primary-fg-color--dark: #1558b0;
+  --md-primary-bg-color: #eaf3ff;
+  --md-primary-bg-color--light: rgba(234, 243, 255, 0.8);
+
+  --md-accent-fg-color: #38c3e0;
+  --md-accent-fg-color--transparent: rgba(56, 195, 224, 0.14);
+  --md-accent-bg-color: #071528;
+
+  --md-default-bg-color: #071528;
+  --md-default-fg-color: #eaf3ff;
+  --md-default-fg-color--light: #9eb9d9;
+  --md-default-fg-color--lighter: #6b89ad;
+  --md-code-bg-color: #0c2342;
+  --md-typeset-a-color: #38c3e0;
+
+  --callpact-border: #1f3c63;
+  --callpact-border-hover: rgba(56, 195, 224, 0.45);
+  --callpact-surface: #0c2342;
+  --callpact-subtle-bg: #0c2342;
+  --callpact-card-shadow: 0 20px 44px -16px rgba(2, 10, 24, 0.65);
+}
+
+/* Deep-sea dark header, tabs, and footer matching apstack.org */
+[data-md-color-scheme="slate"] .md-header,
+[data-md-color-scheme="slate"] .md-tabs {
+  background-color: #071d3a;
+}
+
+[data-md-color-scheme="slate"] .md-tabs {
+  border-bottom: 1px solid var(--callpact-border);
+}
+
+[data-md-color-scheme="slate"] .md-footer {
+  background-color: #071d3a;
+  border-top: 1px solid var(--callpact-border);
+}
+
+/* Header logo polish */
+.md-header__button.md-logo img,
+.md-header__button.md-logo svg {
+  height: 1.55rem;
+  width: auto;
+  transition: transform 0.18s ease;
+}
+
+[data-md-color-scheme="slate"] .md-header__button.md-logo img,
+[data-md-color-scheme="slate"] .md-header__button.md-logo svg {
+  filter: drop-shadow(0 0 2px rgba(234, 243, 255, 0.25));
+}
+
+.md-header__button.md-logo:hover img,
+.md-header__button.md-logo:hover svg {
+  transform: scale(1.06);
+}
+
+/* Push external ecosystem tabs (APCore / APStack) to the right on desktop */
+@media screen and (min-width: 76.25em) {
+  .md-tabs__list > .md-tabs__item:has(> a[href^="https://"]):not(.md-tabs__item:has(> a[href^="https://"]) ~ .md-tabs__item) {
+    margin-left: auto;
+  }
+
+  .md-tabs__item > a[href^="https://"] {
+    opacity: 0.82;
+  }
+
+  .md-tabs__item > a[href^="https://"]:hover {
+    opacity: 1;
+  }
+}
+
+/* Typography & code block refinement */
+.md-typeset h1 {
+  font-weight: 750;
+  letter-spacing: -0.025em;
+}
+
+.md-typeset h2 {
+  font-weight: 700;
+  letter-spacing: -0.018em;
+}
+
+.md-typeset pre > code {
+  border-radius: 8px;
+  border: 1px solid var(--callpact-border);
+}
+
+.md-typeset .highlighttable,
+.md-typeset .tabbed-set {
+  border-radius: 8px;
+}
+
+.md-typeset table:not([class]) {
+  border-radius: 8px;
+  border: 1px solid var(--callpact-border);
+  box-shadow: none;
+}
+
+/* Grid cards polish */
+.md-typeset .grid.cards > ul > li,
+.md-typeset .grid.cards > ol > li {
+  border-radius: 12px;
+  border: 1px solid var(--callpact-border);
+  background-color: var(--callpact-surface);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+}
+
+.md-typeset .grid.cards > ul > li:hover,
+.md-typeset .grid.cards > ol > li:hover {
+  border-color: var(--callpact-border-hover);
+  box-shadow: var(--callpact-card-shadow);
+  transform: translateY(-1px);
+}
+
+.md-typeset .grid.cards .twemoji,
+.md-typeset .grid.cards .lg {
+  color: var(--md-typeset-a-color);
+}

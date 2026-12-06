@@ -21,6 +21,7 @@ fn test_published_documentation_preserves_links_without_modifying_sources() {
     assert_eq!(std::fs::read(root.join("README.md")).unwrap(), readme);
 
     let docs = directory.path().join("docs");
+    assert!(docs.join("stylesheets/extra.css").is_file());
     let examples = std::fs::read_to_string(docs.join("examples.md")).unwrap();
     assert!(examples.contains("](examples/basic/README.md)"));
     let feature = std::fs::read_to_string(docs.join("features/v2-f8-local-execution.md")).unwrap();
