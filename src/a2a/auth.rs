@@ -2,15 +2,15 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use apcore::Identity;
-use apcore_surfaces::a2a::Authenticator;
+use apcore_kit::a2a::Authenticator;
+use apcore_kit::core::Identity;
 use async_trait::async_trait;
 use serde_json::{json, Value};
 
 use crate::auth::ResolvedAuth;
 
 struct CredentialAdapter {
-    inner: Arc<dyn apcore_surfaces::mcp::Authenticator>,
+    inner: Arc<dyn apcore_kit::mcp::Authenticator>,
     jwt: bool,
 }
 

@@ -1,6 +1,6 @@
 use crate::config::CallPactConfig;
 use crate::module::{ExecutorOptions, ModuleFilter};
-use apcore::{Context, Identity};
+use apcore_kit::core::{Context, Identity};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 

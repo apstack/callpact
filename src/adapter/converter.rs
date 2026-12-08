@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
-use apcore::module::{ModuleAnnotations, ModuleExample};
-use apcore_surfaces::toolkit::{deduplicate_ids, DisplayResolver, ScannedModule};
+use apcore_kit::core::module::{ModuleAnnotations, ModuleExample};
+use apcore_kit::toolkit::{deduplicate_ids, DisplayResolver, ScannedModule};
 use serde_json::json;
 use tracing::warn;
 
@@ -1546,7 +1546,7 @@ mod tests {
 
         assert_eq!(modules.len(), 1);
         assert!(
-            apcore::module_id_pattern().is_match(&modules[0].module_id),
+            apcore_kit::core::module_id_pattern().is_match(&modules[0].module_id),
             "unregistrable id: {}",
             modules[0].module_id
         );
@@ -1788,7 +1788,7 @@ mod tests {
 
         assert_eq!(modules[0].module_id, "cli.git.cat_file");
         assert!(
-            apcore::module_id_pattern().is_match(&modules[0].module_id),
+            apcore_kit::core::module_id_pattern().is_match(&modules[0].module_id),
             "generated id must satisfy the grammar apcore enforces at registration"
         );
         // argv still needs the hyphen, so the real name has to survive.

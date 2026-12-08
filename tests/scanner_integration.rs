@@ -170,7 +170,7 @@ fn test_scan_docker() {
 /// nothing to assert and the test reports that instead of blaming the renderer.
 #[tokio::test]
 async fn test_find_renders_options_before_the_path_and_predicates_after() {
-    use apcore::Module;
+    use apcore_kit::core::Module;
     use callpact::adapter::CliToolConverter;
     use callpact::module::CliModule;
 
@@ -203,7 +203,7 @@ async fn test_find_renders_options_before_the_path_and_predicates_after() {
     let by_predicate = module
         .execute(
             serde_json::json!({ "path": [sandbox], "name": "*.txt" }),
-            &apcore::Context::anonymous(),
+            &apcore_kit::core::Context::anonymous(),
         )
         .await
         .expect("find should execute");
@@ -222,7 +222,7 @@ async fn test_find_renders_options_before_the_path_and_predicates_after() {
     let with_option = module
         .execute(
             serde_json::json!({ "path": [sandbox], "L": true, "name": "*.txt" }),
-            &apcore::Context::anonymous(),
+            &apcore_kit::core::Context::anonymous(),
         )
         .await
         .expect("find should execute");

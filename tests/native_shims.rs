@@ -1,6 +1,6 @@
 #![cfg(unix)]
-use apcore::ModuleAnnotations;
-use apcore_surfaces::toolkit::ScannedModule;
+use apcore_kit::core::ModuleAnnotations;
+use apcore_kit::toolkit::ScannedModule;
 use assert_cmd::Command;
 use serde_json::{json, Value};
 use std::io::Read;
@@ -1839,7 +1839,7 @@ fn test_shim_is_a_real_shell_pipeline_stage() {
 
 #[tokio::test]
 async fn test_passthrough_result_has_no_captured_streams() {
-    use apcore::Module;
+    use apcore_kit::core::Module;
     use callpact::module::{CliModule, ExecutionIo, StdinMode};
     let scanned = ScannedModule::new(
         "cli.true".into(),
@@ -1855,7 +1855,7 @@ async fn test_passthrough_result_has_no_captured_streams() {
             stdin: StdinMode::Null,
         });
     let result = module
-        .execute(json!({}), &apcore::Context::anonymous())
+        .execute(json!({}), &apcore_kit::core::Context::anonymous())
         .await
         .unwrap();
     assert_eq!(result["io"], "passthrough");
@@ -1884,7 +1884,7 @@ async fn test_stdin_inheritance_needs_no_module_capability() {
             .stdout(predicates::str::contains("controlled inherited stdin\n"));
         return;
     }
-    use apcore::Module;
+    use apcore_kit::core::Module;
     use callpact::module::{CliModule, ExecutionIo, StdinMode};
     let scanned = ScannedModule::new(
         "cli.cat".into(),
@@ -1902,7 +1902,7 @@ async fn test_stdin_inheritance_needs_no_module_capability() {
     // The caller owns the descriptor on a local surface; the module's schema
     // says nothing about who that caller is.
     module
-        .execute(json!({}), &apcore::Context::anonymous())
+        .execute(json!({}), &apcore_kit::core::Context::anonymous())
         .await
         .expect("passthrough must not require an overlay assertion");
 }

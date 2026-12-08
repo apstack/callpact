@@ -11,8 +11,8 @@
 //! `ScanArgs::write_acl` is `pub(super)`, so driving a real `callpact scan` would
 //! mean depending on one machine's `--help` output.
 
-use apcore::ModuleAnnotations;
-use apcore_surfaces::toolkit::ScannedModule;
+use apcore_kit::core::ModuleAnnotations;
+use apcore_kit::toolkit::ScannedModule;
 use assert_cmd::Command;
 use predicates::str::contains;
 use serde_json::{json, Value};

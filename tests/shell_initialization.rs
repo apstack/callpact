@@ -38,7 +38,7 @@ impl Fixture {
 
     fn write_binding(&self) {
         use serde_json::json;
-        let mut module = apcore_surfaces::toolkit::ScannedModule::new(
+        let mut module = apcore_kit::toolkit::ScannedModule::new(
             "cli.cat".into(),
             "Shell activation fixture".into(),
             json!({"type":"object","properties":{},"additionalProperties":false,
@@ -48,7 +48,7 @@ impl Fixture {
             vec![],
             "exec:///bin/cat".into(),
         );
-        module.annotations = Some(apcore::ModuleAnnotations {
+        module.annotations = Some(apcore_kit::core::ModuleAnnotations {
             readonly: true,
             ..Default::default()
         });

@@ -17,7 +17,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use apcore_surfaces::toolkit::ScannedModule;
+use apcore_kit::toolkit::ScannedModule;
 
 use crate::governance::AclManager;
 

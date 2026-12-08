@@ -19,7 +19,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
-use apcore_surfaces::toolkit::ScannedModule;
+use apcore_kit::toolkit::ScannedModule;
 
 use crate::config::CallPactConfig;
 use crate::governance::{AclManager, PolicyProfile};
@@ -366,7 +366,7 @@ mod unadmitted_tests {
         );
         // `ModuleAnnotations::default()` is open_world: true on purpose, so the
         // fixture has to say otherwise or every module is filtered out.
-        let annotations = apcore::module::ModuleAnnotations {
+        let annotations = apcore_kit::core::module::ModuleAnnotations {
             open_world: false,
             readonly,
             destructive,

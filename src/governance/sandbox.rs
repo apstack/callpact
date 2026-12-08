@@ -11,7 +11,7 @@
 use crate::config::{
     CallPactConfig, DockerSandboxConfig, PathPolicy, SandboxBackend, SandboxConfig, SandboxMode,
 };
-use apcore::{ErrorCode, ModuleError};
+use apcore_kit::core::{ErrorCode, ModuleError};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::path::{Component, Path, PathBuf};

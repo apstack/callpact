@@ -17,9 +17,9 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use apcore::module::ModuleAnnotations;
-use apcore::{Context, Executor, Identity};
-use apcore_surfaces::toolkit::ScannedModule;
+use apcore_kit::core::module::ModuleAnnotations;
+use apcore_kit::core::{Context, Executor, Identity};
+use apcore_kit::toolkit::ScannedModule;
 use callpact::module::{build_executor, ExecutorOptions};
 use callpact::output::YamlOutput;
 use serde_json::json;
@@ -166,7 +166,7 @@ mod tests {
             )
             .await
             .unwrap_err();
-        assert_eq!(held.code, apcore::ErrorCode::ApprovalDenied);
+        assert_eq!(held.code, apcore_kit::core::ErrorCode::ApprovalDenied);
 
         // anonymous + non-admin denied
         for caller in [&user, &anon] {
@@ -179,7 +179,7 @@ mod tests {
                 )
                 .await
                 .unwrap_err();
-            assert_eq!(denied.code, apcore::ErrorCode::ACLDenied);
+            assert_eq!(denied.code, apcore_kit::core::ErrorCode::ACLDenied);
         }
 
         // anyone may read the public list

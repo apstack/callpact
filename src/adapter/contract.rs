@@ -1,5 +1,5 @@
-use apcore::module::ModuleAnnotations;
-use apcore_surfaces::toolkit::ScannedModule;
+use apcore_kit::core::module::ModuleAnnotations;
+use apcore_kit::toolkit::ScannedModule;
 use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
 

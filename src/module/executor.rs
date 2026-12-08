@@ -1,4 +1,4 @@
-use apcore::{ErrorCode, ModuleError};
+use apcore_kit::core::{ErrorCode, ModuleError};
 use serde_json::Value;
 
 use crate::governance::path_guard::AccessMode;

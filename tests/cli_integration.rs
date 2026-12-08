@@ -105,7 +105,7 @@ fn test_visible_cli_arguments_have_help_descriptions() {
 fn test_list_preserves_full_descriptions_in_table_and_json() {
     let directory = tempfile::tempdir().unwrap();
     let description = "Read files sequentially and write their complete contents to standard output without losing the end of this description.";
-    let module = apcore_surfaces::toolkit::ScannedModule::new(
+    let module = apcore_kit::toolkit::ScannedModule::new(
         "cli.cat".into(),
         description.into(),
         serde_json::json!({"type":"object"}),
@@ -180,7 +180,7 @@ fn test_list_empty_json_preserves_array_and_verbose_envelope() {
 #[test]
 fn test_list_unavailable_json_preserves_array_and_verbose_envelope() {
     let directory = tempfile::tempdir().unwrap();
-    let module = apcore_surfaces::toolkit::ScannedModule::new(
+    let module = apcore_kit::toolkit::ScannedModule::new(
         "cli.missing".into(),
         "Unavailable command".into(),
         serde_json::json!({"type":"object"}),
@@ -219,7 +219,7 @@ fn test_list_unavailable_json_preserves_array_and_verbose_envelope() {
 #[test]
 fn test_list_verbose_exposes_confidence_without_changing_the_json_envelope() {
     let directory = tempfile::tempdir().unwrap();
-    let mut module = apcore_surfaces::toolkit::ScannedModule::new(
+    let mut module = apcore_kit::toolkit::ScannedModule::new(
         "cli.confidence".into(),
         "Confidence display fixture".into(),
         serde_json::json!({"type":"object"}),

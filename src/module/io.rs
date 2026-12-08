@@ -1,4 +1,4 @@
-use apcore::{ErrorCode, ModuleError};
+use apcore_kit::core::{ErrorCode, ModuleError};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]

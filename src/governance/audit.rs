@@ -1,4 +1,4 @@
-use apcore::{AuditEntry, ErrorCode};
+use apcore_kit::core::{AuditEntry, ErrorCode};
 use serde::Serialize;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -25,10 +25,10 @@ use std::path::{Path, PathBuf};
 ///
 /// Nothing is invented: `@external` is apcore's value, read rather than guessed,
 /// and a call carrying neither field still records no principal at all.
-pub fn audit_caller_id<T>(ctx: &apcore::Context<T>) -> Option<&str> {
+pub fn audit_caller_id<T>(ctx: &apcore_kit::core::Context<T>) -> Option<&str> {
     ctx.identity
         .as_ref()
-        .map(apcore::Identity::id)
+        .map(apcore_kit::core::Identity::id)
         .or(ctx.caller_id.as_deref())
 }
 
@@ -36,7 +36,7 @@ pub fn audit_caller_id<T>(ctx: &apcore::Context<T>) -> Option<&str> {
 ///
 /// # Why CallPact writes this instead of delegating
 ///
-/// The execution half used to come from `apcore_surfaces::cli::AuditLogger`, whose record
+/// The execution half used to come from `apcore_kit::cli::AuditLogger`, whose record
 /// is `{timestamp, user, module_id, input_hash, status, exit_code, duration_ms}`.
 /// Three of those fields did not survive scrutiny, and the shape as a whole
 /// could not be joined to the ACL decisions CallPact writes into the same file:
@@ -466,7 +466,7 @@ mod tests {
                     .log_execution(
                         "cli.probe",
                         &format!("trace{i:040}"),
-                        Some(apcore::EXTERNAL_CALLER),
+                        Some(apcore_kit::core::EXTERNAL_CALLER),
                         "success",
                         0,
                         1,
@@ -698,8 +698,9 @@ mod tests {
     /// authenticated call.
     #[test]
     fn test_audit_caller_id_prefers_the_authenticated_identity() {
-        let mut ctx: apcore::Context<serde_json::Value> = apcore::Context::anonymous();
-        ctx.identity = Some(apcore::Identity::new(
+        let mut ctx: apcore_kit::core::Context<serde_json::Value> =
+            apcore_kit::core::Context::anonymous();
+        ctx.identity = Some(apcore_kit::core::Identity::new(
             "api.gateway".to_string(),
             "token".to_string(),
             vec![],
@@ -719,16 +720,21 @@ mod tests {
     /// kept recording `@external`.
     #[test]
     fn test_audit_caller_id_falls_back_to_the_external_sentinel() {
-        let mut ctx: apcore::Context<serde_json::Value> = apcore::Context::anonymous();
-        ctx.caller_id = Some(apcore::EXTERNAL_CALLER.to_string());
+        let mut ctx: apcore_kit::core::Context<serde_json::Value> =
+            apcore_kit::core::Context::anonymous();
+        ctx.caller_id = Some(apcore_kit::core::EXTERNAL_CALLER.to_string());
 
-        assert_eq!(audit_caller_id(&ctx), Some(apcore::EXTERNAL_CALLER));
+        assert_eq!(
+            audit_caller_id(&ctx),
+            Some(apcore_kit::core::EXTERNAL_CALLER)
+        );
     }
 
     /// A context carrying neither field records no principal rather than a guess.
     #[test]
     fn test_audit_caller_id_records_nothing_when_the_context_names_nobody() {
-        let ctx: apcore::Context<serde_json::Value> = apcore::Context::anonymous();
+        let ctx: apcore_kit::core::Context<serde_json::Value> =
+            apcore_kit::core::Context::anonymous();
 
         assert_eq!(ctx.identity, None, "anonymous() carries no identity");
         assert_eq!(ctx.caller_id, None, "nor a caller_id until a step sets one");

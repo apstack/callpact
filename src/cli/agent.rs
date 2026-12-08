@@ -117,7 +117,7 @@ fn install(
 fn load_acl(
     selected: Option<&Path>,
     config: &CallPactConfig,
-) -> anyhow::Result<(PathBuf, apcore::ACL)> {
+) -> anyhow::Result<(PathBuf, apcore_kit::core::ACL)> {
     let path = selected.map_or_else(|| config.config_dir.join("acl.yaml"), Path::to_path_buf);
     let policy = crate::governance::AclManager::from_config(&path).with_context(|| {
         format!("Cannot load ACL at {}. Restore or repair the selected policy, or run 'callpact init' to prepare a missing default ACL", path.display())

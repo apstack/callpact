@@ -65,7 +65,7 @@ use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
 use std::sync::OnceLock;
 
-use apcore::{ErrorCode, ModuleError};
+use apcore_kit::core::{ErrorCode, ModuleError};
 
 /// System locations a *writing* command may not be pointed at.
 ///

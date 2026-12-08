@@ -604,11 +604,10 @@ impl ToolOverlay {
             return probe_satisfied(probe, &context.probes).then_some(MatchStrength::Probe);
         }
         if !self.match_rules.binary_globs.is_empty() {
-            let matched = self
-                .match_rules
-                .binary_globs
-                .iter()
-                .any(|pattern| apcore::utils::match_glob(pattern, &context.binary_path));
+            let matched =
+                self.match_rules.binary_globs.iter().any(|pattern| {
+                    apcore_kit::core::utils::match_glob(pattern, &context.binary_path)
+                });
             return matched.then_some(MatchStrength::PlatformAndGlob);
         }
         Some(MatchStrength::Platform)
@@ -1631,7 +1630,7 @@ mod tests {
 
     #[test]
     fn test_binary_glob_matching_is_apcore_a25() {
-        use apcore::utils::match_glob;
+        use apcore_kit::core::utils::match_glob;
 
         // The shapes `binary_globs` is actually written in.
         assert!(match_glob("/bin/ls", "/bin/ls"));

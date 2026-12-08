@@ -23,7 +23,7 @@ impl CaseOutcome {
 
 pub(super) async fn run_case(
     case: &Case,
-    module: &apcore_surfaces::toolkit::ScannedModule,
+    module: &apcore_kit::toolkit::ScannedModule,
     _bindings: &Path,
     timeout: u64,
     options: BehaviorOptions,
@@ -66,7 +66,7 @@ pub(super) async fn run_case(
 
 async fn isolation_plan(
     case: &Case,
-    module: &apcore_surfaces::toolkit::ScannedModule,
+    module: &apcore_kit::toolkit::ScannedModule,
     prepared: &PreparedCase,
     options: BehaviorOptions,
 ) -> anyhow::Result<Option<isolation::IsolationPlan>> {
@@ -107,7 +107,7 @@ async fn isolation_plan(
 
 async fn execute_case(
     case: &Case,
-    module: &apcore_surfaces::toolkit::ScannedModule,
+    module: &apcore_kit::toolkit::ScannedModule,
     prepared: &PreparedCase,
     plan: Option<&isolation::IsolationPlan>,
     timeout: u64,

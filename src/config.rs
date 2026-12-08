@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use apcore::{Config as CoreConfig, ModuleError};
+use apcore_kit::core::{Config as CoreConfig, ModuleError};
 use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 
@@ -1427,7 +1427,7 @@ mod tests {
         assert!(config.core_config.is_none());
     }
 
-    /// The fields `apcore::Config::load` requires of any config file.
+    /// The fields `apcore_kit::core::Config::load` requires of any config file.
     ///
     /// Spelled out because a fixture missing them does not fail loudly: `load`
     /// returns `Err`, `core_config` stays `None`, and every precedence test
@@ -1604,7 +1604,7 @@ mod tests {
         let err = config
             .ensure_dirs()
             .expect_err("a file where a directory must go cannot be created");
-        assert_eq!(err.code, apcore::ErrorCode::GeneralInternalError);
+        assert_eq!(err.code, apcore_kit::core::ErrorCode::GeneralInternalError);
         assert!(
             err.message.contains("not-a-dir"),
             "the message must name the path that could not be created: {}",

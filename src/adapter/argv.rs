@@ -1,5 +1,5 @@
 //! Strict native argv resolution. Execution always rebuilds argv from JSON.
-use apcore::{ErrorCode, ModuleError};
+use apcore_kit::core::{ErrorCode, ModuleError};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 

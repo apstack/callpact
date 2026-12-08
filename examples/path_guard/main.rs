@@ -15,9 +15,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use apcore::module::ModuleAnnotations;
-use apcore::Executor;
-use apcore_surfaces::toolkit::ScannedModule;
+use apcore_kit::core::module::ModuleAnnotations;
+use apcore_kit::core::Executor;
+use apcore_kit::toolkit::ScannedModule;
 use callpact::governance::{GuardConfig, PathGuard};
 use callpact::module::{build_executor, ExecutorOptions};
 use callpact::output::YamlOutput;
@@ -280,7 +280,7 @@ mod tests {
         // A reader may name a system path; a writer may not.
         assert!(call("demo.read", "/etc/hosts".into()).await.is_ok());
         let denied = call("demo.write", "/etc/hosts".into()).await.unwrap_err();
-        assert_eq!(denied.code, apcore::ErrorCode::ACLDenied);
+        assert_eq!(denied.code, apcore_kit::core::ErrorCode::ACLDenied);
 
         // Credentials bind both.
         let key = home.join(".ssh/id_rsa").display().to_string();

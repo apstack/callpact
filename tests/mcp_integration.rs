@@ -7,8 +7,8 @@
 
 use std::path::Path;
 
-use apcore::Executor;
-use apcore_surfaces::toolkit::ScannedModule;
+use apcore_kit::core::Executor;
+use apcore_kit::toolkit::ScannedModule;
 use callpact::adapter::CliToolConverter;
 use callpact::mcp::McpServerBuilder;
 use callpact::models::ScannedCLITool;
@@ -98,7 +98,10 @@ async fn test_validation_diagnostics_reach_both_protocol_adapters() {
             .call("cli.echo", input, None, None)
             .await
             .unwrap_err();
-        assert_eq!(error.code, apcore::ErrorCode::SchemaValidationError);
+        assert_eq!(
+            error.code,
+            apcore_kit::core::ErrorCode::SchemaValidationError
+        );
         let diagnostics = &error.details["errors"];
         assert!(
             diagnostics
@@ -113,10 +116,10 @@ async fn test_validation_diagnostics_reach_both_protocol_adapters() {
         } else {
             pointer
         };
-        let mcp = apcore_surfaces::mcp::ErrorMapper::to_mcp_error(&error);
+        let mcp = apcore_kit::mcp::ErrorMapper::to_mcp_error(&error);
         assert!(mcp.message.contains(label), "{mcp:?}");
         assert_eq!(mcp.details.as_ref().unwrap()["errors"], *diagnostics);
-        let a2a = apcore_surfaces::a2a::ErrorMapper::to_jsonrpc_error_with(&error, true);
+        let a2a = apcore_kit::a2a::ErrorMapper::to_jsonrpc_error_with(&error, true);
         assert_eq!(a2a.code, -32602);
         assert!(a2a.message.contains(label), "{a2a:?}");
     }
@@ -416,7 +419,7 @@ async fn test_repeated_validation_refusals_do_not_trip_the_breaker() {
             .expect_err("conflicting flags must be refused");
         assert_ne!(
             err.code,
-            apcore::ErrorCode::CircuitBreakerOpen,
+            apcore_kit::core::ErrorCode::CircuitBreakerOpen,
             "a validation refusal must not become a breaker trip: {err:?}"
         );
     }
@@ -507,7 +510,7 @@ async fn test_mcp_tools_call_refuses_a_path_operand_in_a_system_directory() {
         .await;
 
     let error = result.expect_err("a protected path must be refused");
-    assert_eq!(error.code, apcore::ErrorCode::ACLDenied);
+    assert_eq!(error.code, apcore_kit::core::ErrorCode::ACLDenied);
 }
 
 #[tokio::test]
@@ -525,7 +528,7 @@ async fn test_mcp_tools_call_refuses_a_relative_path_that_climbs_into_a_system_d
         .await;
 
     let error = result.expect_err("a climb out of the workspace must be refused");
-    assert_eq!(error.code, apcore::ErrorCode::ACLDenied);
+    assert_eq!(error.code, apcore_kit::core::ErrorCode::ACLDenied);
 }
 
 #[tokio::test]
@@ -853,7 +856,7 @@ async fn http_rpc(
 
 #[tokio::test]
 async fn test_mcp_scoped_review_audits_refusal_and_consumes_approval_once() {
-    use apcore_surfaces::mcp::{ApprovalStore, InMemoryApprovalStore};
+    use apcore_kit::mcp::{ApprovalStore, InMemoryApprovalStore};
 
     let dir = TempDir::new().unwrap();
     write_echo_binding(dir.path());
@@ -878,7 +881,7 @@ async fn test_mcp_scoped_review_audits_refusal_and_consumes_approval_once() {
         .approval_store(store.clone())
         .build()
         .unwrap()
-        .async_serve(apcore_surfaces::mcp::AsyncServeOptions::default())
+        .async_serve(apcore_kit::mcp::AsyncServeOptions::default())
         .await
         .unwrap();
     let call = |metadata| {
@@ -1005,7 +1008,7 @@ async fn http_app(dir: &Path) -> axum::Router {
         .build()
         .unwrap();
     server
-        .async_serve(apcore_surfaces::mcp::AsyncServeOptions::default())
+        .async_serve(apcore_kit::mcp::AsyncServeOptions::default())
         .await
         .unwrap()
 }

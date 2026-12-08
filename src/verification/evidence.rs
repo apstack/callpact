@@ -1,5 +1,5 @@
 use super::{binary_digest, binding_digest, VerificationReport, VerificationStatus};
-use apcore_surfaces::toolkit::ScannedModule;
+use apcore_kit::toolkit::ScannedModule;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::io::Write;

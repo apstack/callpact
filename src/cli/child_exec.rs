@@ -14,8 +14,8 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use apcore::Context;
-use apcore_surfaces::toolkit::ScannedModule;
+use apcore_kit::core::Context;
+use apcore_kit::toolkit::ScannedModule;
 use serde_json::{json, Value};
 
 use crate::adapter::argv::{ExecList, ResolvedArgv};
@@ -427,7 +427,7 @@ impl<'a> Analysis<'a> {
         // The SDK merges ACL and module approval into one boolean. Apply
         // the same conservative rule as the regular gate: if an ACL may be
         // the source, only a human decision can satisfy the requirement.
-        let annotations = apcore::Module::annotations(&module);
+        let annotations = apcore_kit::core::Module::annotations(&module);
         let requires_approval = preflight.requires_approval
             && (acl.requires_approval
                 || !annotations.requires_approval
@@ -473,7 +473,10 @@ impl<'a> Analysis<'a> {
     fn child_executor(
         &self,
         child: &Child<'a>,
-    ) -> anyhow::Result<(std::sync::Arc<apcore::Executor>, registry::AclSummary)> {
+    ) -> anyhow::Result<(
+        std::sync::Arc<apcore_kit::core::Executor>,
+        registry::AclSummary,
+    )> {
         let options = crate::cli::local::options(
             self.config,
             &self.manifest.bindings_dir,

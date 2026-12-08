@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use apcore::module::ModuleAnnotations;
+use apcore_kit::core::module::ModuleAnnotations;
 
 use crate::models::ScannedCommand;
 

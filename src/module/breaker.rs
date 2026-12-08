@@ -24,11 +24,13 @@
 //! This wrapper keeps apcore's state machine and filters what reaches it, so
 //! only outcomes that say something about the dependency's health count.
 
-use apcore::context::Context;
-use apcore::errors::ErrorCode;
-use apcore::middleware::circuit_breaker::{CircuitBreakerMiddleware, CircuitBreakerState};
-use apcore::middleware::Middleware;
-use apcore::ModuleError;
+use apcore_kit::core::context::Context;
+use apcore_kit::core::errors::ErrorCode;
+use apcore_kit::core::middleware::circuit_breaker::{
+    CircuitBreakerMiddleware, CircuitBreakerState,
+};
+use apcore_kit::core::middleware::Middleware;
+use apcore_kit::core::ModuleError;
 use async_trait::async_trait;
 
 /// Whether an error says the wrapped dependency is unhealthy.

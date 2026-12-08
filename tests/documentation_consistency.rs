@@ -165,7 +165,7 @@ fn test_user_manual_names_the_wired_circuit_breaker() {
 /// support puts the gate in.
 #[tokio::test]
 async fn test_user_manual_describes_what_the_approval_gate_actually_does() {
-    use apcore::approval::{ApprovalHandler, ApprovalRequest};
+    use apcore_kit::core::approval::{ApprovalHandler, ApprovalRequest};
 
     let gate = callpact::module::ApprovalGate::new();
     let mut request = ApprovalRequest::default();
@@ -287,11 +287,11 @@ fn test_every_document_marks_sse_as_deprecated() {
 /// against a real `Executor`, and only then is the manual required to say so.
 #[tokio::test]
 async fn test_user_manual_states_that_filters_gate_execution() {
-    use apcore::ErrorCode;
+    use apcore_kit::core::ErrorCode;
     use callpact::module::{build_executor, ExecutorOptions, ModuleFilter};
 
     let dir = tempfile::TempDir::new().unwrap();
-    let modules = vec![apcore_surfaces::toolkit::ScannedModule::new(
+    let modules = vec![apcore_kit::toolkit::ScannedModule::new(
         "cli.cp".to_string(),
         "Copy".to_string(),
         serde_json::json!({"type": "object"}),
@@ -506,25 +506,24 @@ fn test_every_dependency_table_states_the_required_version() {
         version.to_string()
     };
 
-    for crate_name in ["apcore", "apcore-surfaces"] {
-        let version = required(crate_name);
+    let crate_name = "apcore-kit";
+    let version = required(crate_name);
 
-        let readme_link = format!("| [{crate_name}](");
-        let readme_version = format!(") {version} |");
-        assert!(
-            readme
-                .lines()
-                .any(|line| line.starts_with(&readme_link) && line.contains(&readme_version)),
-            "README.md must state {crate_name} {version} to match Cargo.toml"
-        );
+    let readme_link = format!("| [{crate_name}](");
+    let readme_version = format!(") {version} |");
+    assert!(
+        readme
+            .lines()
+            .any(|line| line.starts_with(&readme_link) && line.contains(&readme_version)),
+        "README.md must state {crate_name} {version} to match Cargo.toml"
+    );
 
-        // FEATURE_MANIFEST uses a plain table: `| `apcore` | 0.27 | .. |`.
-        let manifest_row = format!("| `{crate_name}` | {version} |");
-        assert!(
-            features.contains(&manifest_row),
-            "docs/FEATURE_MANIFEST.md must state `{manifest_row}` to match Cargo.toml"
-        );
-    }
+    // FEATURE_MANIFEST uses a plain table: `| `apcore-kit` | 0.2.1 | .. |`.
+    let manifest_row = format!("| `{crate_name}` | {version} |");
+    assert!(
+        features.contains(&manifest_row),
+        "docs/FEATURE_MANIFEST.md must state `{manifest_row}` to match Cargo.toml"
+    );
 }
 
 /// The manual's account of an A2A denial must match what a caller is told.
@@ -538,20 +537,20 @@ fn test_every_dependency_table_states_the_required_version() {
 /// text nobody receives.
 #[test]
 fn test_user_manual_matches_the_a2a_denial_a_caller_actually_receives() {
-    let denial = apcore::ModuleError::new(
-        apcore::ErrorCode::ACLDenied,
+    let denial = apcore_kit::core::ModuleError::new(
+        apcore_kit::core::ErrorCode::ACLDenied,
         "Access denied: caller 'None' cannot access module 'cli.cp'".to_string(),
     );
     let manual = include_str!("../docs/user-manual.md");
 
     // Default (no disclosure): a governance code, and the fixed per-class
     // string. This is what a deployment that does NOT set the flag gets.
-    let fixed = apcore_surfaces::a2a::ErrorMapper::to_jsonrpc_error(&denial);
+    let fixed = apcore_kit::a2a::ErrorMapper::to_jsonrpc_error(&denial);
     assert_eq!(fixed.code, -32040, "the access-denied code moved");
     assert_eq!(fixed.message, "Access denied");
 
     // What `callpact a2a` actually serves: the same code, apcore's own reason.
-    let disclosed = apcore_surfaces::a2a::ErrorMapper::to_jsonrpc_error_with(&denial, true);
+    let disclosed = apcore_kit::a2a::ErrorMapper::to_jsonrpc_error_with(&denial, true);
     assert_eq!(disclosed.code, -32040);
     assert_eq!(
         disclosed.message, "Access denied: caller 'None' cannot access module 'cli.cp'",

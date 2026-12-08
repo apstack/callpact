@@ -40,10 +40,10 @@ fn allow_diagnostic(metadata: &tracing::Metadata<'_>, suppress_sdk_calls: bool) 
     // Filter the source, not message text, so explicit RUST_LOG directives
     // cannot re-enable call payloads while the user requests suppression.
     !suppress_sdk_calls
-        || !(metadata.target() == "apcore_surfaces::mcp::server::router"
+        || !(metadata.target() == "apcore_kit::mcp::server::router"
             || metadata
                 .target()
-                .starts_with("apcore_surfaces::mcp::server::router::"))
+                .starts_with("apcore_kit::mcp::server::router::"))
 }
 
 fn resolve_filter(
@@ -178,5 +178,56 @@ mod tests {
             0o700
         );
         assert!(read_log(directory.path()).contains("warning diagnostic"));
+    }
+
+    #[test]
+    fn test_allow_diagnostic_suppresses_kit_mcp_router_when_requested() {
+        let suppressed_dir = tempfile::tempdir().unwrap();
+        let (writer, guard) = file_writer(suppressed_dir.path()).unwrap();
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_writer(writer)
+            .with_env_filter(EnvFilter::new("trace"))
+            .finish()
+            .with(tracing_subscriber::filter::filter_fn(|metadata| {
+                allow_diagnostic(metadata, true)
+            }));
+        tracing::subscriber::with_default(subscriber, || {
+            tracing::error!(target: "apcore_kit::mcp::server::router", "suppressed root");
+            tracing::debug!(
+                target: "apcore_kit::mcp::server::router::dispatch",
+                "suppressed child"
+            );
+            tracing::warn!(target: "apcore_kit::mcp::server", "allowed sibling");
+        });
+        drop(guard);
+
+        let suppressed_log = read_log(suppressed_dir.path());
+        assert!(!suppressed_log.contains("suppressed root"));
+        assert!(!suppressed_log.contains("suppressed child"));
+        assert!(suppressed_log.contains("allowed sibling"));
+
+        let allowed_dir = tempfile::tempdir().unwrap();
+        let (writer, guard) = file_writer(allowed_dir.path()).unwrap();
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_writer(writer)
+            .with_env_filter(EnvFilter::new("trace"))
+            .finish()
+            .with(tracing_subscriber::filter::filter_fn(|metadata| {
+                allow_diagnostic(metadata, false)
+            }));
+        tracing::subscriber::with_default(subscriber, || {
+            tracing::error!(target: "apcore_kit::mcp::server::router", "visible root");
+            tracing::debug!(
+                target: "apcore_kit::mcp::server::router::dispatch",
+                "visible child"
+            );
+        });
+        drop(guard);
+
+        let allowed_log = read_log(allowed_dir.path());
+        assert!(allowed_log.contains("visible root"));
+        assert!(allowed_log.contains("visible child"));
     }
 }

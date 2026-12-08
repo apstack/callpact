@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
-use apcore::{ErrorCode, ModuleError, Registry};
-use apcore_surfaces::toolkit::{
+use apcore_kit::core::{ErrorCode, ModuleError, Registry};
+use apcore_kit::toolkit::{
     validate_effective_proxy_modules, HTTPProxyRegistryWriter, OpenAPIScanner, ScanOptions,
     ScannedModule,
 };
@@ -71,7 +71,7 @@ impl OpenApiArgs {
             !prefix.is_empty()
                 && prefix
                     .split('.')
-                    .all(apcore_surfaces::mcp::openapi_backend::is_legal_segment),
+                    .all(apcore_kit::mcp::openapi_backend::is_legal_segment),
             "--openapi-prefix must be a legal apcore namespace"
         );
         let mut headers = HashMap::new();
@@ -111,7 +111,7 @@ pub(crate) async fn register_operations(
         || !source
             .prefix
             .split('.')
-            .all(apcore_surfaces::mcp::openapi_backend::is_legal_segment)
+            .all(apcore_kit::mcp::openapi_backend::is_legal_segment)
     {
         return Err(import_error(
             "OpenAPI prefix must be a legal apcore namespace",
@@ -151,12 +151,12 @@ async fn load_document(
     source: &OpenApiOptions,
     timeout: f64,
 ) -> Result<serde_json::Value, ModuleError> {
-    let options = apcore_surfaces::toolkit::LoadSpecOptions {
+    let options = apcore_kit::toolkit::LoadSpecOptions {
         headers: Some(source.spec_headers.clone()),
         auth_header_factory: None,
         timeout_secs: timeout,
     };
-    apcore_surfaces::toolkit::load_spec_with_options(&source.source, &options)
+    apcore_kit::toolkit::load_spec_with_options(&source.source, &options)
         .await
         .map_err(|error| import_error(format!("Failed to load OpenAPI: {error}")))
 }
@@ -229,14 +229,14 @@ fn audit_proxy(
 }
 
 struct AuditedProxy {
-    module: Arc<dyn apcore::Module>,
+    module: Arc<dyn apcore_kit::core::Module>,
     id: String,
     audit: Option<Arc<crate::governance::AuditManager>>,
-    annotations: apcore::ModuleAnnotations,
+    annotations: apcore_kit::core::ModuleAnnotations,
 }
 
 #[async_trait::async_trait]
-impl apcore::Module for AuditedProxy {
+impl apcore_kit::core::Module for AuditedProxy {
     fn input_schema(&self) -> serde_json::Value {
         self.module.input_schema()
     }
@@ -246,13 +246,13 @@ impl apcore::Module for AuditedProxy {
     fn description(&self) -> &str {
         self.module.description()
     }
-    fn annotations(&self) -> apcore::ModuleAnnotations {
+    fn annotations(&self) -> apcore_kit::core::ModuleAnnotations {
         self.annotations.clone()
     }
     async fn execute(
         &self,
         input: serde_json::Value,
-        context: &apcore::Context<serde_json::Value>,
+        context: &apcore_kit::core::Context<serde_json::Value>,
     ) -> Result<serde_json::Value, ModuleError> {
         let started = std::time::Instant::now();
         let output = self.module.execute(input, context).await;

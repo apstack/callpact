@@ -33,10 +33,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use apcore::approval::{ApprovalHandler, ApprovalRequest, ApprovalResult};
-use apcore::pipeline::{PipelineState, StepMiddleware};
-use apcore::{ErrorCode, ModuleError};
-use apcore_surfaces::mcp::ElicitationApprovalHandler;
+use apcore_kit::core::approval::{ApprovalHandler, ApprovalRequest, ApprovalResult};
+use apcore_kit::core::pipeline::{PipelineState, StepMiddleware};
+use apcore_kit::core::{ErrorCode, ModuleError};
+use apcore_kit::mcp::ElicitationApprovalHandler;
 use async_trait::async_trait;
 
 use crate::adapter::annotations::{
@@ -176,7 +176,7 @@ fn needs_prompt(request: &ApprovalRequest) -> bool {
 }
 
 pub(crate) fn needs_prompt_for_input(
-    annotations: &apcore::ModuleAnnotations,
+    annotations: &apcore_kit::core::ModuleAnnotations,
     input: &serde_json::Value,
 ) -> bool {
     let extra = &annotations.extra;
@@ -240,7 +240,7 @@ fn no_prompt_reason(module_id: &str) -> String {
 /// Prompt for approval through the connected MCP client, and record the answer.
 ///
 /// Installed by [`build_executor`](crate::module::build_executor) when
-/// `enable_approval` is set and no [`ApprovalStore`](apcore_surfaces::mcp::ApprovalStore)
+/// `enable_approval` is set and no [`ApprovalStore`](apcore_kit::mcp::ApprovalStore)
 /// was supplied. See the module docs for what this adds over
 /// [`ElicitationApprovalHandler`] alone.
 pub struct ApprovalGate {

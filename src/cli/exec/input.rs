@@ -1,7 +1,7 @@
 use std::io::{IsTerminal, Read};
 use std::path::Path;
 
-use apcore::{ErrorCode, ModuleError};
+use apcore_kit::core::{ErrorCode, ModuleError};
 use serde_json::Value;
 
 const MAX_INPUT_BYTES: usize = 1_048_576;

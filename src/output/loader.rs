@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
-use apcore::{ErrorCode, ModuleError};
-use apcore_surfaces::toolkit::{BindingLoadError, BindingLoader, ScannedModule};
+use apcore_kit::core::{ErrorCode, ModuleError};
+use apcore_kit::toolkit::{BindingLoadError, BindingLoader, ScannedModule};
 
 /// Load `ScannedModule`s from the binding files in a directory.
 ///
@@ -525,7 +525,7 @@ mod tests {
     fn test_loader_preserves_the_approval_basis_through_a_binding_round_trip() {
         let dir = TempDir::new().unwrap();
         let mut module = make_test_module("cli.git.push");
-        let mut annotations = apcore::module::ModuleAnnotations {
+        let mut annotations = apcore_kit::core::module::ModuleAnnotations {
             requires_approval: true,
             ..Default::default()
         };

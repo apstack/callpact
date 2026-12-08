@@ -4,8 +4,8 @@ use std::sync::{
     Arc,
 };
 
-use apcore::{ErrorCode, ModuleError};
-use apcore_surfaces::toolkit::ScannedModule;
+use apcore_kit::core::{ErrorCode, ModuleError};
+use apcore_kit::toolkit::ScannedModule;
 use axum::{routing::get, Json, Router};
 use callpact::module::{build_executor_with_openapi, ExecutorOptions, ModuleFilter};
 use callpact::openapi::OpenApiOptions;
@@ -237,12 +237,10 @@ async fn test_mcp_and_a2a_build_with_imported_openapi() {
         .prepare_with_openapi(&source)
         .await
         .unwrap();
-    let (_router, card) = apcore_surfaces::a2a::build_app(
-        apcore_surfaces::a2a::BackendSource::Executor(executor),
-        config,
-    )
-    .await
-    .unwrap();
+    let (_router, card) =
+        apcore_kit::a2a::build_app(apcore_kit::a2a::BackendSource::Executor(executor), config)
+            .await
+            .unwrap();
     let card = serde_json::to_value(card).unwrap();
     assert!(card.to_string().contains("api.get_pet"), "{card}");
 }

@@ -24,8 +24,8 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use apcore::{ErrorCode, ModuleError};
-use apcore_surfaces::mcp::{Authenticator, Identity, JWTAuthenticator};
+use apcore_kit::core::{ErrorCode, ModuleError};
+use apcore_kit::mcp::{Authenticator, Identity, JWTAuthenticator};
 use async_trait::async_trait;
 
 /// The `type` recorded on an [`Identity`] minted from a static bearer token.

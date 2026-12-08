@@ -6,6 +6,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follo
 
 ---
 
+## [0.18.0] - 2026-12-08
+
+### Changed
+
+- Migrated from `apcore` + `apcore-surfaces` to the single `apcore-kit` `0.2.1`
+  dependency, consuming Core types through `apcore_kit::core` (re-exported
+  APCore `0.34.1`) with explicit `core-config` feature selection alongside
+  `a2a`, `cli`, `mcp`, and `http-proxy`.
+- Updated the MCP router diagnostic log filter (`--no-logging` /
+  `--no-log-arguments`) to match `apcore_kit::mcp::server::router`.
+- Aligned the documentation site with APStack branding and updated ecosystem
+  dependency references to APCore Kit.
+
 ## [0.17.0] - 2026-12-05
 
 ### Changed

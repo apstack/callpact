@@ -10,7 +10,7 @@
 
 use std::path::Path;
 
-use apcore_surfaces::toolkit::ScannedModule;
+use apcore_kit::toolkit::ScannedModule;
 use callpact::a2a::A2aServerBuilder;
 use callpact::adapter::CliToolConverter;
 use callpact::models::ScannedCLITool;

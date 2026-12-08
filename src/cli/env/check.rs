@@ -1,7 +1,7 @@
 use super::{entry_path, owned};
 use crate::cli::shim::{Manifest, Route};
 use crate::config::CallPactConfig;
-use apcore_surfaces::toolkit::ScannedModule;
+use apcore_kit::toolkit::ScannedModule;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -580,7 +580,7 @@ fn build_registry(
     manifest: &Manifest,
     config: &CallPactConfig,
     modules: Vec<ScannedModule>,
-) -> anyhow::Result<std::sync::Arc<apcore::Executor>> {
+) -> anyhow::Result<std::sync::Arc<apcore_kit::core::Executor>> {
     let mut options = crate::cli::local::options(
         config,
         &manifest.bindings_dir,
@@ -806,7 +806,7 @@ mod tests {
     #[test]
     fn test_posture_warns_when_also_admits_a_command_the_policy_refuses() {
         let mut destructive = bound("cli.rm", &["rm"]);
-        destructive.annotations = Some(apcore::module::ModuleAnnotations {
+        destructive.annotations = Some(apcore_kit::core::module::ModuleAnnotations {
             destructive: true,
             ..Default::default()
         });

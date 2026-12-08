@@ -180,10 +180,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "apcore-surfaces"
-version = "0.1.1"
+name = "apcore-kit"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d475656c1afad4a73bca574fa0a6cce89b180ee5a415b6e801b8ede16b5ea765"
+checksum = "4a88571e80224c715d1ba5a815b05c15cc8511eb39c3dedc8e0b469d639afbe4"
 dependencies = [
  "a2a-lf",
  "aes-gcm",
@@ -648,11 +648,10 @@ checksum = "1e748733b7cbc798e1434b6ac524f0c1ff2ab456fe201501e6497c8417a4fc33"
 
 [[package]]
 name = "callpact"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "anyhow",
- "apcore",
- "apcore-surfaces",
+ "apcore-kit",
  "assert_cmd",
  "async-trait",
  "axum",

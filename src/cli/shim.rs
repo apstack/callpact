@@ -6,7 +6,7 @@ use crate::config::CallPactConfig;
 use crate::models::ShimContract;
 use crate::module::{ExecutionIo, ModuleFilter, StdinMode};
 use crate::runtime_path::MANIFEST_NAME;
-use apcore_surfaces::toolkit::ScannedModule;
+use apcore_kit::toolkit::ScannedModule;
 use serde::{Deserialize, Serialize};
 
 pub(super) const MANIFEST_VERSION: u32 = 1;
@@ -328,8 +328,11 @@ struct RouteRefusal {
 /// must not be told to treat that as a bug. And `details.layer`: coverage is
 /// decided *before* the ACL is evaluated, so a caller otherwise cannot tell
 /// which of the two gates refused it.
-pub(super) fn coverage_refusal(message: String) -> apcore::ModuleError {
-    let mut error = apcore::ModuleError::new(apcore::ErrorCode::GeneralInvalidInput, message);
+pub(super) fn coverage_refusal(message: String) -> apcore_kit::core::ModuleError {
+    let mut error = apcore_kit::core::ModuleError::new(
+        apcore_kit::core::ErrorCode::GeneralInvalidInput,
+        message,
+    );
     let _ = error
         .details
         .insert("layer".to_string(), serde_json::json!("coverage"));
@@ -715,7 +718,7 @@ fn check_delegated_scope(
     grant: &crate::governance::delegation::Delegation,
     module: &ScannedModule,
     input: &serde_json::Value,
-    context: &apcore::Context<serde_json::Value>,
+    context: &apcore_kit::core::Context<serde_json::Value>,
     directory: &Path,
     audit: &crate::governance::AuditManager,
 ) -> anyhow::Result<crate::module::registry::LocalDelegation> {
@@ -820,7 +823,7 @@ fn build_executor_for_replay(
     children: Option<crate::module::cli_module::PreparedChildren>,
     incoming_approval: Option<crate::module::registry::LocalDelegation>,
     acl: Option<&Path>,
-) -> anyhow::Result<std::sync::Arc<apcore::Executor>> {
+) -> anyhow::Result<std::sync::Arc<apcore_kit::core::Executor>> {
     let options = super::local::options(
         config,
         &manifest.bindings_dir,
@@ -853,7 +856,7 @@ fn build_executor(
     stdin: StdinMode,
     incoming_approval: Option<crate::module::registry::LocalDelegation>,
     acl: Option<&Path>,
-) -> anyhow::Result<std::sync::Arc<apcore::Executor>> {
+) -> anyhow::Result<std::sync::Arc<apcore_kit::core::Executor>> {
     let options = super::local::options(
         config,
         &manifest.bindings_dir,
@@ -893,7 +896,7 @@ pub(super) async fn audit_resolution_refusal(
     name: &str,
     manifest: &Manifest,
     modules: &[ScannedModule],
-    context: &apcore::Context<serde_json::Value>,
+    context: &apcore_kit::core::Context<serde_json::Value>,
     config: &CallPactConfig,
     error: &anyhow::Error,
     duration_ms: u64,
@@ -919,9 +922,9 @@ pub(super) async fn audit_resolution_refusal(
             context.caller_id.as_deref(),
             None,
             if module.is_some() {
-                apcore::ErrorCode::GeneralInvalidInput
+                apcore_kit::core::ErrorCode::GeneralInvalidInput
             } else {
-                apcore::ErrorCode::ModuleNotFound
+                apcore_kit::core::ErrorCode::ModuleNotFound
             },
             duration_ms,
         )
@@ -1201,7 +1204,7 @@ mod tests {
     #[test]
     fn test_coverage_refusal_reports_the_coverage_layer_not_an_internal_error() {
         let error = coverage_refusal("'git log' is not part of the declared surface".into());
-        assert_eq!(error.code, apcore::ErrorCode::GeneralInvalidInput);
+        assert_eq!(error.code, apcore_kit::core::ErrorCode::GeneralInvalidInput);
         assert_eq!(
             error.details.get("layer").and_then(|value| value.as_str()),
             Some("coverage")
@@ -1348,7 +1351,7 @@ mod tests {
     #[test]
     fn test_scanned_refusal_reason_names_the_annotation_the_policy_refused() {
         let mut destructive = module("cli.rm", &["rm"], false);
-        destructive.annotations = Some(apcore::module::ModuleAnnotations {
+        destructive.annotations = Some(apcore_kit::core::module::ModuleAnnotations {
             destructive: true,
             ..Default::default()
         });
@@ -1358,7 +1361,7 @@ mod tests {
         );
 
         let mut open_world = module("cli.git.fetch", &["git", "fetch"], false);
-        open_world.annotations = Some(apcore::module::ModuleAnnotations {
+        open_world.annotations = Some(apcore_kit::core::module::ModuleAnnotations {
             readonly: true,
             open_world: true,
             ..Default::default()

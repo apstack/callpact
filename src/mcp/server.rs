@@ -2,8 +2,8 @@ use std::collections::HashSet;
 use std::io::Write;
 use std::sync::Arc;
 
-use apcore::{ErrorCode, Executor, ModuleError};
-use apcore_surfaces::mcp::{APCoreMCP, ApprovalStore, BackendSource};
+use apcore_kit::core::{ErrorCode, Executor, ModuleError};
+use apcore_kit::mcp::{APCoreMCP, ApprovalStore, BackendSource};
 use serde_json::Value;
 
 use crate::auth::{resolve_auth, AuthOptions, ResolvedAuth};
@@ -451,10 +451,10 @@ impl McpServerBuilder {
     /// another.
     fn apply_optional_wiring(
         self,
-        mut builder: apcore_surfaces::mcp::APCoreMCPBuilder,
+        mut builder: apcore_kit::mcp::APCoreMCPBuilder,
         auth: &ResolvedAuth,
         transport: &str,
-    ) -> apcore_surfaces::mcp::APCoreMCPBuilder {
+    ) -> apcore_kit::mcp::APCoreMCPBuilder {
         if let Some(authenticator) = auth.authenticator() {
             builder = builder.authenticator_arc(authenticator);
         }
@@ -471,7 +471,7 @@ impl McpServerBuilder {
         if let Some(ref prefix) = self.prefix {
             builder = builder.prefix(prefix);
         }
-        // Surfaces installs the scoped handler and status tool on the same executor.
+        // APCore Kit installs the scoped handler and status tool on the same executor.
         if let Some(store) =
             Self::effective_approval_store(self.enable_approval, &self.approval_store)
         {
@@ -656,20 +656,21 @@ impl McpServerBuilder {
     pub fn export_openai_tools(self) -> Result<Vec<Value>, ModuleError> {
         let executor = build_executor(&self.executor_options())?;
 
-        let openai_config = apcore_surfaces::mcp::OpenAIToolsConfig {
+        let openai_config = apcore_kit::mcp::OpenAIToolsConfig {
             embed_annotations: true,
             strict: false,
             tags: self.tags.clone(),
             prefix: self.prefix.clone(),
         };
 
-        apcore_surfaces::mcp::to_openai_tools(BackendSource::Executor(executor), openai_config)
-            .map_err(|e| {
+        apcore_kit::mcp::to_openai_tools(BackendSource::Executor(executor), openai_config).map_err(
+            |e| {
                 ModuleError::new(
                     ErrorCode::GeneralInternalError,
                     format!("Failed to export OpenAI tools: {e}"),
                 )
-            })
+            },
+        )
     }
 }
 
@@ -683,7 +684,7 @@ impl Default for McpServerBuilder {
 mod tests {
     use super::*;
     use crate::output::YamlOutput;
-    use apcore_surfaces::toolkit::ScannedModule;
+    use apcore_kit::toolkit::ScannedModule;
     use serde_json::json;
     use tempfile::TempDir;
 
@@ -857,7 +858,7 @@ mod tests {
         // meta-tool to MCP clients while the Executor never actually gates
         // any call on approval -- nothing would ever create a pending
         // approval for the meta-tool to check.
-        use apcore_surfaces::mcp::InMemoryApprovalStore;
+        use apcore_kit::mcp::InMemoryApprovalStore;
         let store: Arc<dyn ApprovalStore> = Arc::new(InMemoryApprovalStore::new());
 
         assert!(
@@ -873,7 +874,7 @@ mod tests {
 
     #[test]
     fn test_mcp_server_builder_approval_store_without_enable_approval_still_builds() {
-        use apcore_surfaces::mcp::InMemoryApprovalStore;
+        use apcore_kit::mcp::InMemoryApprovalStore;
         let store: Arc<dyn ApprovalStore> = Arc::new(InMemoryApprovalStore::new());
         // enable_approval left at its default (false) — the store must be
         // silently ignored rather than producing an inconsistent server.
@@ -883,7 +884,7 @@ mod tests {
 
     #[test]
     fn test_mcp_server_installs_one_scoped_approval_handler_for_an_approval_acl() {
-        use apcore_surfaces::mcp::InMemoryApprovalStore;
+        use apcore_kit::mcp::InMemoryApprovalStore;
 
         let dir = tempfile::tempdir().unwrap();
         let acl = dir.path().join("acl.yaml");

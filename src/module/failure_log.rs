@@ -1,6 +1,6 @@
 //! A terminal-failure log record that can never carry the call's payload.
 //!
-//! apcore's [`LoggingMiddleware`](apcore::middleware::logging::LoggingMiddleware)
+//! apcore's [`LoggingMiddleware`](apcore_kit::core::middleware::logging::LoggingMiddleware)
 //! bundles two different things into one flag triple. Its `on_error` hook is the
 //! only place a refused call is announced at all, and it announces it *with*
 //! `inputs = ?redacted_inputs` — the complete argument object with only the
@@ -32,9 +32,9 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use apcore::context::Context;
-use apcore::middleware::Middleware;
-use apcore::{ErrorCode, ModuleError};
+use apcore_kit::core::context::Context;
+use apcore_kit::core::middleware::Middleware;
+use apcore_kit::core::{ErrorCode, ModuleError};
 use async_trait::async_trait;
 use serde_json::Value;
 
@@ -273,7 +273,7 @@ impl Middleware for FailureLogMiddleware {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use apcore::ErrorCode;
+    use apcore_kit::core::ErrorCode;
     use serde_json::json;
     use std::time::Duration;
 

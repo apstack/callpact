@@ -1,6 +1,6 @@
 [package]
 name = "callpact"
-version = "0.17.0"
+version = "0.18.0"
 edition = "2021"
 # Compile integration tests together instead of linking one binary per file.
 autotests = false
@@ -18,10 +18,9 @@ categories = ["command-line-utilities", "development-tools"]
 anyhow = "1"
 axum = "0.8"
 async-trait = "0.1"
-apcore = "0.34.1"
-apcore-surfaces = { version = "0.1.1", default-features = false, features = ["a2a", "cli", "mcp", "http-proxy"] }
+apcore-kit = { version = "0.2.1", default-features = false, features = ["core-config", "a2a", "cli", "mcp", "http-proxy"] }
 # RFC 3339 timestamps for the governance audit records apexe writes itself
-# (see `governance::audit`). Already in the graph via apcore; declared here so
+# (see `governance::audit`). Already in the graph via apcore-kit; declared here so
 # the format the audit trail promises has an owner in this manifest.
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 clap = { version = "4", features = ["derive"] }
@@ -75,10 +74,10 @@ opt-level = 3
 # Sign valid and expired credentials for A2A request-path tests.
 jsonwebtoken = "9"
 assert_cmd = "2"
-# Drive the Surfaces A2A router in-process (`tests/a2a_integration.rs`), so
+# Drive the APCore Kit A2A router in-process (`tests/a2a_integration.rs`), so
 # what a refused caller is actually told is asserted over the real request path
 # rather than through the error mapper alone. Already in the graph via
-# Surfaces; declared here because the tests call them directly.
+# apcore-kit; declared here because the tests call them directly.
 http-body-util = "0.1"
 predicates = "3"
 rstest = "0.23"

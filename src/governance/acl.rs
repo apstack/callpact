@@ -1,7 +1,7 @@
 use std::path::Path;
 
-use apcore::{match_pattern, ACLRule, ErrorCode, ModuleError, ACL};
-use apcore_surfaces::toolkit::ScannedModule;
+use apcore_kit::core::{match_pattern, ACLRule, ErrorCode, ModuleError, ACL};
+use apcore_kit::toolkit::ScannedModule;
 use serde::{Deserialize, Serialize};
 
 /// Serializable representation of an ACL config file (rules + default_effect).
@@ -731,7 +731,7 @@ impl AclManager {
         // apcore's own sentinel rather than a second copy of the literal: the
         // value has to agree with what `ACL::check_inner` resolves a `None`
         // caller to, and a private constant here could drift from it silently.
-        const GENERIC_CALLER: &str = apcore::EXTERNAL_CALLER;
+        const GENERIC_CALLER: &str = apcore_kit::core::EXTERNAL_CALLER;
         self.explain_for(GENERIC_CALLER, target_id)
     }
 
@@ -1147,7 +1147,7 @@ mod tests {
             vec!["cli".to_string()],
             format!("exec:///usr/bin/test {id}"),
         );
-        module.annotations = Some(apcore::module::ModuleAnnotations {
+        module.annotations = Some(apcore_kit::core::module::ModuleAnnotations {
             readonly,
             destructive,
             requires_approval: destructive,
@@ -2009,7 +2009,7 @@ mod tests {
         }
 
         // A destructive module is denied for an external caller; audited.
-        let allowed = acl.check(Some(apcore::EXTERNAL_CALLER), "cli.rm", None);
+        let allowed = acl.check(Some(apcore_kit::core::EXTERNAL_CALLER), "cli.rm", None);
         assert!(!allowed);
 
         // `log_acl_decision` offloads its write via a fire-and-forget
@@ -2099,7 +2099,9 @@ mod tests {
 
         for id in ["cli.git.status", "cli.rm", "cli.echo"] {
             let decision = mgr.explain_external(id);
-            let allowed = mgr.acl.check(Some(apcore::EXTERNAL_CALLER), id, None);
+            let allowed = mgr
+                .acl
+                .check(Some(apcore_kit::core::EXTERNAL_CALLER), id, None);
             assert_eq!(
                 decision.effect == "allow",
                 allowed,

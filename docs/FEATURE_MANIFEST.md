@@ -8,7 +8,7 @@ locally, and serves CLI and imported OpenAPI operations through MCP and A2A.
 Configured access controls, approval checks and audit records accompany the
 execution path.
 
-**Version:** 0.17.0
+**Version:** 0.18.0
 
 **Status:** CLI discovery, initialization, binding/Skill generation, local
 module execution, reviewed native argv and PATH shims, MCP/A2A serving, OpenAPI
@@ -194,8 +194,7 @@ src/
 
 | Crate | Version | Usage |
 |-------|---------|-------|
-| `apcore` | 0.34.1 | Module trait, Registry, ACL, ModuleError, ErrorCode, Context, Config |
-| `apcore-surfaces` | 0.1.1 | Toolkit scanning and writers, HTTP proxying, MCP and A2A servers, man pages and module detail formatting |
+| `apcore-kit` | 0.2.1 | Re-exported apcore runtime (Module trait, Registry, ACL, ModuleError, ErrorCode, Context, Config), Toolkit scanning and writers, HTTP proxying, MCP and A2A servers, man pages and module detail formatting |
 
 ## v0.1.0 Features
 
@@ -257,8 +256,7 @@ Additional: ParserPipeline, SubcommandDiscovery, ScanCache, ToolResolver, progra
 
 | Crate | Purpose |
 |-------|---------|
-| `apcore` | Core module system, ACL, errors |
-| `apcore-surfaces` | Toolkit scanning and writers, HTTP proxying, MCP and A2A servers, man pages and module detail formatting |
+| `apcore-kit` | Re-exported apcore runtime (Module trait, Registry, ACL, errors), Toolkit scanning and writers, HTTP proxying, MCP and A2A servers, man pages and module detail formatting |
 | `clap` (derive mode) | CLI argument parsing |
 | `serde` + `serde_json` + `serde_yaml` | Serialization |
 | `tokio` | Async runtime |

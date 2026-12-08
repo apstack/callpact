@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use apcore::{ErrorCode, Executor, ModuleError};
-use apcore_surfaces::a2a::{APCoreA2AConfig, BackendSource};
-use apcore_surfaces::mcp::ApprovalStore;
+use apcore_kit::a2a::{APCoreA2AConfig, BackendSource};
+use apcore_kit::core::{ErrorCode, Executor, ModuleError};
+use apcore_kit::mcp::ApprovalStore;
 
 use crate::auth::ResolvedAuth;
 use crate::module::{build_executor, ExecutorOptions};
@@ -59,7 +59,7 @@ pub struct A2aServerBuilder {
     allow_unauthenticated_bind: bool,
 }
 
-/// The address `apcore_surfaces::a2a::async_serve` will actually listen on.
+/// The address `apcore_kit::a2a::async_serve` will actually listen on.
 #[derive(Debug, PartialEq, Eq)]
 struct BindAddress {
     host: String,
@@ -251,7 +251,7 @@ impl A2aServerBuilder {
     #[allow(clippy::result_large_err)] // Preserve the shared ModuleError boundary.
     pub fn transport_auth(
         &self,
-    ) -> Result<Option<Arc<dyn apcore_surfaces::a2a::Authenticator>>, ModuleError> {
+    ) -> Result<Option<Arc<dyn apcore_kit::a2a::Authenticator>>, ModuleError> {
         let auth = self.resolve_transport_auth()?;
         super::auth::announce_generated_token(&auth);
         Ok(super::auth::adapt(&auth))
@@ -559,14 +559,14 @@ impl A2aServerBuilder {
         &self,
         executor: Arc<Executor>,
         config: APCoreA2AConfig,
-        auth: Option<Arc<dyn apcore_surfaces::a2a::Authenticator>>,
+        auth: Option<Arc<dyn apcore_kit::a2a::Authenticator>>,
     ) -> Result<(axum::Router, serde_json::Value), ModuleError> {
         let logging = executor.find_middleware("logging");
         // Avoid duplicate-name warnings while the SDK installs its own logger.
         if logging.is_some() {
             executor.remove_middleware("logging");
         }
-        let (router, card) = apcore_surfaces::a2a::build_app_with_auth(
+        let (router, card) = apcore_kit::a2a::build_app_with_auth(
             BackendSource::Executor(executor.clone()),
             config,
             auth,
@@ -592,7 +592,7 @@ impl A2aServerBuilder {
     #[allow(clippy::result_large_err)] // Preserve the shared ModuleError boundary.
     fn restore_host_logging(
         executor: &Executor,
-        logging: Option<Arc<dyn apcore::middleware::Middleware>>,
+        logging: Option<Arc<dyn apcore_kit::core::middleware::Middleware>>,
     ) -> Result<(), ModuleError> {
         // Both loggers use "logging". Clear the SDK registrations, then restore
         // the original instance with its priority and configured payload flags.
@@ -748,7 +748,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_a2a_app_preserves_host_logging_configuration() {
-        use apcore_surfaces::toolkit::ScannedModule;
+        use apcore_kit::toolkit::ScannedModule;
         use serde_json::json;
         let directory = tempfile::TempDir::new().unwrap();
         let module = ScannedModule::new(
@@ -838,7 +838,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_a2a_server_builder_enable_approval_with_store_does_not_fail_fast() {
-        use apcore_surfaces::mcp::InMemoryApprovalStore;
+        use apcore_kit::mcp::InMemoryApprovalStore;
 
         let store: Arc<dyn ApprovalStore> = Arc::new(InMemoryApprovalStore::new());
         let result = A2aServerBuilder::new()

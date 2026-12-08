@@ -1,4 +1,4 @@
-# CallPact 0.17.0 Examples
+# CallPact 0.18.0 Examples
 
 Explore governed CLI execution, contract verification and HTTP API import.
 Choose an example based on whether you are operating the `callpact` command or

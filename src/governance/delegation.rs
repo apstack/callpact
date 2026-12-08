@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use apcore_surfaces::toolkit::ScannedModule;
+use apcore_kit::toolkit::ScannedModule;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -168,12 +168,12 @@ impl DelegationPlan {
         module: &str,
         trace: &str,
         audit: Option<&crate::governance::AuditManager>,
-    ) -> Result<DelegationHandle, apcore::ModuleError> {
+    ) -> Result<DelegationHandle, apcore_kit::core::ModuleError> {
         if self.children.iter().any(ChildScope::requires_approval)
             && !self.human_approved.load(Ordering::Acquire)
         {
-            return Err(apcore::ModuleError::new(
-                apcore::ErrorCode::ApprovalDenied,
+            return Err(apcore_kit::core::ModuleError::new(
+                apcore_kit::core::ErrorCode::ApprovalDenied,
                 "Delegation requires a completed human approval for the embedded commands",
             ));
         }
@@ -197,8 +197,8 @@ impl DelegationPlan {
             audit.log_governance_event("child_exec", event);
         }
         result.map_err(|error| {
-            apcore::ModuleError::new(
-                apcore::ErrorCode::ModuleExecuteError,
+            apcore_kit::core::ModuleError::new(
+                apcore_kit::core::ErrorCode::ModuleExecuteError,
                 format!("Delegated approval could not be created: {error}"),
             )
         })

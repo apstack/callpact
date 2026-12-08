@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use apcore::Context;
+use apcore_kit::core::Context;
 use serde_json::{json, Value};
 
 use crate::cli::shim::{Replay, RouteTier};
@@ -16,14 +16,14 @@ enum AclVerdict {
     NotEvaluated,
 }
 
-fn acl_verdict(preflight: &apcore::PreflightResult, loaded: bool) -> AclVerdict {
+fn acl_verdict(preflight: &apcore_kit::core::PreflightResult, loaded: bool) -> AclVerdict {
     if !loaded {
         return AclVerdict::NoAclLoaded;
     }
     match preflight
         .checks
         .iter()
-        .find(|check| check.check == apcore::module::ACL_CHECK_NAME)
+        .find(|check| check.check == apcore_kit::core::module::ACL_CHECK_NAME)
     {
         Some(check) if check.passed => AclVerdict::Allowed,
         Some(_) => AclVerdict::Denied,
@@ -111,8 +111,8 @@ enum ExecutionMode {
 struct PreparedCall {
     module_id: String,
     input: Value,
-    scanned: Option<apcore_surfaces::toolkit::ScannedModule>,
-    executor: std::sync::Arc<apcore::Executor>,
+    scanned: Option<apcore_kit::toolkit::ScannedModule>,
+    executor: std::sync::Arc<apcore_kit::core::Executor>,
     mode: ExecutionMode,
     unmanaged_binary: Option<String>,
     opaque_tail: Option<crate::adapter::argv::OpaqueTail>,
@@ -173,7 +173,7 @@ impl ExecArgs {
         &self,
         config: &CallPactConfig,
         dir: &std::path::Path,
-    ) -> anyhow::Result<Vec<apcore_surfaces::toolkit::ScannedModule>> {
+    ) -> anyhow::Result<Vec<apcore_kit::toolkit::ScannedModule>> {
         let Some(namespace) = self.module_namespace() else {
             return Ok(crate::output::load_modules_from_dir(
                 dir,
@@ -288,7 +288,7 @@ impl ExecArgs {
     fn prepare_module(
         &self,
         options: &ExecutorOptions<'_>,
-        modules: Vec<apcore_surfaces::toolkit::ScannedModule>,
+        modules: Vec<apcore_kit::toolkit::ScannedModule>,
         input: Value,
     ) -> anyhow::Result<PreparedCall> {
         let id = self
@@ -316,7 +316,7 @@ impl ExecArgs {
     async fn prepare_native(
         &self,
         options: &ExecutorOptions<'_>,
-        modules: Vec<apcore_surfaces::toolkit::ScannedModule>,
+        modules: Vec<apcore_kit::toolkit::ScannedModule>,
         config: &CallPactConfig,
         dir: &std::path::Path,
         context: &Context<Value>,
@@ -458,7 +458,7 @@ impl ExecArgs {
         let acl_denied = preflight
             .checks
             .iter()
-            .any(|check| check.check == apcore::module::ACL_CHECK_NAME && !check.passed);
+            .any(|check| check.check == apcore_kit::core::module::ACL_CHECK_NAME && !check.passed);
         let mut result = json!({
             "module_id": call.module_id, "valid": preflight.valid, "mode":call.mode,
             "caller": context.caller_id, "caller_asserted": self.caller.is_some(),
@@ -552,7 +552,7 @@ fn add_sandbox_plan(result: &mut Value, call: &PreparedCall) -> anyhow::Result<(
 
 fn add_command_plan(
     result: &mut Value,
-    scanned: &apcore_surfaces::toolkit::ScannedModule,
+    scanned: &apcore_kit::toolkit::ScannedModule,
     input: &Value,
     io: crate::module::ExecutionIo,
     opaque_tail: Option<crate::adapter::argv::OpaqueTail>,

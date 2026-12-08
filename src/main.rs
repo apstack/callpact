@@ -1,4 +1,4 @@
-use apcore::ModuleError;
+use apcore_kit::core::ModuleError;
 use clap::{ArgMatches, CommandFactory, FromArgMatches};
 
 mod logging;
@@ -15,16 +15,16 @@ fn print_man_page_if_requested(raw_args: &[String]) -> bool {
         .take_while(|arg| arg.as_str() != "--")
         .cloned()
         .collect();
-    if !apcore_surfaces::cli::has_man_flag(&options) {
+    if !apcore_kit::cli::has_man_flag(&options) {
         return false;
     }
     let cmd = Cli::command();
-    let man = apcore_surfaces::cli::build_program_man_page(
+    let man = apcore_kit::cli::build_program_man_page(
         &cmd,
         COMMAND_NAME,
         callpact::VERSION,
         Some(env!("CARGO_PKG_DESCRIPTION")),
-        apcore_surfaces::cli::get_docs_url().as_deref(),
+        apcore_kit::cli::get_docs_url().as_deref(),
     );
     println!("{man}");
     true
@@ -144,7 +144,7 @@ fn restore_sigpipe() {
 fn restore_sigpipe() {}
 
 fn run(format: ErrorFormat) -> anyhow::Result<i32> {
-    apcore_surfaces::cli::set_docs_url(Some(env!("CARGO_PKG_REPOSITORY").to_owned()));
+    apcore_kit::cli::set_docs_url(Some(env!("CARGO_PKG_REPOSITORY").to_owned()));
 
     let raw_os_args: Vec<std::ffi::OsString> = std::env::args_os().collect();
     if callpact::cli::is_entry_invocation(&raw_os_args) {
@@ -213,9 +213,12 @@ fn report_argument_error(error: clap::Error, format: ErrorFormat) -> anyhow::Res
         error.print()?;
     } else {
         report_error(
-            ModuleError::new(apcore::ErrorCode::GeneralInvalidInput, error.to_string())
-                .with_ai_guidance("Run 'callpact <command> --help' to check arguments.")
-                .into(),
+            ModuleError::new(
+                apcore_kit::core::ErrorCode::GeneralInvalidInput,
+                error.to_string(),
+            )
+            .with_ai_guidance("Run 'callpact <command> --help' to check arguments.")
+            .into(),
             format,
         );
     }
@@ -345,7 +348,7 @@ mod tests {
         // every ModuleError carries was never shown, and the fallback
         // branch's Display impl leaked the internal error-code tag instead.
         let module_err = ModuleError::new(
-            apcore::ErrorCode::GeneralInternalError,
+            apcore_kit::core::ErrorCode::GeneralInternalError,
             "failed to create /no/such/dir: Not a directory (os error 20)",
         )
         .with_ai_guidance("Check that the parent path is a directory you can write to.");

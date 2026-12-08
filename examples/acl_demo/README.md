@@ -24,7 +24,7 @@ integrations (see [`axum-apcore/examples/acl_demo`](https://github.com/aiperceiv
    [`callpact::module::build_executor`](../../src/module/registry.rs) with
    [`acl.yaml`](./acl.yaml) attached — the same function `callpact serve --acl`
    and `callpact a2a --acl` call under the hood.
-2. Each call is made with an explicit `apcore::Context` built from an
+2. Each call is made with an explicit `apcore_kit::core::Context` built from an
    `Identity` carrying zero, one, or the `admin` role (`ctx_with_roles`),
    directly against `Executor::call(...)`.
 3. The SDK returns `ACLDenied` for a denied role and `ApprovalDenied` when an

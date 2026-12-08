@@ -8,7 +8,7 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.17.0 |
+| **Version** | 0.18.0 |
 | **Date** | 2026-11-15 |
 | **Platform** | macOS / Linux |
 
@@ -70,10 +70,10 @@ CallPact does not replace a sandbox. The opt-in sandbox delegation introduced in
 modules still run with the host process's privileges. See
 [`sandbox.md`](sandbox.md).
 
-CallPact uses apcore for the shared executor and APCore Surfaces for binding and
+CallPact uses APCore Kit for the re-exported apcore executor, binding and
 OpenAPI helpers, the MCP and A2A adapters, and `--man` pages and module detail
 formatting. See §9.2 for the CallPact audit trail.
-[APCore](https://crates.io/crates/apcore) · [APCore Surfaces](https://crates.io/crates/apcore-surfaces)
+[APCore](https://crates.io/crates/apcore) · [APCore Kit](https://crates.io/crates/apcore-kit)
 
 ---
 
@@ -1527,7 +1527,7 @@ CallPact logs at `info` when apcore's declaration is the one that decided.
 selecting binding files inside that directory is read from the same
 `apcore.yaml`, on the same declared-only terms. There is no callpact config key and
 no default value here: when nothing declares the key, CallPact passes nothing and
-the Surfaces Toolkit loader applies the identical canonical default
+APCore Kit's Toolkit loader applies the identical canonical default
 (`*.binding.yaml`) itself — so there is no second string that could drift. The
 pattern matches the **file name** only; `*` and `?` are the metacharacters, and
 recursion is not expressible through it (CallPact loads one directory,
@@ -2365,7 +2365,7 @@ delivered and names what to use instead. Check your client before turning the
 flag on: against one without elicitation, this is still an unconditional deny
 gate over every `requires_approval` module.
 
-The Surfaces MCP adapter includes the elicitation support that required
+The APCore Kit MCP adapter includes the elicitation support that required
 apcore-mcp **0.18 or later** in the standalone crate. Earlier versions could not
 reach the prompt at all: the `ElicitCallback` lives inside the MCP router, and an
 `ApprovalHandler` built outside it — which is all a CLI entry point can build —
@@ -2375,7 +2375,7 @@ received only the JSON `Context`, whose `data` map holds the string
 *id* in the context instead, which is a `Value`, so the handler can exchange it
 for the live callback.
 
-CallPact wraps the Surfaces MCP `ElicitationApprovalHandler` in its own `ApprovalGate`
+CallPact wraps the APCore Kit MCP `ElicitationApprovalHandler` in its own `ApprovalGate`
 for two things upstream cannot do from where it sits: every refusal is written
 to the audit trail (§9.2) — the approval gate runs ahead of the middleware
 phase, so nothing else in the stack observes it — and a refusal for want of a
@@ -2393,8 +2393,8 @@ module JSON and server calls keep the MCP path.
 
 For approval flows where the approver isn't in the session (e.g. a Slack bot),
 The Rust library's `ExecutorOptions`/`McpServerBuilder`/`A2aServerBuilder` accept an
-`Arc<dyn apcore_surfaces::mcp::ApprovalStore>`. With an enabled store, MCP uses
-the Surfaces scoped approval handler on stdio or Streamable HTTP. A tool call
+`Arc<dyn apcore_kit::mcp::ApprovalStore>`. With an enabled store, MCP uses
+the APCore Kit scoped approval handler on stdio or Streamable HTTP. A tool call
 reports a pending decision with a public approval ID and a private resume
 credential. Resolve the decision using the public ID, then resume the same
 invocation with the private credential. The Core pipeline records a refused
@@ -2660,7 +2660,7 @@ Two consequences worth knowing before choosing:
 > every connection, so responses went round-robin to whichever stream was next
 > and, with two clients connected, **one client received the other's tool
 > output**. apcore-mcp 0.18 scopes a session per connection and emits the
-> `event: endpoint` a spec-compliant MCP SSE client waits for. The Surfaces MCP
+> `event: endpoint` a spec-compliant MCP SSE client waits for. The APCore Kit MCP
 > adapter retains that per-connection routing.
 >
 > SSE is still **deprecated upstream** and CallPact warns at startup. Prefer
@@ -3208,7 +3208,7 @@ the payload in `structuredContent`, with serialized JSON also retained in
 }
 ```
 
-The Surfaces MCP adapter negotiates **`2025-06-18`**,
+The APCore Kit MCP adapter negotiates **`2025-06-18`**,
 retaining `2025-03-26` and `2024-11-05` for legacy clients. On stdio and SSE this
 decision belongs to the live connection.
 Streamable HTTP remains stateless: after initialization, send
@@ -3232,7 +3232,7 @@ unresolved references, mixed dialects and precision-losing JSON numbers are
 rejected without exposing the payload. External schema resources are never fetched.
 
 CallPact gets this implementation through its Cargo dependency.
-[Surfaces MCP adapter](https://surfaces.apstack.org/mcp/)
+[APCore Kit MCP adapter](https://apcore-kit.apstack.org/mcp/)
 
 A client supports both result formats with:
 

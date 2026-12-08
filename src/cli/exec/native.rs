@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use apcore::Context;
-use apcore_surfaces::toolkit::ScannedModule;
+use apcore_kit::core::Context;
+use apcore_kit::toolkit::ScannedModule;
 use serde_json::{json, Value};
 
 use super::UnmanagedPolicy;
@@ -267,7 +267,7 @@ async fn resolve_invocation(
 /// remedy. It deliberately does not mention `env --reload --scanned all`: that
 /// flag configures shims and cannot reach this surface, and an operator who
 /// follows it changes a policy that was never the deciding layer.
-fn coverage_gap_error(name: &str, module_id: Option<&str>) -> apcore::ModuleError {
+fn coverage_gap_error(name: &str, module_id: Option<&str>) -> apcore_kit::core::ModuleError {
     let subject = module_id.map_or_else(
         || format!("Command '{name}' has a binding"),
         |module_id| format!("Command '{name}' has a binding ({module_id})"),
@@ -412,7 +412,7 @@ fn unmanaged_invocation(
         vec!["unmanaged".into()],
         format!("exec://{binary}"),
     );
-    let annotations = apcore::ModuleAnnotations {
+    let annotations = apcore_kit::core::ModuleAnnotations {
         requires_approval: policy == UnmanagedPolicy::Approval,
         open_world: true,
         ..Default::default()

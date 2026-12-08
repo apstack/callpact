@@ -901,8 +901,7 @@ Built on the apcore ecosystem:
 
 | Crate | Role |
 |-------|------|
-| [apcore](https://crates.io/crates/apcore) 0.34.1 | Module trait, Registry, ACL, ModuleError, Context |
-| [apcore-surfaces](https://crates.io/crates/apcore-surfaces) 0.1.1 | Toolkit scanning and writers, HTTP proxying, MCP and A2A servers, man pages and module detail formatting |
+| [apcore-kit](https://crates.io/crates/apcore-kit) 0.2.1 | Re-exported apcore runtime (Module trait, Registry, ACL, ModuleError, Context, Config), Toolkit scanning and writers, HTTP proxying, MCP and A2A servers, man pages and module detail formatting |
 
 ### Adding a Custom Parser
 

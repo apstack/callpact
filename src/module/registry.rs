@@ -7,12 +7,12 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use apcore::middleware::logging::LoggingMiddleware;
-use apcore::middleware::retry::{RetryConfig, RetryMiddleware};
-use apcore::registry::registry::ModuleDescriptor;
-use apcore::{Config, ErrorCode, Executor, ModuleError, Registry};
-use apcore_surfaces::mcp::{ApprovalStore, StorageBackedApprovalHandler};
-use apcore_surfaces::toolkit::ScannedModule;
+use apcore_kit::core::middleware::logging::LoggingMiddleware;
+use apcore_kit::core::middleware::retry::{RetryConfig, RetryMiddleware};
+use apcore_kit::core::registry::registry::ModuleDescriptor;
+use apcore_kit::core::{Config, ErrorCode, Executor, ModuleError, Registry};
+use apcore_kit::mcp::{ApprovalStore, StorageBackedApprovalHandler};
+use apcore_kit::toolkit::ScannedModule;
 
 use crate::module::{ApprovalGate, CliModule, FailureLogMiddleware, HealthOnlyCircuitBreaker};
 use crate::output::load_modules_from_dir;
@@ -279,7 +279,7 @@ fn build_bound_invocation(
         .with_audit(audit.clone())
         .with_sandbox(opts.sandbox.clone());
     let mut descriptor = build_descriptor(scanned);
-    descriptor.output_schema = apcore::Module::output_schema(&module);
+    descriptor.output_schema = apcore_kit::core::Module::output_schema(&module);
     registry.register(&scanned.module_id, Box::new(module), descriptor)?;
     assemble_executor(
         opts,
@@ -384,7 +384,7 @@ pub(crate) fn build_executor_for_replay(
         module = module.with_audit_tier("scanned");
     }
     let mut descriptor = build_descriptor(scanned);
-    descriptor.output_schema = apcore::Module::output_schema(&module);
+    descriptor.output_schema = apcore_kit::core::Module::output_schema(&module);
     let registry = Arc::new(Registry::new());
     registry.register(&scanned.module_id, Box::new(module), descriptor)?;
     assemble_executor(
@@ -491,7 +491,7 @@ fn assemble_executor(
     let config = config_for_timeouts(opts.timeout_ms);
     let mut executor = match (&approval, &audit) {
         (ApprovalWiring::Surface, Some(audit)) => {
-            let mut strategy = apcore::builtin_steps::build_standard_strategy();
+            let mut strategy = apcore_kit::core::builtin_steps::build_standard_strategy();
             strategy.add_step_middleware(Arc::new(super::approval::ScopedApprovalAudit(
                 Arc::clone(audit),
             )));
@@ -534,7 +534,7 @@ fn assemble_executor(
         ApprovalWiring::Host => {
             install_approval_handler(&mut executor, opts, audit, local_io, acl.requires_approval);
         }
-        // Surfaces installs the handler and the MCP polling bridge together.
+        // APCore Kit installs the handler and the MCP polling bridge together.
         ApprovalWiring::Surface => {}
     }
     Ok((Arc::new(executor), acl))
@@ -703,10 +703,13 @@ fn install_acl(
 #[allow(clippy::result_large_err)] // Preserve the shared ModuleError boundary.
 pub(crate) fn validate_approval_backend(
     acl_path: &Path,
-    acl: &apcore::ACL,
+    acl: &apcore_kit::core::ACL,
     enabled: bool,
 ) -> Result<bool, ModuleError> {
-    let requires_approval = acl.rules().iter().any(apcore::ACLRule::approval_required);
+    let requires_approval = acl
+        .rules()
+        .iter()
+        .any(apcore_kit::core::ACLRule::approval_required);
     if requires_approval && !enabled {
         return Err(ModuleError::new(
             ErrorCode::GeneralInvalidInput,
@@ -1000,7 +1003,7 @@ fn register_modules_with_io(
         };
         let module_id = scanned.module_id.clone();
         let mut descriptor = build_descriptor(scanned);
-        descriptor.output_schema = apcore::Module::output_schema(&cli_module);
+        descriptor.output_schema = apcore_kit::core::Module::output_schema(&cli_module);
         if let Err(e) = registry.register(&module_id, Box::new(cli_module), descriptor) {
             tracing::warn!(module_id, error = %e, "Failed to register module");
         }
@@ -1645,8 +1648,8 @@ mod tests {
 
     #[tokio::test]
     async fn test_build_executor_approval_store_makes_calls_non_blocking() {
-        use apcore::module::ModuleAnnotations;
-        use apcore_surfaces::mcp::InMemoryApprovalStore;
+        use apcore_kit::core::module::ModuleAnnotations;
+        use apcore_kit::mcp::InMemoryApprovalStore;
 
         let dir = TempDir::new().unwrap();
         let mut module = ScannedModule::new(

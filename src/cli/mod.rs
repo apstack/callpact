@@ -396,7 +396,7 @@ pub struct ScanArgs {
 #[allow(clippy::result_large_err)] // ModuleError is 184 bytes; acceptable at crate boundary
 pub(crate) fn load_all_modules(
     config: &CallPactConfig,
-) -> anyhow::Result<Vec<apcore_surfaces::toolkit::ScannedModule>> {
+) -> anyhow::Result<Vec<apcore_kit::toolkit::ScannedModule>> {
     Ok(crate::output::load_modules_from_dir(
         &config.bindings_dir,
         config.bindings_pattern.as_deref(),
@@ -509,7 +509,7 @@ impl ScanArgs {
     /// scanned in this run are considered, so a hand-authored binding survives.
     fn prune_stale_bindings(
         &self,
-        written: &[apcore_surfaces::toolkit::ScannedModule],
+        written: &[apcore_kit::toolkit::ScannedModule],
         output_dir: &std::path::Path,
         tools: &std::collections::BTreeSet<String>,
     ) -> anyhow::Result<()> {
@@ -582,7 +582,7 @@ impl ScanArgs {
 
     pub(super) fn write_bindings(
         &self,
-        modules: &[apcore_surfaces::toolkit::ScannedModule],
+        modules: &[apcore_kit::toolkit::ScannedModule],
         output_dir: &std::path::Path,
     ) -> anyhow::Result<()> {
         let yaml_output = crate::output::YamlOutput::new();
@@ -661,7 +661,7 @@ impl ScanArgs {
     /// for a route that no longer existed.
     pub(super) fn write_acl(
         &self,
-        modules: &[apcore_surfaces::toolkit::ScannedModule],
+        modules: &[apcore_kit::toolkit::ScannedModule],
         config: &CallPactConfig,
     ) -> anyhow::Result<()> {
         let acl_path = config.config_dir.join("acl.yaml");
@@ -694,10 +694,7 @@ impl ScanArgs {
         Ok(())
     }
 
-    fn write_skills(
-        &self,
-        modules: &[apcore_surfaces::toolkit::ScannedModule],
-    ) -> anyhow::Result<()> {
+    fn write_skills(&self, modules: &[apcore_kit::toolkit::ScannedModule]) -> anyhow::Result<()> {
         let Some(ref skills_dir) = self.skills_dir else {
             return Ok(());
         };
@@ -727,7 +724,7 @@ impl ScanArgs {
     fn print_results(
         &self,
         results: Vec<crate::models::ScannedCLITool>,
-        modules: &[apcore_surfaces::toolkit::ScannedModule],
+        modules: &[apcore_kit::toolkit::ScannedModule],
     ) -> anyhow::Result<()> {
         match self.format.as_str() {
             "json" => {
@@ -936,10 +933,7 @@ impl ServeArgs {
         }
     }
 
-    fn build_server(
-        &self,
-        config: &CallPactConfig,
-    ) -> anyhow::Result<apcore_surfaces::mcp::APCoreMCP> {
+    fn build_server(&self, config: &CallPactConfig) -> anyhow::Result<apcore_kit::mcp::APCoreMCP> {
         let bindings_dir = self
             .bindings_dir
             .clone()
@@ -1007,9 +1001,9 @@ impl ServeArgs {
         })
     }
 
-    fn serve_options(&self) -> apcore_surfaces::mcp::ServeOptions {
-        apcore_surfaces::mcp::ServeOptions {
-            explorer: apcore_surfaces::mcp::ExplorerOptions {
+    fn serve_options(&self) -> apcore_kit::mcp::ServeOptions {
+        apcore_kit::mcp::ServeOptions {
+            explorer: apcore_kit::mcp::ExplorerOptions {
                 explorer: self.explorer,
                 allow_execute: true,
                 ..Default::default()
@@ -1391,7 +1385,7 @@ impl ListArgs {
     /// denied would be a claim the tool cannot support.
     fn print_path_census(
         &self,
-        modules: &[apcore_surfaces::toolkit::ScannedModule],
+        modules: &[apcore_kit::toolkit::ScannedModule],
         config: &CallPactConfig,
     ) -> anyhow::Result<()> {
         let directories = census::census_directories(&std::env::var_os("PATH").unwrap_or_default());
@@ -1421,7 +1415,7 @@ impl ListArgs {
     /// beside it is the point.
     fn advisory_modules(
         &self,
-        modules: &[apcore_surfaces::toolkit::ScannedModule],
+        modules: &[apcore_kit::toolkit::ScannedModule],
         config: &CallPactConfig,
     ) -> anyhow::Result<Vec<String>> {
         let Some(path) = local::acl_path(self.acl.as_deref(), config)? else {
@@ -1469,7 +1463,7 @@ impl ListArgs {
 
     fn print_diagnostics(
         &self,
-        modules: &[apcore_surfaces::toolkit::ScannedModule],
+        modules: &[apcore_kit::toolkit::ScannedModule],
         config: &CallPactConfig,
     ) -> anyhow::Result<()> {
         let closed = Self::closed_routes(modules);
@@ -1502,7 +1496,7 @@ impl ListArgs {
 
     /// Group every tool's closed routes, as recorded by its last scan.
     fn closed_routes(
-        modules: &[apcore_surfaces::toolkit::ScannedModule],
+        modules: &[apcore_kit::toolkit::ScannedModule],
     ) -> std::collections::BTreeMap<String, Vec<String>> {
         let mut reported: std::collections::BTreeMap<String, Vec<String>> =
             std::collections::BTreeMap::new();
@@ -1553,7 +1547,7 @@ impl ListArgs {
     /// report can never disagree with the startup check.
     fn unmatched_acl_targets(
         &self,
-        modules: &[apcore_surfaces::toolkit::ScannedModule],
+        modules: &[apcore_kit::toolkit::ScannedModule],
         config: &CallPactConfig,
     ) -> anyhow::Result<Option<Vec<crate::governance::UnmatchedTarget>>> {
         let Some(path) = self.resolve_acl_path(config) else {
@@ -1604,7 +1598,7 @@ impl ListArgs {
         &self,
         dir: &std::path::Path,
         pattern: Option<&str>,
-    ) -> anyhow::Result<Vec<apcore_surfaces::toolkit::ScannedModule>> {
+    ) -> anyhow::Result<Vec<apcore_kit::toolkit::ScannedModule>> {
         // An absent directory legitimately means "no modules yet". A load
         // FAILURE (e.g. a corrupt .binding.yaml) must surface, not be masked as
         // an empty list that misleadingly prints "No modules found".
@@ -1633,7 +1627,7 @@ impl ListArgs {
 
     fn print_verbose(
         &self,
-        modules: &[apcore_surfaces::toolkit::ScannedModule],
+        modules: &[apcore_kit::toolkit::ScannedModule],
         config: &CallPactConfig,
     ) -> anyhow::Result<()> {
         let acl_path = self.resolve_acl_path(config);
@@ -1652,7 +1646,7 @@ impl ListArgs {
                 .to_string(),
         };
 
-        let mut sorted: Vec<&apcore_surfaces::toolkit::ScannedModule> = modules.iter().collect();
+        let mut sorted: Vec<&apcore_kit::toolkit::ScannedModule> = modules.iter().collect();
         sorted.sort_by(|a, b| a.module_id.cmp(&b.module_id));
 
         if self.format == "json" {
@@ -1665,7 +1659,7 @@ impl ListArgs {
                 // fields it keeps and how it surfaces `x-` extensions),
                 // instead of dumping this crate's internal `ScannedModule`
                 // layout.
-                let rendered = apcore_surfaces::cli::format_module_detail(&descriptor, "json");
+                let rendered = apcore_kit::cli::format_module_detail(&descriptor, "json");
                 items.push(serde_json::from_str(&rendered)?);
             }
             println!(
@@ -1683,7 +1677,7 @@ impl ListArgs {
             let descriptor = Self::verbose_descriptor(module, acl_manager.as_ref(), &self.caller)?;
             println!(
                 "{}",
-                apcore_surfaces::cli::format_module_detail(&descriptor, "table")
+                apcore_kit::cli::format_module_detail(&descriptor, "table")
             );
         }
         Ok(())
@@ -1694,7 +1688,7 @@ impl ListArgs {
     /// convention for caller-supplied metadata it does not otherwise know
     /// about (see `format_module_detail`'s "Extension Metadata" section).
     fn verbose_descriptor(
-        module: &apcore_surfaces::toolkit::ScannedModule,
+        module: &apcore_kit::toolkit::ScannedModule,
         acl_manager: Option<&crate::governance::AclManager>,
         caller: &str,
     ) -> anyhow::Result<serde_json::Value> {
@@ -1748,10 +1742,7 @@ impl ListArgs {
         Ok(descriptor)
     }
 
-    fn print_modules(
-        &self,
-        modules: &[apcore_surfaces::toolkit::ScannedModule],
-    ) -> anyhow::Result<()> {
+    fn print_modules(&self, modules: &[apcore_kit::toolkit::ScannedModule]) -> anyhow::Result<()> {
         let mut sorted: Vec<_> = modules
             .iter()
             .map(|m| (m.module_id.as_str(), m.description.as_str()))
@@ -2478,7 +2469,7 @@ mod tests {
     fn test_prune_stale_bindings_spares_handwritten_and_unrelated_bindings() {
         let dir = tempfile::TempDir::new().unwrap();
         let module = |id: &str, tool: &str, generated: bool| {
-            let mut module = apcore_surfaces::toolkit::ScannedModule::new(
+            let mut module = apcore_kit::toolkit::ScannedModule::new(
                 id.to_string(),
                 "prune fixture".to_string(),
                 serde_json::json!({"type": "object", "properties": {}}),
@@ -2786,7 +2777,7 @@ mod tests {
     fn test_list_available_only_excludes_modules_with_missing_binaries() {
         let tmp = tempfile::TempDir::new().unwrap();
         let modules = vec![
-            apcore_surfaces::toolkit::ScannedModule::new(
+            apcore_kit::toolkit::ScannedModule::new(
                 "cli.real".to_string(),
                 "Exists".to_string(),
                 serde_json::json!({"type": "object"}),
@@ -2794,7 +2785,7 @@ mod tests {
                 vec!["cli".to_string()],
                 "exec:///bin/echo hello".to_string(),
             ),
-            apcore_surfaces::toolkit::ScannedModule::new(
+            apcore_kit::toolkit::ScannedModule::new(
                 "cli.ghost".to_string(),
                 "Does not exist".to_string(),
                 serde_json::json!({"type": "object"}),
@@ -2905,7 +2896,7 @@ mod tests {
         )
         .unwrap();
 
-        let mut module = apcore_surfaces::toolkit::ScannedModule::new(
+        let mut module = apcore_kit::toolkit::ScannedModule::new(
             "cli.ls".to_string(),
             "List files".to_string(),
             serde_json::json!({"type": "object"}),
@@ -2913,7 +2904,7 @@ mod tests {
             vec!["cli".to_string()],
             "exec:///bin/ls".to_string(),
         );
-        module.annotations = Some(apcore::module::ModuleAnnotations {
+        module.annotations = Some(apcore_kit::core::module::ModuleAnnotations {
             readonly: true,
             ..Default::default()
         });
@@ -2945,7 +2936,7 @@ mod tests {
         )
         .unwrap();
 
-        let module = apcore_surfaces::toolkit::ScannedModule::new(
+        let module = apcore_kit::toolkit::ScannedModule::new(
             "cli.ls".to_string(),
             "List files".to_string(),
             serde_json::json!({"type": "object"}),
@@ -3138,7 +3129,7 @@ mod tests {
             skills_dir: None,
             overlay: None,
         };
-        let modules = vec![apcore_surfaces::toolkit::ScannedModule::new(
+        let modules = vec![apcore_kit::toolkit::ScannedModule::new(
             "cli.echo".to_string(),
             "Echo".to_string(),
             serde_json::json!({"type": "object"}),
@@ -3182,7 +3173,7 @@ mod tests {
             overlay: None,
         };
 
-        let mut readonly_module = apcore_surfaces::toolkit::ScannedModule::new(
+        let mut readonly_module = apcore_kit::toolkit::ScannedModule::new(
             "cli.ls".to_string(),
             "List".to_string(),
             serde_json::json!({"type": "object"}),
@@ -3190,13 +3181,13 @@ mod tests {
             vec!["cli".to_string()],
             "exec:///bin/ls".to_string(),
         );
-        readonly_module.annotations = Some(apcore::module::ModuleAnnotations {
+        readonly_module.annotations = Some(apcore_kit::core::module::ModuleAnnotations {
             readonly: true,
             ..Default::default()
         });
         args.write_acl(&[readonly_module], &config).unwrap();
 
-        let echo_module = apcore_surfaces::toolkit::ScannedModule::new(
+        let echo_module = apcore_kit::toolkit::ScannedModule::new(
             "cli.echo".to_string(),
             "Echo".to_string(),
             serde_json::json!({"type": "object"}),

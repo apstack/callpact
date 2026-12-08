@@ -1,7 +1,7 @@
 use std::path::Path;
 
-use apcore::{ErrorCode, ModuleError};
-use apcore_surfaces::toolkit::{ScannedModule, Verifier, WriteResult, YAMLVerifier, YAMLWriter};
+use apcore_kit::core::{ErrorCode, ModuleError};
+use apcore_kit::toolkit::{ScannedModule, Verifier, WriteResult, YAMLVerifier, YAMLWriter};
 
 /// Version of CallPact's argv and governance schema contract.
 pub(crate) const SCAN_FORMAT_VERSION: u64 = 3;

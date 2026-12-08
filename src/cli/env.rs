@@ -272,7 +272,7 @@ struct CollectedRoutes {
 }
 
 fn collect_routes(
-    modules: &[apcore_surfaces::toolkit::ScannedModule],
+    modules: &[apcore_kit::toolkit::ScannedModule],
     registered: impl Fn(&str) -> bool,
     scanned: super::ScannedPolicy,
     filter: &ModuleFilter,
@@ -1118,12 +1118,8 @@ mod tests {
 
     /// A structurally valid binding with no reviewed overlay, so `eligible`
     /// fails on the contract and the scanned policy decides.
-    fn binding(
-        module_id: &str,
-        command: &str,
-        target: &str,
-    ) -> apcore_surfaces::toolkit::ScannedModule {
-        let mut module = apcore_surfaces::toolkit::ScannedModule::new(
+    fn binding(module_id: &str, command: &str, target: &str) -> apcore_kit::toolkit::ScannedModule {
+        let mut module = apcore_kit::toolkit::ScannedModule::new(
             module_id.into(),
             "shim fixture".into(),
             serde_json::json!({"type": "object"}),
@@ -1176,7 +1172,7 @@ mod tests {
     #[test]
     fn test_also_records_the_annotation_it_overrode() {
         let mut module = binding("cli.rm", "rm", "exec:///bin/ls");
-        module.annotations = Some(apcore::module::ModuleAnnotations {
+        module.annotations = Some(apcore_kit::core::module::ModuleAnnotations {
             destructive: true,
             ..Default::default()
         });
@@ -1201,7 +1197,7 @@ mod tests {
     #[test]
     fn test_also_is_silent_when_the_policy_already_admits_the_module() {
         let mut module = binding("cli.cat", "cat", "exec:///bin/ls");
-        module.annotations = Some(apcore::module::ModuleAnnotations {
+        module.annotations = Some(apcore_kit::core::module::ModuleAnnotations {
             readonly: true,
             open_world: false,
             ..Default::default()

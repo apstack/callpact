@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 
-use apcore::module::ModuleAnnotations;
-use apcore::{ErrorCode, ModuleError};
-use apcore_surfaces::toolkit::{annotations_to_dict, ScannedModule};
+use apcore_kit::core::module::ModuleAnnotations;
+use apcore_kit::core::{ErrorCode, ModuleError};
+use apcore_kit::toolkit::{annotations_to_dict, ScannedModule};
 use serde_json::{Map, Value};
 
 /// Writes Claude Skill files (`SKILL.md`) for scanned modules.
@@ -415,11 +415,11 @@ fn required_names(schema: &Map<String, Value>) -> Vec<String> {
 /// Render the `## Examples` body as a list of sections.
 ///
 /// CallPact's examples are man-page invocation strings carried in
-/// [`apcore::module::ModuleExample::title`] with no inputs or output, so a JSON
+/// [`apcore_kit::core::module::ModuleExample::title`] with no inputs or output, so a JSON
 /// dump of the struct buries the command line among two always-null fields.
 /// Those render as a command-line bullet list; an example that does carry
 /// structured inputs or output keeps its JSON block so nothing is lost.
-fn render_examples(examples: &[apcore::module::ModuleExample]) -> Vec<String> {
+fn render_examples(examples: &[apcore_kit::core::module::ModuleExample]) -> Vec<String> {
     let mut command_lines: Vec<String> = Vec::new();
     let mut structured: Vec<String> = Vec::new();
     for (index, example) in examples.iter().enumerate() {
@@ -441,7 +441,10 @@ fn render_examples(examples: &[apcore::module::ModuleExample]) -> Vec<String> {
 
 /// Render one example that carries inputs or output as a heading plus a JSON
 /// block holding only the fields that are actually populated.
-fn render_structured_example(index: usize, example: &apcore::module::ModuleExample) -> String {
+fn render_structured_example(
+    index: usize,
+    example: &apcore_kit::core::module::ModuleExample,
+) -> String {
     let heading = if example.title.is_empty() {
         format!("### Example {}", index + 1)
     } else {
@@ -615,7 +618,7 @@ fn code_span(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use apcore::module::ModuleExample;
+    use apcore_kit::core::module::ModuleExample;
     use serde_json::json;
     use tempfile::TempDir;
 

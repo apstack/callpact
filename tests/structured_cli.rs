@@ -1,4 +1,4 @@
-use apcore_surfaces::toolkit::ScannedModule;
+use apcore_kit::toolkit::ScannedModule;
 use assert_cmd::Command;
 use serde_json::{json, Value};
 use tempfile::TempDir;

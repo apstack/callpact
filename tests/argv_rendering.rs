@@ -410,7 +410,7 @@ fn test_option_like_values_stay_refused_without_the_marker() {
     )
     .expect_err("without the marker the guard must still refuse");
 
-    assert_eq!(err.code, apcore::ErrorCode::GeneralInvalidInput);
+    assert_eq!(err.code, apcore_kit::core::ErrorCode::GeneralInvalidInput);
     assert!(
         err.message.contains("Element 0 of parameter 'expression'"),
         "the message must name the offending element: {}",

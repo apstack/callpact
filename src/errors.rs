@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use apcore::{ErrorCode, ModuleError};
+use apcore_kit::core::{ErrorCode, ModuleError};
 use thiserror::Error;
 
 /// Presentation of CLI failures on stderr; successful output is unaffected.
@@ -345,7 +345,7 @@ mod tests {
 
     #[test]
     fn test_apcore_types_accessible() {
-        use apcore::{ErrorCode, ModuleError};
+        use apcore_kit::core::{ErrorCode, ModuleError};
         let err = ModuleError::new(ErrorCode::GeneralInternalError, "test");
         assert_eq!(err.code, ErrorCode::GeneralInternalError);
         assert_eq!(err.message, "test");
