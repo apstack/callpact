@@ -1,6 +1,7 @@
 use std::path::Path;
 
-use apcore_kit::core::{match_pattern, ACLRule, ErrorCode, ModuleError, ACL};
+use apcore_kit::config::{ACLRule, ACL};
+use apcore_kit::core::{match_pattern, ErrorCode, ModuleError};
 use apcore_kit::toolkit::ScannedModule;
 use serde::{Deserialize, Serialize};
 
@@ -113,7 +114,7 @@ impl AclManager {
     /// Load ACL from a YAML config file.
     #[allow(clippy::result_large_err)] // ModuleError is 184 bytes; acceptable at crate boundary
     pub fn from_config(config_path: &Path) -> Result<Self, ModuleError> {
-        let acl = ACL::load(&config_path.to_string_lossy()).map_err(|e| {
+        let acl = ACL::load(config_path).map_err(|e| {
             // `GeneralInvalidInput`, not `GeneralInternalError`: every way
             // `ACL::load` fails is a problem with the file the operator pointed
             // `--acl` at, not a fault inside apexe. Since apcore 0.29 that

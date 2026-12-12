@@ -7,10 +7,11 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use apcore_kit::core::middleware::logging::LoggingMiddleware;
-use apcore_kit::core::middleware::retry::{RetryConfig, RetryMiddleware};
+use apcore_kit::runtime::LoggingMiddleware;
+use apcore_kit::runtime::{RetryConfig, RetryMiddleware};
 use apcore_kit::core::registry::registry::ModuleDescriptor;
-use apcore_kit::core::{Config, ErrorCode, Executor, ModuleError, Registry};
+use apcore_kit::config::{compile_executor_settings, Config};
+use apcore_kit::core::{ErrorCode, Executor, ModuleError, Registry};
 use apcore_kit::mcp::{ApprovalStore, StorageBackedApprovalHandler};
 use apcore_kit::toolkit::ScannedModule;
 
@@ -451,14 +452,22 @@ pub(crate) async fn build_openapi_executor_with_approval(
 fn config_for_timeouts(timeout_ms: u64) -> Config {
     let mut config = Config::default();
     if timeout_ms == 0 {
-        config.executor.default_timeout = 0;
-        config.executor.global_timeout = 0;
+        config.set("executor.default_timeout", 0.into()).expect("valid timeout key");
+        config.set("executor.global_timeout", 0.into()).expect("valid timeout key");
     } else {
-        config.executor.default_timeout = timeout_ms.saturating_add(1_000);
-        config.executor.global_timeout = config
-            .executor
-            .global_timeout
-            .max(timeout_ms.saturating_mul(2));
+        config
+            .set("executor.default_timeout", timeout_ms.saturating_add(1_000).into())
+            .expect("valid timeout key");
+        let current = config
+            .get("executor.global_timeout")
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(0);
+        config
+            .set(
+                "executor.global_timeout",
+                current.max(timeout_ms.saturating_mul(2)).into(),
+            )
+            .expect("valid timeout key");
     }
     config
 }
@@ -495,9 +504,13 @@ fn assemble_executor(
             strategy.add_step_middleware(Arc::new(super::approval::ScopedApprovalAudit(
                 Arc::clone(audit),
             )));
-            Executor::with_strategy(registry, config, strategy)
+            let settings = compile_executor_settings(&config)?;
+            Executor::with_settings_and_strategy(registry, settings, strategy)
         }
-        _ => Executor::new(registry, config),
+        _ => {
+            let settings = compile_executor_settings(&config)?;
+            Executor::with_settings(registry, settings)
+        }
     };
     install_middleware(&executor, opts, audit.clone());
     let acl = install_acl(
@@ -623,7 +636,7 @@ fn install_middleware(
         }
     }
     if opts.enable_retry {
-        let retry = RetryMiddleware::new(RetryConfig::default());
+        let retry = RetryMiddleware::new(RetryConfig::default(), 100);
         if let Err(e) = executor.use_middleware(Box::new(retry)) {
             tracing::warn!(error = %e, "Failed to add RetryMiddleware");
         }
@@ -648,6 +661,53 @@ fn install_middleware(
 /// installed module set, which is the surface where the answer means
 /// something. Fatal findings (a target that is a typo of a registered id) are
 /// still refused on every surface.
+/// Temporary 0.3 bridge: Core still accepts a legacy `AclProvider` while
+/// CallPact moves to the governed `ACLAuthorizer`. This keeps CallPact's
+/// existing ACL/middleware behavior during the layer migration.
+#[derive(Debug)]
+struct LegacyAclProvider(apcore_kit::config::ACL);
+
+#[async_trait::async_trait]
+impl apcore_kit::core::acl_provider::AclProvider for LegacyAclProvider {
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+
+    fn check_access(
+        &self,
+        caller_id: Option<&str>,
+        target_id: &str,
+        context: Option<&apcore_kit::core::Context<serde_json::Value>>,
+        inputs: Option<&serde_json::Value>,
+    ) -> apcore_kit::core::acl_provider::AccessDecision {
+        let projection = inputs.map(apcore_kit::config::GovernanceProjection::from_arguments);
+        self.0.check_access(caller_id, target_id, context, projection.as_ref()).into()
+    }
+
+    async fn check_access_async(
+        &self,
+        caller_id: Option<&str>,
+        target_id: &str,
+        context: Option<&apcore_kit::core::Context<serde_json::Value>>,
+        inputs: Option<&serde_json::Value>,
+    ) -> apcore_kit::core::acl_provider::AccessDecision {
+        let projection = inputs.map(apcore_kit::config::GovernanceProjection::from_arguments);
+        self.0
+            .async_check_access(caller_id, target_id, context, projection.as_ref())
+            .await
+            .into()
+    }
+
+    fn evaluate_visibility(
+        &self,
+        caller_id: Option<&str>,
+        target_id: &str,
+        context: Option<&apcore_kit::core::Context<serde_json::Value>>,
+    ) -> Option<apcore_kit::core::capability::AccessHint> {
+        self.0.evaluate_visibility(caller_id, target_id, context)
+    }
+}
+
 #[allow(clippy::result_large_err)] // ModuleError is the crate-wide domain error
 fn install_acl(
     executor: &mut Executor,
@@ -691,7 +751,7 @@ fn install_acl(
     use sha2::{Digest, Sha256};
     let policy = serde_json::json!([acl.default_effect(), acl.rules()]);
     let policy_digest = Some(format!("{:x}", Sha256::digest(policy.to_string())));
-    executor.set_acl(acl);
+    executor.set_acl(LegacyAclProvider(acl));
     tracing::info!(acl = %acl_path.display(), "ACL enforcement active");
     Ok(AclSummary {
         requires_approval,
@@ -703,13 +763,13 @@ fn install_acl(
 #[allow(clippy::result_large_err)] // Preserve the shared ModuleError boundary.
 pub(crate) fn validate_approval_backend(
     acl_path: &Path,
-    acl: &apcore_kit::core::ACL,
+    acl: &apcore_kit::config::ACL,
     enabled: bool,
 ) -> Result<bool, ModuleError> {
     let requires_approval = acl
         .rules()
         .iter()
-        .any(apcore_kit::core::ACLRule::approval_required);
+        .any(apcore_kit::config::ACLRule::approval_required);
     if requires_approval && !enabled {
         return Err(ModuleError::new(
             ErrorCode::GeneralInvalidInput,
@@ -822,7 +882,7 @@ fn install_approval_handler(
 /// contains and never in whether there is one.
 fn install_logging_middleware(executor: &Executor, log_arguments: bool) {
     // (log_inputs, log_outputs, log_errors) — all three are the payload.
-    let logging = LoggingMiddleware::new(log_arguments, log_arguments, log_arguments);
+    let logging = LoggingMiddleware::with_options(100, log_arguments, log_arguments, log_arguments);
     if let Err(e) = executor.use_middleware(Box::new(logging)) {
         tracing::warn!(error = %e, "Failed to add LoggingMiddleware");
     }
@@ -1062,7 +1122,7 @@ mod tests {
 
     /// Install the middleware stack for `opts` and name what landed.
     fn installed_middleware(opts: &ExecutorOptions<'_>) -> Vec<String> {
-        let executor = Executor::new(Registry::new(), Config::default());
+        let executor = Executor::new_default(Registry::new());
         let audit = opts
             .audit_path
             .map(|p| Arc::new(crate::governance::AuditManager::new(p)));
@@ -1502,15 +1562,15 @@ mod tests {
     #[test]
     fn test_zero_timeout_disables_the_pipeline_deadlines() {
         let config = config_for_timeouts(0);
-        assert_eq!(config.executor.default_timeout, 0);
-        assert_eq!(config.executor.global_timeout, 0);
+        assert_eq!(config.get("executor.default_timeout").and_then(serde_json::Value::as_u64), Some(0));
+        assert_eq!(config.get("executor.global_timeout").and_then(serde_json::Value::as_u64), Some(0));
     }
 
     #[test]
     fn test_a_configured_timeout_keeps_its_grace_over_the_module_timer() {
         let config = config_for_timeouts(5_000);
-        assert_eq!(config.executor.default_timeout, 6_000);
-        assert!(config.executor.global_timeout >= 10_000);
+        assert_eq!(config.get("executor.default_timeout").and_then(serde_json::Value::as_u64), Some(6_000));
+        assert!(config.get("executor.global_timeout").and_then(serde_json::Value::as_u64).unwrap_or(0) >= 10_000);
     }
 
     #[test]
@@ -1689,11 +1749,11 @@ mod tests {
         // Regression: Config::default() capped every configured timeout at
         // 30 s and made the outer apcore timer fire before CliModule's own.
         let config = config_for_timeouts(45_000);
-        assert_eq!(config.executor.default_timeout, 46_000);
-        assert!(config.executor.global_timeout >= 90_000);
+        assert_eq!(config.get("executor.default_timeout").and_then(serde_json::Value::as_u64), Some(46_000));
+        assert!(config.get("executor.global_timeout").and_then(serde_json::Value::as_u64).unwrap_or(0) >= 90_000);
         // `0` asks for no bound at all, so apcore's own 30 s / 60 s defaults
         // must not survive behind it.
-        assert_eq!(config_for_timeouts(0).executor.default_timeout, 0);
-        assert_eq!(config_for_timeouts(0).executor.global_timeout, 0);
+        assert_eq!(config_for_timeouts(0).get("executor.default_timeout").and_then(serde_json::Value::as_u64), Some(0));
+        assert_eq!(config_for_timeouts(0).get("executor.global_timeout").and_then(serde_json::Value::as_u64), Some(0));
     }
 }

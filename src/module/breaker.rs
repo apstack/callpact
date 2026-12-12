@@ -26,9 +26,7 @@
 
 use apcore_kit::core::context::Context;
 use apcore_kit::core::errors::ErrorCode;
-use apcore_kit::core::middleware::circuit_breaker::{
-    CircuitBreakerMiddleware, CircuitBreakerState,
-};
+use apcore_kit::runtime::{CircuitBreakerMiddleware, CircuitBreakerState};
 use apcore_kit::core::middleware::Middleware;
 use apcore_kit::core::ModuleError;
 use async_trait::async_trait;
@@ -216,7 +214,7 @@ mod tests {
                 .await
                 .expect_err("the active invocation owns the slot")
                 .code,
-            ErrorCode::CircuitBreakerOpen
+            ErrorCode::official("CIRCUIT_BREAKER_OPEN")
         );
         drop(probe);
         breaker
@@ -279,7 +277,7 @@ mod tests {
                 .await
                 .expect_err("an open circuit rejects")
                 .code,
-            ErrorCode::CircuitBreakerOpen
+            ErrorCode::official("CIRCUIT_BREAKER_OPEN")
         );
     }
 
@@ -311,7 +309,7 @@ mod tests {
         let rejected = breaker.before("cli.ls", json!({}), &context()).await;
         assert_eq!(
             rejected.expect_err("an open circuit rejects").code,
-            ErrorCode::CircuitBreakerOpen
+            ErrorCode::official("CIRCUIT_BREAKER_OPEN")
         );
     }
 

@@ -419,7 +419,7 @@ async fn test_repeated_validation_refusals_do_not_trip_the_breaker() {
             .expect_err("conflicting flags must be refused");
         assert_ne!(
             err.code,
-            apcore_kit::core::ErrorCode::CircuitBreakerOpen,
+            apcore_kit::core::ErrorCode::official("CIRCUIT_BREAKER_OPEN"),
             "a validation refusal must not become a breaker trip: {err:?}"
         );
     }

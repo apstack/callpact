@@ -1,6 +1,6 @@
 //! A terminal-failure log record that can never carry the call's payload.
 //!
-//! apcore's [`LoggingMiddleware`](apcore_kit::core::middleware::logging::LoggingMiddleware)
+//! apcore's [`LoggingMiddleware`](apcore_kit::runtime::LoggingMiddleware)
 //! bundles two different things into one flag triple. Its `on_error` hook is the
 //! only place a refused call is announced at all, and it announces it *with*
 //! `inputs = ?redacted_inputs` — the complete argument object with only the

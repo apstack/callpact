@@ -18,7 +18,7 @@ categories = ["command-line-utilities", "development-tools"]
 anyhow = "1"
 axum = "0.8"
 async-trait = "0.1"
-apcore-kit = { version = "0.2.1", default-features = false, features = ["core-config", "a2a", "cli", "mcp", "http-proxy"] }
+apcore-kit = { version = "0.3.0-rc.0", default-features = false, features = ["config", "a2a", "cli", "mcp-openai", "mcp-host", "http-proxy"] }
 # RFC 3339 timestamps for the governance audit records apexe writes itself
 # (see `governance::audit`). Already in the graph via apcore-kit; declared here so
 # the format the audit trail promises has an owner in this manifest.
