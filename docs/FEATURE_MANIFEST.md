@@ -233,13 +233,13 @@ Additional: ParserPipeline, SubcommandDiscovery, ScanCache, ToolResolver, progra
   receive object `outputSchema` and redacted `structuredContent`, with JSON text
   retained for compatibility. HTTP selects the format per protocol-version header.
 - Explorer UI (HTTP transports)
-- Transport authentication is a first-class CLI surface (`--auth token|jwt|none`, `--auth-token`, `--jwt-secret`), required by default on the HTTP-family transports; a non-loopback bind without an explicit acknowledgement (`--allow-unauthenticated-bind`) refuses to start. See `docs/user-manual.md` §9.
+- Transport authentication is mandatory on every network surface (`--auth token|jwt`, `--auth-token`, `--jwt-secret`, `--acl`, fail-closed audit). `--auth none` is refused; `--allow-unauthenticated-bind` is retained only for parse compatibility. See `docs/user-manual.md` §9.
 
 ### Governance (v0.1.0 rewritten, extended through v0.7.0)
-- `AclManager`: wraps `apcore::ACL`, generates default rules from annotations; fails closed when a configured ACL is missing/malformed. **Opt-in** — a server started without `--acl` enforces no access control
-- `AuditManager`: CallPact's own append-only JSONL trail (log `0o600`); records executions, refusals (`event`, `trace_id`, `caller_id`, `error_code`) and ACL allow/deny decisions. No input values, hashed or otherwise — see user-manual §9.2
+- `AclManager`: wraps the Kit ACL, generates default rules from annotations, and feeds Core's governed `ACLAuthorizer`; fails closed when a configured ACL is missing/malformed. **Network serving requires `--acl`** — omitting it refuses to start.
+- `AuditManager`: CallPact's own append-only JSONL trail (log `0o600`); records executions, refusals (`event`, `trace_id`, `caller_id`, `error_code`), ACL allow/deny decisions, and Core's governed intent/outcome records as `event: "governed_audit"`. No input or output values, hashed or otherwise — see user-manual §9.2
 - `PathGuard` (v0.7.0): resolves every argument the schema types `x-apexe-path` and checks it against two compiled-in baselines — system paths bind writers, credential paths bind readers and writers alike. **Always-on, no flag.** `config.yaml` extends it with `additional_denied_paths` and relaxes it with `allowed_paths`; `callpact paths` reports the installed boundary
-- `ApprovalGate`: weighs actual escalating inputs and audits refusals. Local execution installs it automatically. MCP interactive approval is opt-in via `--enable-approval`; approval stores can be supplied through the MCP/A2A library builders
+- `ApprovalGate`: weighs actual escalating inputs and audits refusals. It is wrapped as a Core `GovernedApprovalHandler`; store-backed approvals use Kit's governed verify/consume path. Local execution installs it automatically. MCP interactive approval is opt-in via `--enable-approval`; approval stores can be supplied through the MCP/A2A library builders
 - CLI process controls: always-on in `module/executor.rs` and `module/io.rs` — env scrubbing, direct argv, captured output cap, timeout + `kill_on_drop`, plus option-injection, control-character and `x-apexe-exec` guards. Captured execution is bounded by `default_timeout`; local passthrough is unbounded by default (`local_timeout: 0`) because the caller owns a terminal. Native streams are inherited. Normal execution is unsandboxed by default; `governance::sandbox` adds opt-in per-module confinement in 0.15.0 (see below and [`sandbox.md`](sandbox.md)).
 
 ## Tool Overlays & Variant Detection (v0.4.0, extended in v0.5.0)

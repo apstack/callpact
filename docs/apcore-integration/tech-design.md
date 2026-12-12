@@ -36,11 +36,11 @@
 >   NUL and five line terminators (which would corrupt the audit trail's
 >   framing), and any parameter marked `x-apexe-exec`. See F2 §3.1.
 > - **Transport auth is a first-class CLI surface, not a library-API concern.**
->   `--auth token|jwt|none`, `--auth-token`, `--jwt-secret`, and
->   `--allow-unauthenticated-bind`; required by default on the HTTP-family MCP
->   transports, and a non-loopback bind with no credential refuses to start.
->   `callpact a2a` uses token/JWT authentication and binds loopback by default. See F4 §4.1
->   and user-manual §10.
+>   `--auth token|jwt`, `--auth-token`, `--jwt-secret`, plus `--acl` and a
+>   fail-closed audit sink; required on every network MCP/A2A surface.
+>   `--auth none` is refused. `--allow-unauthenticated-bind` is retained only
+>   for parse compatibility. `callpact a2a` binds loopback by default. See F4
+>   §4.1 and user-manual §10.
 > - **`governance` holds three modules, not two.** `acl`, `audit`, and
 >   `path_guard` — the last added in 0.7.0, always-on with no flag, checking
 >   every argument the schema types as a filesystem path. It is the largest

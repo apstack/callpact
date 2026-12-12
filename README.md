@@ -235,7 +235,8 @@ callpact serve --show-config cursor --acl ~/.callpact/acl.yaml
 - **Serve through MCP and A2A** — Share the executor across both protocols. MCP
   offers stdio, streamable HTTP, legacy SSE, structured results, an Explorer UI,
   client configuration snippets and optional metrics. HTTP-family transports
-  require token authentication by default; JWT supports caller identities and roles.
+  require authentication; `--auth none` is refused. JWT supports caller
+  identities and roles.
 - **Import HTTP APIs** — Load OpenAPI 3.0/3.1 JSON or YAML from a file or URL at
   server startup. CLI and API modules share validation, filters, configured ACLs
   and audit records. Specification-fetch, upstream API and client credentials
@@ -425,11 +426,13 @@ callpact serve --prefix cli.git --acl ~/.callpact/acl.yaml # Serve only git tool
 callpact serve --no-log-arguments --acl ~/.callpact/acl.yaml # Drop argument payloads from every log event, errors included
 ```
 
-> HTTP/SSE transports require a bearer token by default; a token is generated
-> and written to stderr at startup on a loopback bind (not through the log
-> pipeline, so `--log-level warn` still shows it). `--auth none` on a non-loopback
-> bind refuses to start without `--allow-unauthenticated-bind`. stdio is
-> unaffected. See [`docs/user-manual.md`](docs/user-manual.md).
+> HTTP/SSE and A2A require a bearer token; a token is generated and written to
+> stderr at startup on a loopback bind (not through the log pipeline, so
+> `--log-level warn` still shows it). Every network surface also requires an
+> ACL and a fail-closed audit sink. `--auth none` is refused on every network
+> surface; `--allow-unauthenticated-bind` is retained only for parse
+> compatibility. stdio is unaffected. See
+> [`docs/user-manual.md`](docs/user-manual.md).
 
 Import an OpenAPI document alongside scanned CLI tools:
 

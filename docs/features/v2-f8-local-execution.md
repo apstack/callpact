@@ -139,13 +139,13 @@ governance decision inspectable from a terminal, without standing up a server an
 
 ### 3.2 ACL default policy
 
-[`install_acl`](../../src/module/registry.rs) attaches nothing when
+[`load_acl`](../../src/module/registry.rs) attaches nothing when
 `opts.acl_path` is `None`, so a local `local` principal has no effect unless an
 ACL is actually loaded. The rule for `exec`:
 
 | Situation | Behaviour |
 |---|---|
-| `--acl <PATH>` given | Load it. Missing or malformed is a hard failure (existing `install_acl` semantics). |
+| `--acl <PATH>` given | Load it. Missing or malformed is a hard failure (existing `load_acl` semantics). |
 | No flag, `<config_dir>/acl.yaml` exists | **Load it and enforce it.** |
 | No flag, that file is malformed | **Fail closed.** A policy that exists and cannot be read is not the same as no policy. |
 | No flag, that file is absent | Run without access control and record a warning; `--log-stderr` also displays it. |

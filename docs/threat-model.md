@@ -155,10 +155,11 @@ The direction of that failure mode matters: an unclassified command is
 **refused**, not permitted. See §5.2 for the case where it does not hold.
 
 **"Fail-closed" describes the loaded policy, not CallPact's default state.**
-`install_acl` returns early when no `--acl` path is given, so a server started
-without the flag enforces no access control at all. What *is* fail-closed about
-the flag itself: passing `--acl` with a path that does not exist refuses to
-start rather than continuing unguarded. See §5.3.
+`load_acl` returns early only for local execution when no `--acl` path is given.
+A network server started without the flag now refuses to start, because APCore
+Kit 0.3 requires a non-permissive authorizer. What *is* fail-closed about the
+flag itself: passing `--acl` with a path that does not exist refuses to start
+rather than continuing unguarded. See §5.3.
 
 ### 4.5 Environment policy
 
@@ -744,9 +745,9 @@ backend is available. `advisory` is a diagnostic, not a run mode.
    The path guard (§4.8) needs no wiring: it is on by default on every surface.
    Extend it with `additional_denied_paths` if this deployment has data
    directories worth the same protection.
-5. Keep `--auth` at its default on HTTP transports. A non-loopback bind with no
-   credential refuses to start unless explicitly acknowledged; do not acknowledge
-   it casually.
+5. Keep `--auth` at its default (`token`) or use `jwt`. Network serving always
+   requires authentication; `--auth none` is refused. The old
+   `--allow-unauthenticated-bind` acknowledgement no longer unlocks it.
 6. Ship `audit.jsonl` somewhere the agent cannot write, and know what it does and
    does not contain (§5.5).
 7. Re-review the ACL after every `callpact scan`. A rescan merges freshly generated

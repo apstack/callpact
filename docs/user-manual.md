@@ -2128,10 +2128,13 @@ An operator can grant a narrowly selected module by adding it to an allow rule;
 place narrow deny rules before broad allow rules because evaluation is
 first-match-wins.
 
-`--acl` is the switch that attaches the policy to the Executor. Omitting it
-does not mean “use the generated default”; it means no ACL is enforced. The
+`--acl` is the switch that attaches the policy to the Executor. For local
+`callpact exec` and shim execution, omitting it means no ACL is enforced; the
 path guard remains active either way, so a path-typed argument still cannot
-write a protected system location or read a credential store.
+write a protected system location or read a credential store. For
+`callpact serve` and `callpact a2a`, network serving **requires** `--acl`:
+omitting it refuses to start, because APCore Kit 0.3 requires a non-permissive
+authorizer on every network surface.
 
 > **Current served-identity limitation:** `callpact serve` and `callpact a2a` do not
 > populate a distinct `Identity` or role set for each network caller. Rules
@@ -2891,7 +2894,7 @@ uses. **Approval** is the one exception: `callpact serve` offers
 decision (§9.6), while `callpact a2a` has no such flag at all — A2A has no
 elicitation transport, so a prompt could never be delivered over it — approval on A2A is
 library-only (supply an `ApprovalStore` to `A2aServerBuilder`).
-A2A uses bearer token authentication by default; it also supports JWT.
+A2A requires bearer token authentication; it also supports JWT.
 
 > **Wire compatibility:** The current SDK advertises JSONRPC 1.0 in its
 > Agent Card but does not support the complete A2A 1.0 interface. Startup

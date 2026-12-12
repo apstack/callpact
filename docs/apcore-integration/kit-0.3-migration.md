@@ -87,6 +87,19 @@ Kit verification:
 2607 lib tests + 1269 integration tests
 ```
 
+## Before merging or releasing
+
+The migration branch currently resolves `apcore` and `apcore-kit` from the local
+candidate worktrees (`Cargo.lock` has no registry source or checksum). After the
+candidates are published:
+
+```bash
+cargo update -p apcore -p apcore-kit
+```
+
+Commit the resulting registry lock and rerun the suite before merging. A
+path-patched lock is not a valid release artifact.
+
 ## Remaining before final 0.35 / 0.3
 
 - FlowVane host migration.
