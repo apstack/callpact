@@ -845,8 +845,8 @@ pub struct ServeArgs {
     #[arg(long, env = crate::environment::JWT_SECRET.selected_name(), hide_env_values = true)]
     pub jwt_secret: Option<String>,
 
-    /// Acknowledge serving with `--auth none` on a non-loopback bind, which
-    /// exposes every wrapped binary to the network with no credential.
+    /// Deprecated and ignored: APCore Kit 0.3 requires authentication on every
+    /// network surface, so `--auth none` is refused.
     #[arg(long)]
     pub allow_unauthenticated_bind: bool,
 
@@ -1175,7 +1175,8 @@ pub struct A2aArgs {
     #[arg(long)]
     pub cors_origin: Vec<String>,
 
-    /// Acknowledge --auth none on a non-loopback A2A address.
+    /// Deprecated and ignored: APCore Kit 0.3 requires authentication on every
+    /// network surface, so `--auth none` is refused.
     #[arg(long)]
     pub allow_unauthenticated_bind: bool,
 }
@@ -2395,7 +2396,22 @@ mod tests {
 
     #[tokio::test]
     async fn test_a2a_cli_auth_flags_reach_the_live_authenticator() {
-        let cli = Cli::try_parse_from(["apexe", "a2a", "--auth-token", "cli-auth-test"]).unwrap();
+        let dir = tempfile::TempDir::new().unwrap();
+        let acl = dir.path().join("acl.yaml");
+        std::fs::write(
+            &acl,
+            "rules:\n- callers: ['*']\n  targets: ['*']\n  effect: allow\ndefault_effect: deny\n",
+        )
+        .unwrap();
+        let cli = Cli::try_parse_from([
+            "apexe",
+            "a2a",
+            "--auth-token",
+            "cli-auth-test",
+            "--acl",
+            acl.to_str().unwrap(),
+        ])
+        .unwrap();
         let Commands::A2a(args) = cli.command else {
             panic!("expected A2A command");
         };

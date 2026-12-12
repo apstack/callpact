@@ -330,6 +330,56 @@ impl AuditManager {
         });
     }
 
+    /// Append one governed `AuditRecord`, failing the write on error.
+    ///
+    /// Unlike the legacy best-effort records, governed execution treats the
+    /// audit write as part of dispatch: Core cannot acknowledge a call until
+    /// the sink confirms the record landed. This method therefore returns the
+    /// I/O error instead of logging and dropping it.
+    pub async fn append_governed_record(
+        &self,
+        record: &apcore_kit::core::AuditRecord,
+    ) -> std::io::Result<()> {
+        let value = serde_json::to_value(record).map_err(std::io::Error::other)?;
+        let serde_json::Value::Object(mut object) = value else {
+            return Err(std::io::Error::other(
+                "audit record did not serialize to an object",
+            ));
+        };
+        object.insert(
+            "event".to_string(),
+            serde_json::Value::String("governed_audit".to_string()),
+        );
+        // CallPact's audit trail deliberately holds no argument or output
+        // values. Core's record carries schema-redacted copies; a heuristic
+        // schema cannot know every credential an arbitrary CLI accepts, so the
+        // host drops them rather than persisting a best-effort redaction.
+        object.remove("redacted_inputs");
+        object.remove("redacted_output");
+        let line = serde_json::to_string(&serde_json::Value::Object(object))
+            .map_err(std::io::Error::other)?;
+        let path = self.path.clone();
+        tokio::task::spawn_blocking(move || Self::write_line_strict(&path, &line))
+            .await
+            .map_err(std::io::Error::other)?
+    }
+
+    /// Open-and-write that propagates failure to the governed caller.
+    fn write_line_strict(path: &Path, line: &str) -> std::io::Result<()> {
+        let mut options = std::fs::OpenOptions::new();
+        options.create(true).append(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = options.open(path)?;
+        let mut record = String::with_capacity(line.len() + 1);
+        record.push_str(line);
+        record.push('\n');
+        file.write_all(record.as_bytes())
+    }
+
     /// Append one already-serialized line as a single write, off the async
     /// executor.
     ///

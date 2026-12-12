@@ -207,7 +207,7 @@ callpact serve [OPTIONS]
 | `--auth <MODE>` | per-transport | `token` (default for HTTP/SSE), `jwt`, or `none`. Ignored for stdio |
 | `--auth-token <VALUE>` | `CALLPACT_AUTH_TOKEN` | Bearer token for `--auth token`; one is generated and written to **stderr** at startup if unset |
 | `--jwt-secret <VALUE>` | `CALLPACT_JWT_SECRET` | Signing secret for `--auth jwt` |
-| `--allow-unauthenticated-bind` | off | Acknowledge `--auth none` on a non-loopback bind (otherwise refused) |
+| `--allow-unauthenticated-bind` | off | Deprecated and ignored. APCore Kit 0.3 requires authentication on every network surface, so `--auth none` is refused |
 | `--allow-deprecated-sse` | off | Accepted and ignored; the defect it acknowledged was fixed in apcore-mcp 0.18. Hidden from `--help`, removal planned |
 | `--enable-approval` | off | Prompt the connected MCP client for a human decision on every `requires_approval` module; a client that cannot be prompted is refused — see §9.6 |
 | `--no-logging` | off | Disable structured logging middleware entirely |
@@ -251,7 +251,7 @@ callpact a2a [OPTIONS]
 | `--auth <MODE>` | `token` | A2A transport authentication: `token`, `jwt`, `none` |
 | `--auth-token <TOKEN>` | generated | Shared bearer credential, or `CALLPACT_AUTH_TOKEN` |
 | `--jwt-secret <SECRET>` | absent | JWT signing secret, or `CALLPACT_JWT_SECRET` |
-| `--allow-unauthenticated-bind` | off | Acknowledge `--auth none` on a non-loopback URL |
+| `--allow-unauthenticated-bind` | off | Deprecated and ignored. APCore Kit 0.3 requires authentication on every network surface, so `--auth none` is refused |
 
 > **No `--enable-approval` on `callpact a2a`.** A2A has no interactive elicitation
 > transport, so an approval prompt can never be resolved over it; the flag would
@@ -260,18 +260,17 @@ callpact a2a [OPTIONS]
 > `--enable-approval`, which prompts the connected MCP client for a human
 > decision — see §9.6.
 
-> **A2A requires bearer authentication by default.** apcore-a2a provides an
-> `Authenticator`, and CallPact now wires token/JWT modes. `--auth token` generates
-> a startup token when none is supplied. `--auth none` on a non-loopback bind
-> requires `--allow-unauthenticated-bind`. The shared token authenticates as
-> `apexe-token`; JWT preserves its subject and roles for ACL and audit.
+> **A2A requires bearer authentication.** apcore-a2a provides an
+> `Authenticator`, and CallPact wires token/JWT modes. `--auth token` generates
+> a startup token when none is supplied. `--auth none` is refused on every
+> network surface. The shared token authenticates as `apexe-token`; JWT
+> preserves its subject and roles for ACL and audit. A2A also requires `--acl`
+> and a fail-closed audit sink (CallPact's configured `audit.jsonl`).
 
 ```bash
 callpact a2a                                       # http://127.0.0.1:8000
 callpact a2a --url http://127.0.0.1:9000 --explorer  # custom port + browser UI
-# A public unauthenticated bind requires both explicit opt-outs:
-callpact a2a --url http://0.0.0.0:9000 --auth none --allow-unauthenticated-bind
-callpact a2a --acl ~/.callpact/acl.yaml               # governed by an ACL policy
+callpact a2a --acl ~/.callpact/acl.yaml               # required for a network surface
 callpact a2a --prefix cli.git.                     # serve only the git modules
 callpact a2a --tags readonly                       # serve only readonly modules
 ```
@@ -2200,8 +2199,8 @@ retry of the one thing that was fine.
 
 Authenticated A2A returns the fixed per-class string (`Access denied`), naming
 no caller, target or rule. `disclose_refusal_reason` is disabled to preserve the
-boundary between principals. Explicit `--auth none` and an unauthenticated
-library builder retain the detailed reason shown above. A2A JSON-RPC
+boundary between principals. A2A network serving always authenticates, so the
+refusal text stays masked. A2A JSON-RPC
 notifications (requests with no `id`) produce HTTP 204 with an empty body;
 explicit `id: null` requests still receive replies. The current SDK's legacy
 streaming method uses `statusUpdate` / `artifactUpdate` wrappers. The Agent
@@ -2694,9 +2693,7 @@ defaults:
 callpact serve --transport http                              # token generated + printed
 callpact serve --transport http --auth-token "$MY_TOKEN"     # or CALLPACT_AUTH_TOKEN
 callpact serve --transport http --auth jwt --jwt-secret "$S" # or CALLPACT_JWT_SECRET
-callpact serve --transport http --auth none                  # loopback only
-callpact serve --transport http --host 0.0.0.0 --auth none \
-            --allow-unauthenticated-bind                  # states that you mean it
+callpact serve --transport http --acl ~/.callpact/acl.yaml    # required for HTTP/SSE
 ```
 
 A generated token is written **directly to stderr**, not through the log
@@ -2706,18 +2703,20 @@ have no way to read back (`--show-config` omits credentials by construction);
 and it is never written into a log file, journald, or a log aggregator you have
 pointed `tracing` at. The log itself only records *that* token auth is on.
 
-Clients send `Authorization: Bearer <token>`. The Explorer UI's `Authorization`
-field is wired to this — browsing (GET) is open, execution (POST, including
-`POST /explorer/tools/{tool}/call`) requires the credential.
+Clients send `Authorization: Bearer <token>`. APCore Kit 0.3 requires the
+credential for the Explorer and the MCP protocol endpoint alike: browsing (GET)
+is no longer exempt, and execution (POST, including
+`POST /explorer/tools/{tool}/call`) requires it as well.
 
 `/health` is exempt so container and load-balancer probes work. `/metrics` is
 **not** exempt: its `module_id` labels and per-module call volumes are
 reconnaissance about what this host wraps and what actually gets used.
 
-`--auth none` on a non-loopback bind refuses to start without the separate
-`--allow-unauthenticated-bind` acknowledgement — a `--disable-*` flag gets
-copied out of a tutorial once and then lives in everyone's startup script
-forever.
+`--auth none` is refused on every network surface. A network server also
+requires a non-permissive authorizer (`--acl`) and a fail-closed audit sink
+(CallPact's configured `audit.jsonl`). The old
+`--allow-unauthenticated-bind` acknowledgement is kept only so existing
+invocations still parse; it no longer unlocks an unauthenticated server.
 
 ### Built-in Middleware
 
@@ -2902,9 +2901,7 @@ A2A uses bearer token authentication by default; it also supports JWT.
 ```bash
 callpact a2a                                       # http://127.0.0.1:8000
 callpact a2a --url http://127.0.0.1:9000 --explorer  # custom port + browser UI
-# A public unauthenticated bind requires both explicit opt-outs:
-callpact a2a --url http://0.0.0.0:9000 --auth none --allow-unauthenticated-bind
-callpact a2a --acl ~/.callpact/acl.yaml               # governed by an ACL policy
+callpact a2a --acl ~/.callpact/acl.yaml               # required for a network surface
 ```
 
 ### Calling a skill: send a DataPart, not prose

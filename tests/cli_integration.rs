@@ -284,6 +284,16 @@ fn test_serve_help_shows_expected_flags() {
 }
 
 #[cfg(unix)]
+fn write_network_acl(home: &std::path::Path) -> std::path::PathBuf {
+    let path = home.join("network-acl.yaml");
+    std::fs::write(
+        &path,
+        "rules:\n- callers: ['*']\n  targets: ['*']\n  effect: allow\ndefault_effect: deny\n",
+    )
+    .unwrap();
+    path
+}
+
 fn write_a2a_echo_binding(home: &std::path::Path) {
     let binding = home.join(".callpact/bindings");
     std::fs::create_dir_all(&binding).unwrap();
@@ -307,6 +317,7 @@ bindings:
 fn test_a2a_default_startup_discloses_incomplete_wire_support() {
     let home = tempfile::tempdir().unwrap();
     write_a2a_echo_binding(home.path());
+    let acl = write_network_acl(home.path());
     let address = std::net::TcpListener::bind("127.0.0.1:0")
         .unwrap()
         .local_addr()
@@ -316,7 +327,13 @@ fn test_a2a_default_startup_discloses_incomplete_wire_support() {
         .env("HOME", home.path())
         .env("PATH", "/usr/bin:/bin")
         .current_dir(home.path())
-        .args(["a2a", "--url", &format!("http://{address}")])
+        .args([
+            "a2a",
+            "--url",
+            &format!("http://{address}"),
+            "--acl",
+            acl.to_str().unwrap(),
+        ])
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::piped())
         .spawn()
@@ -351,6 +368,7 @@ fn test_a2a_default_startup_discloses_incomplete_wire_support() {
 fn test_a2a_failed_bind_does_not_announce_a_token_or_warning() {
     let home = tempfile::tempdir().unwrap();
     write_a2a_echo_binding(home.path());
+    let acl = write_network_acl(home.path());
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
     let failed = fixture_command(home.path())
@@ -360,6 +378,8 @@ fn test_a2a_failed_bind_does_not_announce_a_token_or_warning() {
             "a2a",
             "--url",
             &format!("http://{address}"),
+            "--acl",
+            acl.to_str().unwrap(),
         ])
         .env_remove("CALLPACT_AUTH_TOKEN")
         .env_remove("APEXE_AUTH_TOKEN")
@@ -377,9 +397,12 @@ fn test_a2a_failed_bind_does_not_announce_a_token_or_warning() {
 #[test]
 fn test_a2a_failed_startup_writes_only_the_json_error() {
     let home = tempfile::tempdir().unwrap();
+    let acl = write_network_acl(home.path());
     let missing = home.path().join("missing-bindings");
     let failed = fixture_command(home.path())
-        .args(["--error-format", "json", "a2a", "--bindings-dir"])
+        .args(["--error-format", "json", "a2a", "--acl"])
+        .arg(&acl)
+        .args(["--bindings-dir"])
         .arg(missing)
         .assert()
         .failure();
@@ -900,8 +923,9 @@ fn test_man_flag_emits_a_man_page() {
 fn test_the_explorer_prefills_only_required_keys() {
     let port = 8_931;
     let home = tempfile::tempdir().unwrap().keep();
+    let acl = write_network_acl(&home);
     let mut server = std::process::Command::new(env!("CARGO_BIN_EXE_callpact"))
-        .env("HOME", home)
+        .env("HOME", &home)
         .args([
             "serve",
             "--transport",
@@ -910,7 +934,11 @@ fn test_the_explorer_prefills_only_required_keys() {
             &port.to_string(),
             "--explorer",
             "--auth",
-            "none",
+            "token",
+            "--auth-token",
+            "explorer-test-token",
+            "--acl",
+            acl.to_str().unwrap(),
         ])
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
@@ -925,7 +953,14 @@ fn test_the_explorer_prefills_only_required_keys() {
                 // The served page lives on loopback, which a workstation proxy
                 // can answer for instead of passing the request through to the
                 // server; `-f` then turns that answer into a failed fetch.
-                .args(["-sf", "--noproxy", "*", &url])
+                .args([
+                    "-sf",
+                    "--noproxy",
+                    "*",
+                    "-H",
+                    "Authorization: Bearer explorer-test-token",
+                    &url,
+                ])
                 .output()
                 .ok()
                 .filter(|o| o.status.success())

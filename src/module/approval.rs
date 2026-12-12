@@ -33,8 +33,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use apcore_kit::core::approval::{ApprovalHandler, ApprovalRequest, ApprovalResult};
-use apcore_kit::core::pipeline::{PipelineState, StepMiddleware};
+use apcore_kit::core::approval::{
+    ApprovalBinding, ApprovalConsumeResult, ApprovalHandler, ApprovalRequest, ApprovalResult,
+    ApprovalVerification, GovernedApprovalHandler,
+};
 use apcore_kit::core::{ErrorCode, ModuleError};
 use apcore_kit::mcp::ElicitationApprovalHandler;
 use async_trait::async_trait;
@@ -77,40 +79,6 @@ const NO_ANSWER_REASON: &str = "Elicitation returned no response";
 /// the field a governance record's identity depends on. The token itself is
 /// still recorded, in `ExecutionRecord::approval_id`.
 const APPROVAL_TOKEN_LOOKUP_MODULE_ID: &str = "<approval-token-lookup>";
-
-/// Audit a scoped MCP denial before the request returns. Module middleware has
-/// not entered yet and the SDK-owned handler stays responsible for decisions.
-pub(crate) struct ScopedApprovalAudit(pub(crate) Arc<crate::governance::AuditManager>);
-
-#[async_trait]
-impl StepMiddleware for ScopedApprovalAudit {
-    async fn on_step_error(
-        &self,
-        step: &str,
-        state: &PipelineState<'_>,
-        error: &ModuleError,
-    ) -> Result<Option<serde_json::Value>, ModuleError> {
-        if matches!(step, "approval_gate" | "post_validation_policy")
-            && matches!(
-                error.code,
-                ErrorCode::ApprovalDenied | ErrorCode::ApprovalTimeout
-            )
-        {
-            let context = &state.context.context;
-            self.0
-                .log_refusal(
-                    &state.context.module_id,
-                    &context.trace_id,
-                    crate::governance::audit_caller_id(context),
-                    None,
-                    error.code,
-                    0,
-                )
-                .await;
-        }
-        Ok(None)
-    }
-}
 
 /// What the gate does with one outcome from the upstream handler.
 #[derive(Debug, PartialEq, Eq)]
@@ -473,6 +441,62 @@ impl ApprovalHandler for ApprovalGate {
         self.audit_refusal(APPROVAL_TOKEN_LOOKUP_MODULE_ID, "", None, Some(approval_id))
             .await;
         Ok(result)
+    }
+}
+
+/// Adapt the synchronous [`ApprovalGate`] to Core's governed approval contract.
+///
+/// Governed execution drives the gate through `request_approval`; the resume
+/// path (`verify_approval` / `consume_approval`) belongs to handlers backed by
+/// a durable approval store. This handler owns no credentials, so it refuses
+/// every resume attempt rather than pretending a grant exists.
+#[derive(Debug)]
+pub struct GovernedApprovalGate {
+    inner: ApprovalGate,
+}
+
+impl GovernedApprovalGate {
+    #[must_use]
+    pub fn new(inner: ApprovalGate) -> Self {
+        Self { inner }
+    }
+}
+
+#[async_trait]
+impl GovernedApprovalHandler for GovernedApprovalGate {
+    async fn request_approval(
+        &self,
+        request: &ApprovalRequest,
+    ) -> Result<ApprovalResult, ModuleError> {
+        self.inner.request_approval(request).await
+    }
+
+    async fn verify_approval(
+        &self,
+        _credential: &str,
+        _binding: &ApprovalBinding,
+        _now_ms: i64,
+    ) -> Result<ApprovalVerification, ModuleError> {
+        Ok(ApprovalVerification {
+            valid: false,
+            status: "rejected".to_string(),
+            reason: Some("This approval handler issues no resumable credentials".to_string()),
+            approval_correlation_id: None,
+        })
+    }
+
+    async fn consume_approval(
+        &self,
+        _credential: &str,
+        _binding: &ApprovalBinding,
+        _now_ms: i64,
+    ) -> Result<ApprovalConsumeResult, ModuleError> {
+        Ok(ApprovalConsumeResult {
+            consumed: false,
+            status: "rejected".to_string(),
+            reason: Some("This approval handler issues no resumable credentials".to_string()),
+            approval_correlation_id: None,
+        })
     }
 }
 

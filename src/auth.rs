@@ -211,35 +211,29 @@ fn warn_if_credential_crosses_the_network(resolved: &ResolvedAuth, host: &str, l
     );
 }
 
-/// `--auth none`: allowed on loopback with a warning, refused elsewhere unless
-/// separately acknowledged.
+/// `--auth none` is no longer accepted on a network surface.
+///
+/// APCore Kit 0.3 makes authentication mandatory for every network MCP/A2A
+/// server: a governed executor alone is not enough, because an unauthenticated
+/// caller has no identity for the authorizer or the audit trail. CallPact wraps
+/// arbitrary local executables, so serving them without a credential is a
+/// remote-execution entry point rather than a public API.
 #[allow(clippy::result_large_err)] // ModuleError is the crate-wide domain error
 fn resolve_none(
     host: &str,
-    loopback: bool,
-    acknowledged: bool,
+    _loopback: bool,
+    _acknowledged: bool,
 ) -> Result<ResolvedAuth, ModuleError> {
-    if !loopback && !acknowledged {
-        return Err(ModuleError::new(
-            ErrorCode::GeneralInvalidInput,
-            format!(
-                "Refusing to start: `--auth none` on the non-loopback bind '{host}' would expose \
-                 every wrapped binary on this host to the network with no credential. CallPact wraps \
-                 arbitrary local commands, so this is a remote-execution entry point rather than \
-                 an unauthenticated API. Bind to 127.0.0.1, use `--auth token`, or pass \
-                 `--allow-unauthenticated-bind` to state that you mean it."
-            ),
-        ));
-    }
-    if !loopback {
-        tracing::warn!(
-            host,
-            "Serving with NO authentication on a non-loopback bind, as explicitly acknowledged"
-        );
-    } else {
-        tracing::warn!("Authentication disabled on a loopback bind (--auth none)");
-    }
-    Ok(ResolvedAuth::Disabled)
+    Err(ModuleError::new(
+        ErrorCode::GeneralInvalidInput,
+        format!(
+            "Refusing to start: APCore Kit 0.3 requires caller authentication on every network \
+             surface, so `--auth none` is unavailable for the bind '{host}'. CallPact wraps \
+             arbitrary local commands, and an unauthenticated caller has no identity for the \
+             authorizer or the audit trail. Use `--auth token` (a token is generated for a \
+             loopback bind when the mode is omitted) or `--auth jwt`."
+        ),
+    ))
 }
 
 /// `--auth token`: use the supplied token, or mint one.
@@ -572,15 +566,16 @@ mod tests {
 
     #[test]
     fn test_resolve_auth_does_not_claim_cleartext_when_no_credential_is_required() {
-        // `--auth none` already refuses or warns on its own terms; adding a
-        // warning about a credential there would name one that does not exist.
+        // `--auth none` is refused outright on a network surface, so there is
+        // never a credential to warn about.
         let opts = AuthOptions {
             mode: Some(AuthMode::None),
             allow_unauthenticated_bind: true,
             ..AuthOptions::default()
         };
         let warnings = capture_warnings(|| {
-            resolve_auth("http", "0.0.0.0", &opts).expect("acknowledged");
+            resolve_auth("http", "0.0.0.0", &opts)
+                .expect_err("--auth none is unavailable on a network surface");
         });
         assert!(
             !warnings.contains("cleartext"),
@@ -597,27 +592,29 @@ mod tests {
         let err = resolve_auth("http", "0.0.0.0", &opts)
             .expect_err("--auth none on a public bind must refuse to start");
         assert_eq!(err.code, ErrorCode::GeneralInvalidInput);
-        assert!(err.message.contains("--allow-unauthenticated-bind"));
+        assert!(err.message.contains("requires caller authentication"));
     }
 
     #[test]
-    fn test_resolve_auth_allows_acknowledged_none_on_non_loopback_bind() {
+    fn test_resolve_auth_refuses_acknowledged_none_on_non_loopback_bind() {
         let opts = AuthOptions {
             mode: Some(AuthMode::None),
             allow_unauthenticated_bind: true,
             ..AuthOptions::default()
         };
-        let resolved = resolve_auth("http", "0.0.0.0", &opts).unwrap();
-        assert!(!resolved.require_auth());
+        assert!(
+            resolve_auth("http", "0.0.0.0", &opts).is_err(),
+            "the acknowledgement no longer unlocks --auth none"
+        );
     }
 
     #[test]
-    fn test_resolve_auth_allows_none_on_loopback_without_acknowledgement() {
+    fn test_resolve_auth_refuses_none_on_loopback_without_acknowledgement() {
         let opts = AuthOptions {
             mode: Some(AuthMode::None),
             ..AuthOptions::default()
         };
-        assert!(resolve_auth("http", "127.0.0.1", &opts).is_ok());
+        assert!(resolve_auth("http", "127.0.0.1", &opts).is_err());
     }
 
     #[test]

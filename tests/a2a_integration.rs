@@ -8,7 +8,7 @@
 //! returns the agent card apcore-a2a would expose at
 //! `/.well-known/agent-card.json`.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use apcore_kit::toolkit::ScannedModule;
 use callpact::a2a::A2aServerBuilder;
@@ -19,6 +19,38 @@ use serde_json::json;
 use tempfile::TempDir;
 
 /// Write a real `cli.echo` binding into `dir`, as `callpact scan` would.
+/// Minimal network-governance fixture: an allow-all ACL and an audit path.
+fn network_paths(dir: &Path) -> (PathBuf, PathBuf) {
+    let acl = dir.join("network-acl.yaml");
+    std::fs::write(
+        &acl,
+        "rules:\n- callers: ['*']\n  targets: ['*']\n  effect: allow\ndefault_effect: deny\n",
+    )
+    .unwrap();
+    (acl, dir.join("network-audit.jsonl"))
+}
+
+fn network_acl(dir: &Path) -> PathBuf {
+    network_paths(dir).0
+}
+
+fn network_audit(dir: &Path) -> PathBuf {
+    dir.join("network-audit.jsonl")
+}
+
+/// An A2A builder pre-wired for the 0.3 network-governance precondition.
+fn server(dir: &Path) -> A2aServerBuilder {
+    let (acl, audit) = network_paths(dir);
+    A2aServerBuilder::new()
+        .bindings_dir(dir)
+        .acl_path(acl)
+        .audit_path(audit)
+        .auth(callpact::auth::AuthOptions {
+            token: Some("network-test-token".into()),
+            ..Default::default()
+        })
+}
+
 fn write_echo_binding(dir: &Path) {
     let module = ScannedModule::new(
         "cli.echo".to_string(),
@@ -47,6 +79,8 @@ async fn test_a2a_agent_card_exposes_scanned_skill() {
     let card = A2aServerBuilder::new()
         .name("apexe-test")
         .bindings_dir(dir.path())
+        .acl_path(network_acl(dir.path()))
+        .audit_path(network_audit(dir.path()))
         .agent_card()
         .await
         .expect("agent card should build from bindings");
@@ -73,6 +107,8 @@ async fn test_a2a_agent_card_reports_the_apexe_version() {
     let card = A2aServerBuilder::new()
         .name("apexe-test")
         .bindings_dir(dir.path())
+        .acl_path(network_acl(dir.path()))
+        .audit_path(network_audit(dir.path()))
         .agent_card()
         .await
         .expect("agent card should build from bindings");
@@ -104,6 +140,8 @@ async fn test_a2a_agent_card_skill_id_is_the_module_id() {
 
     let card = A2aServerBuilder::new()
         .bindings_dir(dir.path())
+        .acl_path(network_acl(dir.path()))
+        .audit_path(network_audit(dir.path()))
         .agent_card()
         .await
         .expect("agent card should build from bindings");
@@ -128,6 +166,8 @@ async fn test_a2a_empty_registry_errors() {
 
     let result = A2aServerBuilder::new()
         .bindings_dir(dir.path())
+        .acl_path(network_acl(dir.path()))
+        .audit_path(network_audit(dir.path()))
         .agent_card()
         .await;
 
@@ -147,6 +187,8 @@ async fn test_a2a_serve_fails_fast_on_enable_approval_without_store() {
 
     let result = A2aServerBuilder::new()
         .bindings_dir(dir.path())
+        .acl_path(network_acl(dir.path()))
+        .audit_path(network_audit(dir.path()))
         .enable_approval(true)
         .agent_card()
         .await;
@@ -187,6 +229,8 @@ async fn test_a2a_prefix_filter_excludes_a_module_from_the_card() {
 
     let card = A2aServerBuilder::new()
         .bindings_dir(dir.path())
+        .acl_path(network_acl(dir.path()))
+        .audit_path(network_audit(dir.path()))
         .prefix("cli.")
         .agent_card()
         .await
@@ -208,6 +252,8 @@ async fn test_a2a_tags_filter_excludes_a_module_from_the_card() {
 
     let card = A2aServerBuilder::new()
         .bindings_dir(dir.path())
+        .acl_path(network_acl(dir.path()))
+        .audit_path(network_audit(dir.path()))
         .tags(vec!["sys".to_string()])
         .agent_card()
         .await
@@ -233,6 +279,8 @@ async fn test_a2a_filter_that_admits_nothing_leaves_an_empty_registry() {
 
     let result = A2aServerBuilder::new()
         .bindings_dir(dir.path())
+        .acl_path(network_acl(dir.path()))
+        .audit_path(network_audit(dir.path()))
         .prefix("nomatch.")
         .agent_card()
         .await;
@@ -264,6 +312,8 @@ async fn test_every_skill_advertises_json_only_input() {
 
     let card = A2aServerBuilder::new()
         .bindings_dir(dir.path())
+        .acl_path(network_acl(dir.path()))
+        .audit_path(network_audit(dir.path()))
         .agent_card()
         .await
         .expect("agent card should build from bindings");
@@ -377,6 +427,7 @@ async fn post_jsonrpc(builder: A2aServerBuilder, request: serde_json::Value) -> 
                 .method("POST")
                 .uri("/")
                 .header("content-type", "application/json")
+                .header("authorization", "Bearer network-test-token")
                 .body(axum::body::Body::from(request.to_string()))
                 .expect("request should build"),
         )
@@ -436,9 +487,7 @@ async fn test_a2a_acl_denial_tells_the_caller_it_was_denied() {
     let acl_path = write_denying_acl(dir.path(), "cli.echo");
 
     let response = post_jsonrpc(
-        A2aServerBuilder::new()
-            .bindings_dir(dir.path())
-            .acl_path(&acl_path),
+        server(dir.path()).acl_path(&acl_path),
         send_request("cli.echo"),
     )
     .await;
@@ -448,16 +497,11 @@ async fn test_a2a_acl_denial_tells_the_caller_it_was_denied() {
         !text.contains("Task not found"),
         "the refusal must not be reported as a missing task id: {text}"
     );
-    // Since apcore-a2a 0.6 the refusal *class* is the JSON-RPC code rather
-    // than a prefix spliced into the message, and `callpact a2a` sets
-    // `disclose_refusal_reason` so apcore's own text comes through with it.
-    assert!(
-        text.contains("Access denied"),
-        "the caller must get apcore's own reason: {text}"
-    );
-    assert!(
-        text.contains("cli.echo"),
-        "the caller must learn which skill was refused: {text}"
+    // Authenticated A2A masks the refusal across principals: the caller gets
+    // the fixed per-class reason and no target, rule or caller detail.
+    assert_eq!(
+        text, "Access denied",
+        "authenticated A2A must not disclose the refused target: {text}"
     );
 }
 
@@ -469,11 +513,7 @@ async fn test_a2a_still_reports_an_unknown_skill_as_not_found() {
     let dir = TempDir::new().unwrap();
     write_echo_binding(dir.path());
 
-    let response = post_jsonrpc(
-        A2aServerBuilder::new().bindings_dir(dir.path()),
-        send_request("cli.nosuchtool"),
-    )
-    .await;
+    let response = post_jsonrpc(server(dir.path()), send_request("cli.nosuchtool")).await;
 
     let text = failure_text(&response, "TASK_STATE_FAILED");
     assert!(
@@ -497,19 +537,13 @@ async fn test_a2a_allowed_call_still_runs_under_a_denying_acl() {
     // Same ACL file, but the module it denies is excluded from this server, so
     // nothing is refused — `default_effect: allow` carries the call.
     let response = post_jsonrpc(
-        A2aServerBuilder::new()
-            .bindings_dir(dir.path())
-            .acl_path(&acl_path),
+        server(dir.path()).acl_path(&acl_path),
         send_request("cli.echo"),
     )
     .await;
     assert_eq!(response["result"]["status"]["state"], "TASK_STATE_REJECTED");
 
-    let response = post_jsonrpc(
-        A2aServerBuilder::new().bindings_dir(dir.path()),
-        send_request("cli.echo"),
-    )
-    .await;
+    let response = post_jsonrpc(server(dir.path()), send_request("cli.echo")).await;
     assert_eq!(
         response["result"]["status"]["state"], "TASK_STATE_COMPLETED",
         "an unrefused call must still run: {response}"
@@ -532,6 +566,8 @@ async fn test_a2a_agent_card_carries_the_url_and_protocol_version() {
         .name("apexe-test")
         .url("http://127.0.0.1:8793")
         .bindings_dir(dir.path())
+        .acl_path(network_acl(dir.path()))
+        .audit_path(network_audit(dir.path()))
         .agent_card()
         .await
         .expect("agent card should build from bindings");
@@ -559,6 +595,12 @@ async fn test_a2a_notifications_do_not_reply_but_explicit_null_ids_do() {
     write_echo_binding(dir.path());
     let (router, _) = A2aServerBuilder::new()
         .bindings_dir(dir.path())
+        .acl_path(network_acl(dir.path()))
+        .audit_path(network_audit(dir.path()))
+        .auth(callpact::auth::AuthOptions {
+            token: Some("network-test-token".into()),
+            ..Default::default()
+        })
         .app(None)
         .await
         .unwrap();
@@ -574,6 +616,7 @@ async fn test_a2a_notifications_do_not_reply_but_explicit_null_ids_do() {
                     .method("POST")
                     .uri("/")
                     .header("content-type", "application/json")
+                    .header("authorization", "Bearer network-test-token")
                     .body(axum::body::Body::from(request.to_string()))
                     .unwrap(),
             )
@@ -602,6 +645,8 @@ async fn test_a2a_token_auth_rejects_missing_and_wrong_credentials_and_sets_iden
     let audit = dir.path().join("audit.jsonl");
     let (router, card) = A2aServerBuilder::new()
         .bindings_dir(dir.path())
+        .acl_path(network_acl(dir.path()))
+        .audit_path(network_audit(dir.path()))
         .audit_path(&audit)
         .auth(callpact::auth::AuthOptions {
             token: Some("test-token".into()),
@@ -658,12 +703,16 @@ async fn test_a2a_jwt_invalid_credentials_are_refused_and_missing_secret_fails_s
     };
     assert!(A2aServerBuilder::new()
         .bindings_dir(dir.path())
+        .acl_path(network_acl(dir.path()))
+        .audit_path(network_audit(dir.path()))
         .auth(options.clone())
         .app(None)
         .await
         .is_err());
     let (router, _) = A2aServerBuilder::new()
         .bindings_dir(dir.path())
+        .acl_path(network_acl(dir.path()))
+        .audit_path(network_audit(dir.path()))
         .auth(callpact::auth::AuthOptions {
             jwt_secret: Some("test-signing-key-for-regression".into()),
             ..options
@@ -696,6 +745,8 @@ async fn test_a2a_authenticated_public_bind_is_allowed_but_none_needs_acknowledg
     };
     let (_, card) = A2aServerBuilder::new()
         .bindings_dir(dir.path())
+        .acl_path(network_acl(dir.path()))
+        .audit_path(network_audit(dir.path()))
         .url("http://0.0.0.0:9876")
         .auth(options)
         .app(None)
@@ -704,6 +755,8 @@ async fn test_a2a_authenticated_public_bind_is_allowed_but_none_needs_acknowledg
     assert!(card["securitySchemes"]["bearerAuth"].is_object());
     assert!(A2aServerBuilder::new()
         .bindings_dir(dir.path())
+        .acl_path(network_acl(dir.path()))
+        .audit_path(network_audit(dir.path()))
         .url("http://0.0.0.0:9876")
         .auth(callpact::auth::AuthOptions {
             mode: Some(callpact::auth::AuthMode::None),
@@ -722,6 +775,12 @@ async fn test_a2a_streaming_uses_v1_wrapper_without_legacy_kind_discriminator() 
     write_echo_binding(dir.path());
     let (router, _) = A2aServerBuilder::new()
         .bindings_dir(dir.path())
+        .acl_path(network_acl(dir.path()))
+        .audit_path(network_audit(dir.path()))
+        .auth(callpact::auth::AuthOptions {
+            token: Some("network-test-token".into()),
+            ..Default::default()
+        })
         .app(None)
         .await
         .unwrap();
@@ -733,6 +792,7 @@ async fn test_a2a_streaming_uses_v1_wrapper_without_legacy_kind_discriminator() 
                 .method("POST")
                 .uri("/")
                 .header("content-type", "application/json")
+                .header("authorization", "Bearer network-test-token")
                 .body(axum::body::Body::from(request.to_string()))
                 .unwrap(),
         )
@@ -769,6 +829,8 @@ async fn test_a2a_jwt_preserves_subject_and_roles_for_acl_and_audit() {
     let audit = dir.path().join("jwt-audit.jsonl");
     let (router, _) = A2aServerBuilder::new()
         .bindings_dir(dir.path())
+        .acl_path(network_acl(dir.path()))
+        .audit_path(network_audit(dir.path()))
         .acl_path(&acl)
         .audit_path(&audit)
         .auth(callpact::auth::AuthOptions {

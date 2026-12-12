@@ -1581,7 +1581,12 @@ mod tests {
         let config = CallPactConfig::default();
         let core = config.core_config();
         // CoreConfig::default() should have reasonable defaults
-        assert!(core.get("executor.max_call_depth").and_then(serde_json::Value::as_u64).unwrap_or(0) > 0);
+        assert!(
+            core.get("executor.max_call_depth")
+                .and_then(serde_json::Value::as_u64)
+                .unwrap_or(0)
+                > 0
+        );
     }
 
     #[test]

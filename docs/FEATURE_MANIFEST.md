@@ -194,7 +194,7 @@ src/
 
 | Crate | Version | Usage |
 |-------|---------|-------|
-| `apcore-kit` | 0.2.1 | Re-exported apcore runtime (Module trait, Registry, ACL, ModuleError, ErrorCode, Context, Config), Toolkit scanning and writers, HTTP proxying, MCP and A2A servers, man pages and module detail formatting |
+| `apcore-kit` | 0.3.0-rc.0 | Re-exported apcore runtime (Module trait, Registry, ModuleError, ErrorCode, Context), config and ACL authorizer, Toolkit scanning and writers, HTTP proxying, MCP and A2A servers, man pages and module detail formatting |
 
 ## v0.1.0 Features
 

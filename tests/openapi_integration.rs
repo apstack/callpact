@@ -95,6 +95,8 @@ fn options(dir: &TempDir) -> ExecutorOptions<'_> {
         enable_circuit_breaker: false,
         enable_retry: false,
         approval_store: None,
+        governed_approval_handler: None,
+        network_surface: false,
     }
 }
 
@@ -227,13 +229,24 @@ async fn test_openapi_import_fails_on_missing_origin_and_unsupported_query_encod
 async fn test_mcp_and_a2a_build_with_imported_openapi() {
     let dir = TempDir::new().unwrap();
     let source = source(&dir, &document(), "http://127.0.0.1:1");
+    let acl = dir.path().join("network-acl.yaml");
+    std::fs::write(
+        &acl,
+        "rules:\n- callers: ['*']\n  targets: ['api.*']\n  effect: allow\ndefault_effect: deny\n",
+    )
+    .unwrap();
+    let audit = dir.path().join("network-audit.jsonl");
     callpact::mcp::McpServerBuilder::new()
         .bindings_dir(dir.path())
+        .acl_path(&acl)
+        .audit_path(&audit)
         .build_with_openapi(&source)
         .await
         .unwrap();
     let (executor, config) = callpact::a2a::A2aServerBuilder::new()
         .bindings_dir(dir.path())
+        .acl_path(&acl)
+        .audit_path(&audit)
         .prepare_with_openapi(&source)
         .await
         .unwrap();

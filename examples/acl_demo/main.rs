@@ -89,6 +89,8 @@ fn build_demo_executor(bindings_dir: &Path) -> Arc<Executor> {
         enable_circuit_breaker: false,
         enable_retry: false,
         approval_store: None,
+        governed_approval_handler: None,
+        network_surface: false,
     })
     .expect("failed to build executor")
 }

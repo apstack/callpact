@@ -7,7 +7,7 @@ pub mod io;
 pub mod registry;
 pub use io::{ExecutionIo, StdinMode};
 
-pub use approval::ApprovalGate;
+pub use approval::{ApprovalGate, GovernedApprovalGate};
 pub use breaker::HealthOnlyCircuitBreaker;
 pub use cli_module::CliModule;
 pub use failure_log::FailureLogMiddleware;

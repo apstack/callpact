@@ -26,9 +26,9 @@
 
 use apcore_kit::core::context::Context;
 use apcore_kit::core::errors::ErrorCode;
-use apcore_kit::runtime::{CircuitBreakerMiddleware, CircuitBreakerState};
 use apcore_kit::core::middleware::Middleware;
 use apcore_kit::core::ModuleError;
+use apcore_kit::runtime::{CircuitBreakerMiddleware, CircuitBreakerState};
 use async_trait::async_trait;
 
 /// Whether an error says the wrapped dependency is unhealthy.

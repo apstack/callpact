@@ -59,7 +59,16 @@ def run(apexe, corpus, shims):
         invoke(apexe, arguments, environment, work, False)
         audit = (home / ".callpact/audit.jsonl").read_text(encoding="utf-8")
         entries = [json.loads(line) for line in audit.splitlines()]
-        if not any(entry.get("event") == "refusal" or entry.get("decision") == "deny" for entry in entries):
+        def denied(entry):
+            return (
+                entry.get("event") == "refusal"
+                or entry.get("decision") == "deny"
+                or (
+                    entry.get("event") == "governed_audit"
+                    and entry.get("outcome") == "denied"
+                )
+            )
+        if not any(denied(entry) for entry in entries):
             raise RuntimeError("Expected an audited policy denial")
         return {"preflight":"allowed", "captured_stdout":output["stdout"],
                 "path_denied":True if paths_declared else None, "acl_denied":True,

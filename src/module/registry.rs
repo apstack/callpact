@@ -7,15 +7,20 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use apcore_kit::config::{compile_executor_settings, ACLAuthorizer, Config};
+use apcore_kit::core::registry::registry::ModuleDescriptor;
+use apcore_kit::core::{
+    AllowAllAuthorizer, AuditAck, AuditRecord, AuditSink, ErrorCode, Executor,
+    GovernedApprovalHandler, GovernedConfig, ModuleError, Registry,
+};
+use apcore_kit::mcp::{ApprovalStore, GovernedStorageBackedApprovalHandler};
 use apcore_kit::runtime::LoggingMiddleware;
 use apcore_kit::runtime::{RetryConfig, RetryMiddleware};
-use apcore_kit::core::registry::registry::ModuleDescriptor;
-use apcore_kit::config::{compile_executor_settings, Config};
-use apcore_kit::core::{ErrorCode, Executor, ModuleError, Registry};
-use apcore_kit::mcp::{ApprovalStore, StorageBackedApprovalHandler};
 use apcore_kit::toolkit::ScannedModule;
 
-use crate::module::{ApprovalGate, CliModule, FailureLogMiddleware, HealthOnlyCircuitBreaker};
+use crate::module::{
+    ApprovalGate, CliModule, FailureLogMiddleware, GovernedApprovalGate, HealthOnlyCircuitBreaker,
+};
 use crate::output::load_modules_from_dir;
 
 /// Which subset of the scanned modules a server exposes.
@@ -159,6 +164,23 @@ pub struct ExecutorOptions<'a> {
     /// this for real. Leave `None` to keep the default synchronous
     /// [`ElicitationApprovalHandler`] behavior.
     pub approval_store: Option<Arc<dyn ApprovalStore>>,
+
+    /// A host-supplied governed approval handler.
+    ///
+    /// Takes precedence over `approval_store` and the built-in gates, so a host
+    /// can deliver an opaque resume credential through its own channel while
+    /// still using Core's single-use verify/consume contract.
+    pub governed_approval_handler: Option<Arc<dyn GovernedApprovalHandler>>,
+
+    /// Whether this executor will back a network-facing server.
+    ///
+    /// APCore Kit 0.3 refuses network serving without a governed executor:
+    /// a non-permissive `Authorizer`, a fail-closed `AuditSink`, and an
+    /// `Authenticator`. CallPact enforces the same preconditions while the
+    /// executor is assembled so the operator gets a CallPact-shaped error
+    /// rather than a protocol-layer one. A local/stdin surface keeps the
+    /// permissive in-process authorizer.
+    pub network_surface: bool,
 }
 
 /// Load scanned modules, register them into a fresh [`Registry`], and wrap the
@@ -452,11 +474,18 @@ pub(crate) async fn build_openapi_executor_with_approval(
 fn config_for_timeouts(timeout_ms: u64) -> Config {
     let mut config = Config::default();
     if timeout_ms == 0 {
-        config.set("executor.default_timeout", 0.into()).expect("valid timeout key");
-        config.set("executor.global_timeout", 0.into()).expect("valid timeout key");
+        config
+            .set("executor.default_timeout", 0.into())
+            .expect("valid timeout key");
+        config
+            .set("executor.global_timeout", 0.into())
+            .expect("valid timeout key");
     } else {
         config
-            .set("executor.default_timeout", timeout_ms.saturating_add(1_000).into())
+            .set(
+                "executor.default_timeout",
+                timeout_ms.saturating_add(1_000).into(),
+            )
             .expect("valid timeout key");
         let current = config
             .get("executor.global_timeout")
@@ -498,59 +527,174 @@ fn assemble_executor(
     let registered_ids: Vec<String> = registry.module_ids_full(true);
 
     let config = config_for_timeouts(opts.timeout_ms);
-    let mut executor = match (&approval, &audit) {
-        (ApprovalWiring::Surface, Some(audit)) => {
-            let mut strategy = apcore_kit::core::builtin_steps::build_standard_strategy();
-            strategy.add_step_middleware(Arc::new(super::approval::ScopedApprovalAudit(
-                Arc::clone(audit),
-            )));
-            let settings = compile_executor_settings(&config)?;
-            Executor::with_settings_and_strategy(registry, settings, strategy)
-        }
-        _ => {
-            let settings = compile_executor_settings(&config)?;
-            Executor::with_settings(registry, settings)
-        }
-    };
+    let settings = compile_executor_settings(&config)?;
+    let executor = Executor::with_settings(registry, settings);
     install_middleware(&executor, opts, audit.clone());
-    let acl = install_acl(
-        &mut executor,
-        opts,
-        &registered_ids,
-        audit.as_ref(),
-        !local_io,
-    )?;
-    match approval {
+
+    let loaded = load_acl(opts, &registered_ids, audit.as_ref(), !local_io)?;
+
+    if let ApprovalWiring::Delegated(approval) = &approval {
+        if approval.policy_digest() != &loaded.summary.policy_digest {
+            return Err(ModuleError::new(
+                ErrorCode::ApprovalDenied,
+                "ACL changed after embedded command analysis; retry the parent command",
+            ));
+        }
+    }
+
+    let mut governed = GovernedConfig::default();
+    governed.authorizer = Some(match loaded.acl.as_ref() {
+        Some(acl) => {
+            Arc::new(ACLAuthorizer::new(acl.clone())) as Arc<dyn apcore_kit::core::Authorizer>
+        }
+        None if opts.network_surface => {
+            return Err(ModuleError::new(
+                ErrorCode::GeneralInvalidInput,
+                "Refusing to serve over a network without an ACL: APCore Kit 0.3 requires a \
+                 non-permissive Authorizer. Pass --acl <path> (the default deny-all policy that \
+                 results from omitting it would serve nothing).",
+            ))
+        }
+        None => Arc::new(AllowAllAuthorizer) as Arc<dyn apcore_kit::core::Authorizer>,
+    });
+    governed.audit_sink =
+        Some(match audit.as_ref() {
+            Some(audit) => Arc::new(GovernedAuditSink {
+                manager: Arc::clone(audit),
+                emit_error_log: opts.enable_logging && !opts.log_arguments,
+            }) as Arc<dyn AuditSink>,
+            None if opts.network_surface => return Err(ModuleError::new(
+                ErrorCode::GeneralInvalidInput,
+                "Refusing to serve over a network without an audit sink: APCore Kit 0.3 requires \
+                 a fail-closed AuditSink. Pass --audit <path>.",
+            )),
+            None => Arc::new(apcore_kit::core::InMemoryAuditSink::default()) as Arc<dyn AuditSink>,
+        });
+    governed.approval_handler =
+        build_governed_approval(opts, local_io, loaded.summary.requires_approval, approval)?;
+    let executor = executor.with_governed(governed);
+    Ok((Arc::new(executor), loaded.summary))
+}
+
+/// The ACL loaded for this executor plus the summary the approval wiring needs.
+struct LoadedAcl {
+    acl: Option<apcore_kit::config::ACL>,
+    summary: AclSummary,
+}
+
+/// Install the governed approval handler, if this surface can require one.
+fn build_governed_approval(
+    opts: &ExecutorOptions<'_>,
+    local_io: bool,
+    acl_requires_approval: bool,
+    approval: ApprovalWiring,
+) -> Result<Option<Arc<dyn GovernedApprovalHandler>>, ModuleError> {
+    if let Some(handler) = &opts.governed_approval_handler {
+        return Ok(Some(Arc::clone(handler)));
+    }
+    let handler: Arc<dyn GovernedApprovalHandler> = match approval {
         ApprovalWiring::Delegated(approval) => {
-            if approval.policy_digest() != &acl.policy_digest {
-                return Err(ModuleError::new(
-                    ErrorCode::ApprovalDenied,
-                    "ACL changed after embedded command analysis; retry the parent command",
-                ));
-            }
             let gate = match approval {
                 LocalDelegation::Parent { human_approved, .. } => ApprovalGate::wrapping(
                     Box::new(crate::module::approval::LocalApprovalHandler::new()),
-                    audit,
+                    None,
                 )
                 .record_local_approval(human_approved),
                 LocalDelegation::Child { approved, .. } => ApprovalGate::wrapping(
                     Box::new(crate::module::approval::DelegatedApproval(approved)),
-                    audit,
+                    None,
                 ),
             };
-            executor.set_approval_handler(Box::new(require_human_with_acl(
+            Arc::new(GovernedApprovalGate::new(require_human_with_acl(
                 gate,
-                acl.requires_approval,
-            )));
+                acl_requires_approval,
+            )))
         }
-        ApprovalWiring::Host => {
-            install_approval_handler(&mut executor, opts, audit, local_io, acl.requires_approval);
+        ApprovalWiring::Host | ApprovalWiring::Surface => {
+            if !opts.enable_approval {
+                return Ok(None);
+            }
+            if let Some(store) = &opts.approval_store {
+                if !store.supports_scoped_approval() {
+                    return Err(ModuleError::new(
+                        ErrorCode::GeneralInvalidInput,
+                        "The configured approval store does not support scoped approval, which \
+                         APCore Kit 0.3 governed execution requires. Use a store that opts into \
+                         scoped approval.",
+                    ));
+                }
+                let handler = GovernedStorageBackedApprovalHandler::new(store.clone());
+                return Ok(Some(Arc::new(handler)));
+            }
+            if local_io && opts.local_approval {
+                let mut gate = ApprovalGate::wrapping(
+                    Box::new(crate::module::approval::LocalApprovalHandler::new()),
+                    None,
+                );
+                if acl_requires_approval {
+                    gate = gate.always_prompt();
+                }
+                tracing::info!(
+                    "Local approval handler enabled: a call to a module marked `requires_approval` \
+                     prompts on the controlling terminal. A non-interactive process is refused with \
+                     a remedy instead of blocking."
+                );
+                return Ok(Some(Arc::new(GovernedApprovalGate::new(gate))));
+            }
+            let gate =
+                require_human_with_acl(ApprovalGate::with_audit(None), acl_requires_approval);
+            Arc::new(GovernedApprovalGate::new(gate))
         }
-        // APCore Kit installs the handler and the MCP polling bridge together.
-        ApprovalWiring::Surface => {}
+    };
+    Ok(Some(handler))
+}
+
+/// Fail-closed audit adapter for Core's governed pipeline.
+///
+/// The legacy `AuditManager` writes best-effort. Governed execution instead
+/// requires an acknowledgement before dispatch, so this adapter surfaces a
+/// write failure to Core and lets the audit-failure policy deny the call.
+#[derive(Debug)]
+struct GovernedAuditSink {
+    manager: Arc<crate::governance::AuditManager>,
+    /// Emit the payload-free operational error record that
+    /// `FailureLogMiddleware` provided before governed execution moved
+    /// pre-dispatch failures out of middleware's reach.
+    emit_error_log: bool,
+}
+
+#[async_trait::async_trait]
+impl AuditSink for GovernedAuditSink {
+    fn discards_records(&self) -> bool {
+        false
     }
-    Ok((Arc::new(executor), acl))
+
+    async fn record(&self, entry: AuditRecord) -> Result<AuditAck, ModuleError> {
+        let id = entry.audit_id.clone();
+        if self.emit_error_log
+            && entry.phase == apcore_kit::core::AuditPhase::Outcome
+            && entry.outcome != apcore_kit::core::AuditOutcome::Ok
+        {
+            tracing::error!(
+                module_id = %entry.module_id,
+                trace_id = %entry.trace_id,
+                caller_id = ?entry.caller_id,
+                error_code = ?entry.error_code,
+                duration_ms = entry.duration_ms,
+                "governed call refused or failed"
+            );
+        }
+        self.manager
+            .append_governed_record(&entry)
+            .await
+            .map_err(|error| {
+                ModuleError::new(
+                    ErrorCode::GeneralInternalError,
+                    format!("Failed to persist governed audit record: {error}"),
+                )
+            })?;
+        Ok(AuditAck::ok(id))
+    }
 }
 
 /// Apply the [`ModuleFilter`] and say what it did.
@@ -619,7 +763,14 @@ fn filter_available(modules: Vec<ScannedModule>) -> Vec<ScannedModule> {
 /// A middleware that fails to install is warned about rather than fatal: none
 /// of the three is a security control, and a server that logs less is better
 /// than no server at all. The ACL, which *is* a security control, fails closed
-/// instead — see [`install_acl`].
+/// instead — see [`load_acl`].
+///
+/// In governed mode these middleware run as observers (`after` / `on_error`)
+/// only. Core's governed pipeline owns dispatch, approval and audit, so a
+/// circuit breaker cannot short-circuit and a retry cannot re-dispatch a
+/// governed call. They remain installed for their operational traces; the
+/// `--no-circuit-breaker` / `--no-retry` flags control whether those observers
+/// are present, not whether a call is retried or refused.
 fn install_middleware(
     executor: &Executor,
     opts: &ExecutorOptions<'_>,
@@ -661,63 +812,36 @@ fn install_middleware(
 /// installed module set, which is the surface where the answer means
 /// something. Fatal findings (a target that is a typo of a registered id) are
 /// still refused on every surface.
-/// Temporary 0.3 bridge: Core still accepts a legacy `AclProvider` while
-/// CallPact moves to the governed `ACLAuthorizer`. This keeps CallPact's
-/// existing ACL/middleware behavior during the layer migration.
-#[derive(Debug)]
-struct LegacyAclProvider(apcore_kit::config::ACL);
-
-#[async_trait::async_trait]
-impl apcore_kit::core::acl_provider::AclProvider for LegacyAclProvider {
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-
-    fn check_access(
-        &self,
-        caller_id: Option<&str>,
-        target_id: &str,
-        context: Option<&apcore_kit::core::Context<serde_json::Value>>,
-        inputs: Option<&serde_json::Value>,
-    ) -> apcore_kit::core::acl_provider::AccessDecision {
-        let projection = inputs.map(apcore_kit::config::GovernanceProjection::from_arguments);
-        self.0.check_access(caller_id, target_id, context, projection.as_ref()).into()
-    }
-
-    async fn check_access_async(
-        &self,
-        caller_id: Option<&str>,
-        target_id: &str,
-        context: Option<&apcore_kit::core::Context<serde_json::Value>>,
-        inputs: Option<&serde_json::Value>,
-    ) -> apcore_kit::core::acl_provider::AccessDecision {
-        let projection = inputs.map(apcore_kit::config::GovernanceProjection::from_arguments);
-        self.0
-            .async_check_access(caller_id, target_id, context, projection.as_ref())
-            .await
-            .into()
-    }
-
-    fn evaluate_visibility(
-        &self,
-        caller_id: Option<&str>,
-        target_id: &str,
-        context: Option<&apcore_kit::core::Context<serde_json::Value>>,
-    ) -> Option<apcore_kit::core::capability::AccessHint> {
-        self.0.evaluate_visibility(caller_id, target_id, context)
-    }
-}
-
+/// Load and validate the ACL named by `--acl`, or return an empty policy.
+///
+/// ACL is a security control: when the operator explicitly requests one, a
+/// missing file or a load failure must FAIL CLOSED (refuse to build the
+/// server) rather than degrade to an unguarded allow-all executor. apcore
+/// skips ACL enforcement entirely when no ACL is set, so silently continuing
+/// here would serve every tool to every caller.
+///
+/// `warn_unmatched_targets` is false on a local passthrough surface. A shim
+/// registers only the routes of the command it stands in for, so an ACL rule
+/// naming any *other* tool "matches no registered module" by construction —
+/// a fact about the scope of this process, not about the policy. Emitting it
+/// per call produced eleven warnings per `ls` (1.3 GB of log in a day) while
+/// saying nothing the operator could act on. `callpact env --check` and
+/// `callpact list --verbose` still report the same findings against the full
+/// installed module set, which is the surface where the answer means
+/// something. Fatal findings (a target that is a typo of a registered id) are
+/// still refused on every surface.
 #[allow(clippy::result_large_err)] // ModuleError is the crate-wide domain error
-fn install_acl(
-    executor: &mut Executor,
+fn load_acl(
     opts: &ExecutorOptions<'_>,
     registered_ids: &[String],
     audit: Option<&Arc<crate::governance::AuditManager>>,
     warn_unmatched_targets: bool,
-) -> Result<AclSummary, ModuleError> {
+) -> Result<LoadedAcl, ModuleError> {
     let Some(acl_path) = opts.acl_path else {
-        return Ok(AclSummary::default());
+        return Ok(LoadedAcl {
+            acl: None,
+            summary: AclSummary::default(),
+        });
     };
     if !acl_path.exists() {
         return Err(ModuleError::new(
@@ -751,11 +875,13 @@ fn install_acl(
     use sha2::{Digest, Sha256};
     let policy = serde_json::json!([acl.default_effect(), acl.rules()]);
     let policy_digest = Some(format!("{:x}", Sha256::digest(policy.to_string())));
-    executor.set_acl(LegacyAclProvider(acl));
     tracing::info!(acl = %acl_path.display(), "ACL enforcement active");
-    Ok(AclSummary {
-        requires_approval,
-        policy_digest,
+    Ok(LoadedAcl {
+        acl: Some(acl),
+        summary: AclSummary {
+            requires_approval,
+            policy_digest,
+        },
     })
 }
 
@@ -801,66 +927,6 @@ fn require_human_with_acl(
     } else {
         gate
     }
-}
-
-fn install_approval_handler(
-    executor: &mut Executor,
-    opts: &ExecutorOptions<'_>,
-    audit: Option<Arc<crate::governance::AuditManager>>,
-    local_io: bool,
-    acl_requires_approval: bool,
-) {
-    if !opts.enable_approval {
-        return;
-    }
-    if let Some(store) = &opts.approval_store {
-        // Wrapped, not bare: an out-of-band decline reaches no middleware
-        // either (see `ApprovalGate::wrapping`), so a store-backed deployment
-        // would otherwise have no refusal record at all.
-        executor.set_approval_handler(Box::new(require_human_with_acl(
-            ApprovalGate::wrapping(
-                Box::new(StorageBackedApprovalHandler::new(store.clone())),
-                audit.clone(),
-            ),
-            acl_requires_approval,
-        )));
-        tracing::info!(
-            store_backed = true,
-            "Approval handler enabled for destructive commands"
-        );
-        return;
-    }
-    if local_io && opts.local_approval {
-        let mut gate = ApprovalGate::wrapping(
-            Box::new(crate::module::approval::LocalApprovalHandler::new()),
-            audit.clone(),
-        );
-        // ApprovalRequest does not identify the source of the requirement.
-        // If this ACL can require approval, conservatively preserve the gate;
-        // an ordinary allow-only ACL still permits flag-derived stand-down.
-        if acl_requires_approval {
-            gate = gate.always_prompt();
-        }
-        executor.set_approval_handler(Box::new(gate));
-        tracing::info!(
-            "Local approval handler enabled: a call to a module marked `requires_approval` \
-             prompts on the controlling terminal. A non-interactive process is refused with \
-             a remedy instead of blocking."
-        );
-        return;
-    }
-    // See `ApprovalGate`: the connected client is prompted when it supports MCP
-    // elicitation, and refused with a reason naming the remedy when it does not.
-    executor.set_approval_handler(Box::new(require_human_with_acl(
-        ApprovalGate::with_audit(audit.clone()),
-        acl_requires_approval,
-    )));
-    tracing::info!(
-        "Approval gate enabled: a call to a module marked `requires_approval` prompts the \
-         connected MCP client for a human decision. A client that declared no elicitation \
-         support cannot be prompted, so its calls are refused — use `--acl` for a per-caller \
-         boundary, or embed apexe as a library with an ApprovalStore for out-of-band approvals."
-    );
 }
 
 /// Install the structured-logging middleware appropriate to `log_arguments`.
@@ -1093,6 +1159,8 @@ mod tests {
             enable_circuit_breaker: true,
             enable_retry: true,
             approval_store: None,
+            governed_approval_handler: None,
+            network_surface: false,
         }
     }
 
@@ -1562,15 +1630,36 @@ mod tests {
     #[test]
     fn test_zero_timeout_disables_the_pipeline_deadlines() {
         let config = config_for_timeouts(0);
-        assert_eq!(config.get("executor.default_timeout").and_then(serde_json::Value::as_u64), Some(0));
-        assert_eq!(config.get("executor.global_timeout").and_then(serde_json::Value::as_u64), Some(0));
+        assert_eq!(
+            config
+                .get("executor.default_timeout")
+                .and_then(serde_json::Value::as_u64),
+            Some(0)
+        );
+        assert_eq!(
+            config
+                .get("executor.global_timeout")
+                .and_then(serde_json::Value::as_u64),
+            Some(0)
+        );
     }
 
     #[test]
     fn test_a_configured_timeout_keeps_its_grace_over_the_module_timer() {
         let config = config_for_timeouts(5_000);
-        assert_eq!(config.get("executor.default_timeout").and_then(serde_json::Value::as_u64), Some(6_000));
-        assert!(config.get("executor.global_timeout").and_then(serde_json::Value::as_u64).unwrap_or(0) >= 10_000);
+        assert_eq!(
+            config
+                .get("executor.default_timeout")
+                .and_then(serde_json::Value::as_u64),
+            Some(6_000)
+        );
+        assert!(
+            config
+                .get("executor.global_timeout")
+                .and_then(serde_json::Value::as_u64)
+                .unwrap_or(0)
+                >= 10_000
+        );
     }
 
     #[test]
@@ -1749,11 +1838,32 @@ mod tests {
         // Regression: Config::default() capped every configured timeout at
         // 30 s and made the outer apcore timer fire before CliModule's own.
         let config = config_for_timeouts(45_000);
-        assert_eq!(config.get("executor.default_timeout").and_then(serde_json::Value::as_u64), Some(46_000));
-        assert!(config.get("executor.global_timeout").and_then(serde_json::Value::as_u64).unwrap_or(0) >= 90_000);
+        assert_eq!(
+            config
+                .get("executor.default_timeout")
+                .and_then(serde_json::Value::as_u64),
+            Some(46_000)
+        );
+        assert!(
+            config
+                .get("executor.global_timeout")
+                .and_then(serde_json::Value::as_u64)
+                .unwrap_or(0)
+                >= 90_000
+        );
         // `0` asks for no bound at all, so apcore's own 30 s / 60 s defaults
         // must not survive behind it.
-        assert_eq!(config_for_timeouts(0).get("executor.default_timeout").and_then(serde_json::Value::as_u64), Some(0));
-        assert_eq!(config_for_timeouts(0).get("executor.global_timeout").and_then(serde_json::Value::as_u64), Some(0));
+        assert_eq!(
+            config_for_timeouts(0)
+                .get("executor.default_timeout")
+                .and_then(serde_json::Value::as_u64),
+            Some(0)
+        );
+        assert_eq!(
+            config_for_timeouts(0)
+                .get("executor.global_timeout")
+                .and_then(serde_json::Value::as_u64),
+            Some(0)
+        );
     }
 }

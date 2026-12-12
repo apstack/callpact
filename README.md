@@ -459,10 +459,11 @@ callpact a2a --acl ~/.callpact/acl.yaml               # Governed by an ACL polic
 callpact a2a --cors-origin https://example.com --acl ~/.callpact/acl.yaml # Allow a browser origin
 ```
 
-> **A2A requires bearer authentication by default.** apcore-a2a provides an
-> `Authenticator`; CallPact wires it through token/JWT modes. Use `CALLPACT_AUTH_TOKEN`
-> or the generated startup token. `--auth none` off loopback requires
-> `--allow-unauthenticated-bind`. JWT subjects and roles reach ACL and audit.
+> **A2A requires bearer authentication.** apcore-a2a provides an
+> `Authenticator`; CallPact wires it through token/JWT modes. Use
+> `CALLPACT_AUTH_TOKEN` or the generated startup token. `--auth none` is
+> refused on every network surface. JWT subjects and roles reach ACL and audit.
+> A2A also requires `--acl` and the configured fail-closed audit sink.
 
 > A2A has no interactive elicitation transport, so there is **no `--enable-approval`
 > flag** on `callpact a2a` (it's available on `callpact serve`, and on A2A only via the
@@ -901,7 +902,7 @@ Built on the apcore ecosystem:
 
 | Crate | Role |
 |-------|------|
-| [apcore-kit](https://crates.io/crates/apcore-kit) 0.2.1 | Re-exported apcore runtime (Module trait, Registry, ACL, ModuleError, Context, Config), Toolkit scanning and writers, HTTP proxying, MCP and A2A servers, man pages and module detail formatting |
+| [apcore-kit](https://crates.io/crates/apcore-kit) 0.3.0-rc.0 | Re-exported apcore runtime (Module trait, Registry, ModuleError, Context), config and ACL authorizer, Toolkit scanning and writers, HTTP proxying, MCP and A2A servers, man pages and module detail formatting |
 
 ### Adding a Custom Parser
 

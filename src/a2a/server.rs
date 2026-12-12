@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use apcore_kit::a2a::{APCoreA2AConfig, BackendSource};
-use apcore_kit::core::{ErrorCode, Executor, ModuleError};
+use apcore_kit::core::{ErrorCode, Executor, GovernedApprovalHandler, ModuleError};
 use apcore_kit::mcp::ApprovalStore;
 
 use crate::auth::ResolvedAuth;
@@ -45,6 +45,8 @@ pub struct A2aServerBuilder {
     /// `Executor` handles a `requires_approval` call (non-blocking vs. the
     /// default synchronous elicitation).
     approval_store: Option<Arc<dyn ApprovalStore>>,
+    /// Host-supplied governed approval handler.
+    governed_approval_handler: Option<Arc<dyn GovernedApprovalHandler>>,
     /// Per-task execution timeout in seconds (A2A tasks run async).
     execution_timeout: u64,
     /// Allowed CORS origins. Empty = no CORS layer.
@@ -185,36 +187,6 @@ fn split_host_port(authority: &str) -> Option<(&str, &str)> {
     Some((host, port))
 }
 
-/// Refuse an explicitly unauthenticated non-loopback bind without acknowledgement.
-/// Authenticated CLI configurations use `validate_endpoint` instead.
-#[allow(clippy::result_large_err)] // ModuleError is the crate-wide domain error
-fn validate_bind_url(url: &str, acknowledged: bool) -> Result<BindAddress, ModuleError> {
-    let bind = parse_bind_url(url)?;
-    if crate::auth::is_loopback_host(&bind.host) {
-        return Ok(bind);
-    }
-    if !acknowledged {
-        return Err(ModuleError::new(
-            ErrorCode::GeneralInvalidInput,
-            format!(
-                "Refusing to start: --url '{url}' binds the non-loopback host '{}', and \
-                 this A2A configuration has no transport authentication — the agent \
-                 card and every wrapped binary would be reachable from the network with \
-                 no credential. Bind to loopback (`{DEFAULT_A2A_URL}`) and put a \
-                 reverse proxy that authenticates in front, or pass \
-                 `--allow-unauthenticated-bind` to state that you mean it.",
-                bind.host
-            ),
-        ));
-    }
-    tracing::warn!(
-        host = %bind.host,
-        port = bind.port,
-        "Serving A2A with NO authentication on a non-loopback bind, as explicitly acknowledged"
-    );
-    Ok(bind)
-}
-
 impl A2aServerBuilder {
     /// Create a new builder with sensible defaults.
     pub fn new() -> Self {
@@ -235,6 +207,7 @@ impl A2aServerBuilder {
             enable_circuit_breaker: true,
             enable_retry: true,
             approval_store: None,
+            governed_approval_handler: None,
             execution_timeout: 300,
             cors_origins: vec![],
             allow_unauthenticated_bind: false,
@@ -259,25 +232,14 @@ impl A2aServerBuilder {
 
     #[allow(clippy::result_large_err)] // Preserve the shared ModuleError boundary.
     fn resolve_transport_auth(&self) -> Result<ResolvedAuth, ModuleError> {
-        match &self.auth_options {
-            Some(options) => {
-                crate::auth::resolve_auth("http", &parse_bind_url(&self.url)?.host, options)
-            }
-            None => Ok(ResolvedAuth::Disabled),
-        }
+        let host = parse_bind_url(&self.url)?.host;
+        let options = self.auth_options.clone().unwrap_or_default();
+        crate::auth::resolve_auth("http", &host, &options)
     }
 
     #[allow(clippy::result_large_err)] // Preserve the shared ModuleError boundary.
     fn validate_endpoint(&self) -> Result<BindAddress, ModuleError> {
-        if self
-            .auth_options
-            .as_ref()
-            .is_some_and(|options| options.mode != Some(crate::auth::AuthMode::None))
-        {
-            parse_bind_url(&self.url)
-        } else {
-            validate_bind_url(&self.url, self.allow_unauthenticated_bind)
-        }
+        parse_bind_url(&self.url)
     }
 
     /// Set the A2A agent name.
@@ -288,18 +250,17 @@ impl A2aServerBuilder {
 
     /// Set the base URL to bind the A2A server to.
     ///
-    /// Must be a full `http://<host>:<port>` with no path — see
-    /// [`validate_bind_url`] for why a scheme-less or path-bearing value is
-    /// refused rather than normalized. A non-loopback host additionally needs
-    /// [`Self::allow_unauthenticated_bind`]. Both are checked when the server
-    /// is prepared, not here, so the builder stays infallible.
+    /// Must be a full `http://<host>:<port>` with no path — a scheme-less or
+    /// path-bearing value is refused rather than normalized. Network serving
+    /// always requires authentication; the check runs when the server is
+    /// prepared, not here, so the builder stays infallible.
     pub fn url(mut self, url: &str) -> Self {
         self.url = url.to_string();
         self
     }
 
-    /// Acknowledge binding to a non-loopback address despite A2A having no
-    /// transport authentication.
+    /// Deprecated and ignored. APCore Kit 0.3 requires authentication on every
+    /// network surface, so `--auth none` is refused.
     pub fn allow_unauthenticated_bind(mut self, acknowledged: bool) -> Self {
         self.allow_unauthenticated_bind = acknowledged;
         self
@@ -389,6 +350,12 @@ impl A2aServerBuilder {
         self
     }
 
+    /// Install a host-supplied governed approval handler.
+    pub fn governed_approval_handler(mut self, handler: Arc<dyn GovernedApprovalHandler>) -> Self {
+        self.governed_approval_handler = Some(handler);
+        self
+    }
+
     /// Set the per-task execution timeout in seconds.
     pub fn execution_timeout(mut self, secs: u64) -> Self {
         self.execution_timeout = secs;
@@ -467,6 +434,8 @@ impl A2aServerBuilder {
             enable_circuit_breaker: self.enable_circuit_breaker,
             enable_retry: self.enable_retry,
             approval_store: self.approval_store.clone(),
+            governed_approval_handler: self.governed_approval_handler.clone(),
+            network_surface: true,
         }
     }
 
@@ -697,6 +666,19 @@ impl Default for A2aServerBuilder {
 mod tests {
     use super::*;
 
+    /// Minimal ACL + audit destination for a network A2A build.
+    fn network_fixture() -> (tempfile::TempDir, std::path::PathBuf, std::path::PathBuf) {
+        let dir = tempfile::TempDir::new().unwrap();
+        let acl = dir.path().join("acl.yaml");
+        std::fs::write(
+            &acl,
+            "rules:\n- callers: ['*']\n  targets: ['*']\n  effect: allow\ndefault_effect: deny\n",
+        )
+        .unwrap();
+        let audit = dir.path().join("audit.jsonl");
+        (dir, acl, audit)
+    }
+
     #[test]
     fn test_a2a_server_builder_defaults() {
         let builder = A2aServerBuilder::new();
@@ -762,9 +744,12 @@ mod tests {
         crate::output::YamlOutput::without_verification()
             .write(&[module], directory.path(), false)
             .unwrap();
+        let (_acl_dir, acl, audit) = network_fixture();
         for (logging, arguments) in [(true, true), (true, false), (false, true), (false, false)] {
             let builder = A2aServerBuilder::new()
                 .bindings_dir(directory.path())
+                .acl_path(&acl)
+                .audit_path(&audit)
                 .enable_logging(logging)
                 .log_arguments(arguments);
             let (executor, config) = builder.prepare().unwrap();
@@ -794,7 +779,8 @@ mod tests {
         // #35 item 4: the card reported apcore-a2a's `VERSION` constant
         // ("0.4.1", itself stale on apcore-a2a 0.4.4) because `config.version`
         // was never set. `prepare` must stamp CallPact's own version.
-        let builder = A2aServerBuilder::new();
+        let (_dir, acl, audit) = network_fixture();
+        let builder = A2aServerBuilder::new().acl_path(acl).audit_path(audit);
         let (_executor, config) = builder.prepare().expect("prepare should succeed");
         assert_eq!(config.version, crate::VERSION);
         assert_eq!(config.version, env!("CARGO_PKG_VERSION"));
@@ -826,7 +812,13 @@ mod tests {
         // ElicitationApprovalHandler(None) would reject every requires_approval
         // call. serve() must refuse to start instead of silently building a
         // permanently-broken approval handler.
-        let result = A2aServerBuilder::new().enable_approval(true).serve().await;
+        let (_dir, acl, audit) = network_fixture();
+        let result = A2aServerBuilder::new()
+            .acl_path(acl)
+            .audit_path(audit)
+            .enable_approval(true)
+            .serve()
+            .await;
         let err = result.expect_err("enable_approval without approval_store must fail fast");
         assert_eq!(err.code, ErrorCode::GeneralInvalidInput);
         assert!(err
@@ -841,7 +833,10 @@ mod tests {
         use apcore_kit::mcp::InMemoryApprovalStore;
 
         let store: Arc<dyn ApprovalStore> = Arc::new(InMemoryApprovalStore::new());
+        let (_dir, acl, audit) = network_fixture();
         let result = A2aServerBuilder::new()
+            .acl_path(acl)
+            .audit_path(audit)
             .enable_approval(true)
             .approval_store(store)
             .serve()
