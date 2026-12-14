@@ -6,6 +6,33 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follo
 
 ---
 
+## [Unreleased]
+
+### Changed
+
+- Target APCore 0.35 / APCore Kit 0.3 and its typed extension points. The
+  editable middleware chain is gone: `CircuitBreakerMiddleware`,
+  `RetryMiddleware`, and `LoggingMiddleware` are replaced by a Step 8
+  `HealthOnlyCircuitBreaker` `AdmissionGuard` and the governed audit sink.
+- `--no-retry` is accepted for compatibility but no longer changes behaviour.
+  No failed command is re-dispatched automatically, even when the module is
+  annotated `idempotent`: the subprocess may already have started.
+- `--no-log-arguments` is accepted for compatibility; CallPact no longer logs
+  argument or output payloads at all.
+- `FailureLogMiddleware` is removed. Payload-free failure records and refusal
+  rows come from the governed audit sink, so a rejected call still leaves the
+  same evidence without a second record for the same terminal state.
+- `GovernedApprovalHandler` is renamed to Core's unified three-method
+  `ApprovalHandler`; `apcore_kit::runtime` no longer exposes the legacy
+  breaker builder.
+
+### Fixed
+
+- Approval-token refusals no longer write the caller-supplied credential into
+  `tracing` or the audit trail. Only the fixed
+  `<approval-token-lookup>` module id and the refusal fact are recorded;
+  regression tests assert that a synthetic token never appears in either.
+
 ## [0.18.0] - 2026-12-08
 
 ### Changed

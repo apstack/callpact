@@ -79,29 +79,22 @@ fn test_every_document_states_the_same_parser_count() {
     }
 }
 
-/// The manual must name the middleware `build_executor` actually wires.
+/// The manual must name the circuit breaker `build_executor` actually wires.
 ///
 /// §9.5 described `CircuitBreakerMiddleware` counting every failure — which is
 /// precisely the behaviour reported as a defect and replaced by
 /// `HealthOnlyCircuitBreaker`. The distinction is user-visible: an agent doing
 /// schema trial-and-error is exactly the case the old text told readers to fear.
 ///
-/// The wiring is exercised first. The previous version of this guard read only
-/// `type_name::<HealthOnlyCircuitBreaker>()`, which proves the type is still
-/// exported and nothing about whether `build_executor` installs it — so §9.5's
-/// "wires two middleware on by default" could go stale with the test green.
-///
-/// One limit, stated rather than papered over: `HealthOnlyCircuitBreaker::name`
-/// deliberately returns `"circuit_breaker"`, the same name apcore's own
-/// middleware uses, because apcore keys ordering and duplicate detection on it.
-/// So the installed-chain listing proves the breaker is wired and honours the
-/// flag; it cannot prove *which* breaker. That half is pinned by behaviour
-/// instead, in `breaker.rs::test_acl_denials_do_not_open_the_circuit`.
+/// The wiring is exercised first. Reading only
+/// `type_name::<HealthOnlyCircuitBreaker>()` proves the type is still exported
+/// and nothing about whether `build_executor` installs it — so §9.5's claim
+/// could go stale with the test green.
 #[test]
 fn test_user_manual_names_the_wired_circuit_breaker() {
     use callpact::module::{build_executor, ExecutorOptions};
 
-    let installed = |enabled: bool| -> Vec<String> {
+    let installed = |enabled: bool| -> usize {
         let opts = ExecutorOptions {
             bindings_dir: None,
             bindings_pattern: None,
@@ -122,17 +115,20 @@ fn test_user_manual_names_the_wired_circuit_breaker() {
         };
         build_executor(&opts)
             .expect("an executor with no modules still builds")
-            .middlewares()
+            .governed_config()
+            .expect("build_executor always assembles governed execution")
+            .admission_guards
+            .len()
     };
 
-    assert!(
-        installed(true).iter().any(|name| name == "circuit_breaker"),
+    assert_eq!(
+        installed(true),
+        1,
         "build_executor must wire the circuit breaker on by default, as §9.5 says"
     );
-    assert!(
-        !installed(false)
-            .iter()
-            .any(|name| name == "circuit_breaker"),
+    assert_eq!(
+        installed(false),
+        0,
         "--no-circuit-breaker must actually remove it, or the flag is decorative"
     );
 

@@ -210,10 +210,10 @@ callpact serve [OPTIONS]
 | `--allow-unauthenticated-bind` | off | Deprecated and ignored. APCore Kit 0.3 requires authentication on every network surface, so `--auth none` is refused |
 | `--allow-deprecated-sse` | off | Accepted and ignored; the defect it acknowledged was fixed in apcore-mcp 0.18. Hidden from `--help`, removal planned |
 | `--enable-approval` | off | Prompt the connected MCP client for a human decision on every `requires_approval` module; a client that cannot be prompted is refused — see §9.6 |
-| `--no-logging` | off | Disable structured logging middleware entirely |
-| `--no-log-arguments` | off | Drop `inputs`/`output` from every log event, error records included; failures keep a payload-free record |
-| `--no-circuit-breaker` | off | Disable CircuitBreakerMiddleware (on by default) |
-| `--no-retry` | off | Disable RetryMiddleware (on by default; only ever retries idempotent timeouts) |
+| `--no-logging` | off | Disable per-call tracing records and payload-free failure records; the governed audit trail is unaffected |
+| `--no-log-arguments` | off | Accepted for compatibility; CallPact never logs `inputs`/`output`, so this changes nothing |
+| `--no-circuit-breaker` | off | Disable the Step 8 `CircuitBreakerGuard` (on by default) |
+| `--no-retry` | off | Accepted for compatibility; automatic re-dispatch is retired and this changes nothing |
 | `--metrics` | off | Enable `/metrics` (Prometheus) + `/usage` (JSON) — HTTP/SSE only |
 
 ```bash
@@ -222,7 +222,7 @@ callpact serve --transport http --port 8000            # HTTP server
 callpact serve --transport http --explorer             # HTTP + browser UI
 callpact serve --show-config claude-desktop            # print integration config
 callpact serve --transport http --metrics               # + /metrics and /usage
-callpact serve --no-circuit-breaker --no-retry           # disable resilience middleware
+callpact serve --no-circuit-breaker                     # disable the circuit-breaker guard
 ```
 
 ### 4.3 `callpact a2a`
@@ -242,10 +242,10 @@ callpact a2a [OPTIONS]
 | `--acl <PATH>` | - | Path to ACL policy YAML file |
 | `--tags <T1,T2>` | - | Serve only modules carrying every listed tag. Excluded modules are neither advertised nor callable |
 | `--prefix <PREFIX>` | - | Serve only modules whose ID starts with this prefix. Excluded modules are neither advertised nor callable |
-| `--no-logging` | off | Disable structured logging middleware entirely |
-| `--no-log-arguments` | off | Drop `inputs`/`output` from every log event, error records included; failures keep a payload-free record |
-| `--no-circuit-breaker` | off | Disable CircuitBreakerMiddleware (on by default) |
-| `--no-retry` | off | Disable RetryMiddleware (on by default; only ever retries idempotent timeouts) |
+| `--no-logging` | off | Disable per-call tracing records and payload-free failure records; the governed audit trail is unaffected |
+| `--no-log-arguments` | off | Accepted for compatibility; CallPact never logs `inputs`/`output`, so this changes nothing |
+| `--no-circuit-breaker` | off | Disable the Step 8 `CircuitBreakerGuard` (on by default) |
+| `--no-retry` | off | Accepted for compatibility; automatic re-dispatch is retired and this changes nothing |
 | `--execution-timeout <SECS>` | `300` | Per-task execution timeout in seconds |
 | `--cors-origin <ORIGIN>` | - | Allowed CORS origin (repeatable) |
 | `--auth <MODE>` | `token` | A2A transport authentication: `token`, `jwt`, `none` |
@@ -2346,12 +2346,13 @@ those backends are scoped to case execution. See [verification](verification.md)
 
 Destructive modules (`annotations.destructive == true`) implement apcore's `Module::preview()` hook. It does not attempt to predict the actual side effects of an arbitrary CLI binary (CallPact has no way to know what `git push --force` will do to a remote) — it only surfaces the exact resolved command line, so an approver can see what they're about to allow. Readonly/non-destructive modules return no preview (nothing to predict). Reachable via apcore-mcp's `__apcore_module_preview` meta-tool.
 
-### 9.5 Resilience Middleware
+### 9.5 Resilience
 
-`build_executor` wires two middleware on by default (`--no-circuit-breaker`/`--no-retry` to disable, on both `callpact serve` and `callpact a2a`):
+`build_executor` installs one Step 8 admission guard (`--no-circuit-breaker` to disable, on both `callpact serve` and `callpact a2a`):
 
-- **`HealthOnlyCircuitBreaker`** — short-circuits calls to a `(module_id, caller)` pair after repeated failures (default: ≥5 samples, ≥50% error rate), instead of letting every caller keep hammering a hanging or broken CLI tool. Auto-recovers after a cooldown window via a single probe call. Only outcomes that say the *wrapped binary* is unhealthy feed the window — spawn failure, timeout, signal death, internal error. Input-validation rejections, conflict refusals and governance decisions (ACL denial, approval denied/timeout/pending, cancellation, depth and frequency limits) do **not** count: the module was reachable and enforced its contract exactly as designed, and schema trial-and-error is the normal behaviour of an LLM caller. Counting those meant five malformed calls disabled a tool for every caller while a binary that failed every time kept its circuit closed.
-- **`RetryMiddleware`** — retries a call after a transient failure, but *only* when the error is explicitly marked `retryable`. `CliModule` marks a timeout `retryable` **only when the module is annotated `idempotent`** (§8) — a killed non-idempotent command (e.g. `rm -rf` timing out mid-delete) is never auto-retried, since it may have partially applied its side effect.
+- **`HealthOnlyCircuitBreaker`** — an `AdmissionGuard` that short-circuits calls to a `(module_id, caller)` pair after repeated failures (default: ≥5 samples, ≥50% error rate), instead of letting every caller keep hammering a hanging or broken CLI tool. Auto-recovers after a cooldown window via a single probe call. Only outcomes that say the *wrapped binary* is unhealthy feed the window — spawn failure, timeout, signal death, internal error. Input-validation rejections, conflict refusals and governance decisions (ACL denial, approval denied/timeout/pending, cancellation, depth and frequency limits) do **not** count: the module was reachable and enforced its contract exactly as designed, and schema trial-and-error is the normal behaviour of an LLM caller. Counting those meant five malformed calls disabled a tool for every caller while a binary that failed every time kept its circuit closed.
+
+There is no retry driver inside the execution chain. A CLI command that timed out may already have started and partially applied its side effect, so CallPact never re-dispatches it automatically — not even when the module is annotated `idempotent`, because the annotation describes the intended effect, not whether this attempt reached it. `--no-retry` is still accepted so existing invocations parse, but it no longer changes behaviour. Reconcile the business receipt before re-running a command explicitly.
 
 ### 9.6 Approval: `--enable-approval` prompts the connected client
 
@@ -2723,12 +2724,12 @@ invocations still parse; it no longer unlocks an unauthenticated server.
 
 ### Built-in Middleware
 
-| Middleware | Status | Effect |
+| Component | Status | Effect |
 |-----------|--------|--------|
-| **LoggingMiddleware** | Enabled by default | Structured logging of inputs/outputs, redacting properties the scanner marked `x-sensitive` — see below |
-| **FailureLogMiddleware** | Automatic with `--no-log-arguments`, and whenever an audit log is configured | One payload-free `ERROR` record per failed call, plus the `refusal` rows in `audit.jsonl` — see below |
-| **CircuitBreakerMiddleware** | Enabled by default (`--no-circuit-breaker`) | Short-circuits a hanging/broken tool — see §9.5 |
-| **RetryMiddleware** | Enabled by default (`--no-retry`) | Retries idempotent timeouts only — see §9.5 |
+| **Execution events** | Enabled by default | `CliModule` emits one `tracing` record per call carrying `module_id`, `trace_id`, caller, `exit_code` and `duration_ms`. Input and output payloads are not logged — see below |
+| **Governed audit sink** | Automatic whenever an audit log is configured | One payload-free `ERROR` record per failed call plus the `governed_audit` / `refusal` rows in `audit.jsonl` — see below |
+| **CircuitBreakerGuard** | Enabled by default (`--no-circuit-breaker`) | Step 8 `AdmissionGuard` that refuses dispatch to a hanging/broken tool — see §9.5 |
+| **Automatic retry** | Retired | No call is re-dispatched automatically; `--no-retry` is accepted for compatibility only — see §9.5 |
 | **ApprovalGate** | Opt-in (`--enable-approval`) | Prompts the connected MCP client for a human decision on a `requires_approval` module; refuses when the client cannot be prompted — see §9.6 |
 
 > **Credentials in tool arguments.** The logging middleware records each call's
@@ -2755,16 +2756,13 @@ invocations still parse; it no longer unlocks an unauthenticated server.
 > schema — so if you pass secrets through options CallPact may not recognize, run
 > with `--no-log-arguments`.
 >
-> `--no-log-arguments` drops the payload from **every** log event, the error
-> record included. That matters because apcore's error record renders the same
-> partially-redacted argument object as the `START` line, so a call rejected by
-> schema validation used to print the body a successful call would have hidden.
-> The operational record survives in a different shape: CallPact installs its own
-> `FailureLogMiddleware`, which emits one `ERROR` per failed call carrying
-> `module_id`, `trace_id`, `caller_id`, `error_code` and `duration_ms` — and
-> nothing the caller sent, not even the error message, since a validation
-> message quotes the value it rejected. So a refusal is still visible, and
-> `error_code` is what an alert keys on.
+> CallPact never logs argument or output payloads. The governed audit sink
+> emits one `ERROR` per failed call carrying `module_id`, `trace_id`,
+> `caller_id`, `error_code` and `duration_ms` — and nothing the caller sent, not
+> even the error message, since a validation message quotes the value it
+> rejected. So a refusal is still visible, and `error_code` is what an alert
+> keys on. `--no-log-arguments` is retained for compatibility and no longer
+> changes what is recorded.
 >
 > The CLI also suppresses MCP SDK call-router diagnostics under either switch:
 > those records can contain schema-redacted arguments or error text even when
