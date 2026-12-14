@@ -430,10 +430,12 @@ impl CliModule {
 
     /// Turn a subprocess failure into the error the caller sees, auditing it.
     ///
-    /// Only a timeout is marked retryable, and only when the module is
-    /// annotated idempotent: a killed non-idempotent command (e.g. `rm -rf`)
-    /// may have partially applied its side effect, so blindly retrying it
-    /// (e.g. via `RetryMiddleware`) would be unsafe.
+    /// No failure is marked retryable. A timeout means the subprocess was
+    /// started and its work may have partially applied; an idempotency
+    /// annotation describes the intended side effect, not whether this
+    /// particular attempt reached it. Re-dispatching automatically would risk
+    /// running a destructive command twice, so the caller must reconcile the
+    /// business receipt before deciding to re-run.
     ///
     /// A killed or failed attempt — timeout, spawn failure, output overflow —
     /// must still appear in the audit trail; the `rm -rf`-that-timed-out case
@@ -446,19 +448,15 @@ impl CliModule {
         elapsed_ms: u64,
         sandbox: Option<&crate::governance::SandboxOutcome>,
     ) -> ModuleError {
-        // Timeouts are recorded by `FailureLogMiddleware` so an apcore-level
-        // deadline (which drops this future before `abandon_run` runs) still
-        // leaves exactly one refusal row. Other execution errors keep their
-        // execution row here and suppress the middleware duplicate.
-        if error.code != ErrorCode::ModuleTimeout {
-            self.audit_execution(ctx, "error", -1, elapsed_ms, sandbox)
-                .await;
-        }
-        if error.code == ErrorCode::ModuleTimeout {
-            error.with_retryable(self.annotations.idempotent)
-        } else {
-            error
-        }
+        // Every failed attempt this module observes writes its own execution
+        // row. A timeout raised by apcore's outer deadline can drop this future
+        // before it is polled; the governed audit sink still records that
+        // terminal outcome.
+        self.audit_execution(ctx, "error", -1, elapsed_ms, sandbox)
+            .await;
+        // The subprocess may have started, so no automatic re-dispatch is safe
+        // even when the error code's framework default says otherwise.
+        error.with_retryable(false)
     }
 
     /// Assemble the result object a completed run returns.
@@ -1281,7 +1279,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_cli_module_timeout_retryable_only_when_idempotent() {
+    async fn test_cli_module_timeout_is_never_marked_retryable() {
         let idempotent = CliModule::new(CliModuleConfig {
             module_id: "test.sleep".to_string(),
             description: "Sleep test".to_string(),
@@ -1302,7 +1300,9 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(err.code, ErrorCode::ModuleTimeout);
-        assert_eq!(err.retryable, Some(true));
+        // Even an idempotent module may have started its subprocess before the
+        // deadline; no automatic re-dispatch is safe.
+        assert_eq!(err.retryable, Some(false));
 
         let non_idempotent = CliModule::new(CliModuleConfig {
             module_id: "test.sleep".to_string(),

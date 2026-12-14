@@ -1,6 +1,6 @@
 //! A circuit breaker that opens on dependency failures, not on caller mistakes.
 //!
-//! apcore's [`CircuitBreakerMiddleware`] feeds *every* `ModuleError` into its
+//! apcore-kit's [`CircuitBreakerGuard`] feeds every reported outcome into its
 //! rolling window. For a module wrapping a CLI binary that inverts what the
 //! breaker is for:
 //!
@@ -16,321 +16,338 @@
 //! the opposite — the module was reachable and its contract was enforced
 //! exactly as designed.
 //!
-//! It also collides with CallPact's audience. Schema trial-and-error is the normal
-//! behaviour of an LLM caller: an agent that sends `{"l": true, "1": true}`,
-//! reads the refusal and corrects itself is the success case for
+//! It also collides with CallPact's audience. Schema trial-and-error is the
+//! normal behaviour of an LLM caller: an agent that sends `{"l": true, "1":
+//! true}`, reads the refusal and corrects itself is the success case for
 //! `x-apexe-conflicts-with`. Doing that five times must not disable the tool.
 //!
-//! This wrapper keeps apcore's state machine and filters what reaches it, so
-//! only outcomes that say something about the dependency's health count.
+//! This wrapper keeps the guard's state machine and filters what reaches it, so
+//! only outcomes that say something about the dependency's health count. A
+//! filtered outcome still releases the permit's capacity: an ignored sample
+//! must neither open nor close a circuit, but a half-open probe must not keep
+//! the slot occupied forever.
 
-use apcore_kit::core::context::Context;
-use apcore_kit::core::errors::ErrorCode;
-use apcore_kit::core::middleware::Middleware;
+use apcore_kit::core::resources::{
+    AdmissionGuard, AdmissionPermit, AdmissionView, PermitOutcomeFacts,
+};
 use apcore_kit::core::ModuleError;
-use apcore_kit::runtime::{CircuitBreakerMiddleware, CircuitBreakerState};
-use async_trait::async_trait;
+use apcore_kit::runtime::{CircuitBreakerGuard, CircuitBreakerGuardConfig, CircuitBreakerState};
 
-/// Whether an error says the wrapped dependency is unhealthy.
-///
-/// The question is not "did the call fail" but "does this failure make the
-/// *next* call less likely to succeed". Only failures that reached — or failed
-/// to reach — the binary qualify.
+/// Error codes that describe the caller or a governance decision, never the
+/// health of the wrapped dependency.
 ///
 /// Everything a caller can provoke by sending the wrong arguments is excluded:
 /// the module answered correctly and is in no worse shape for having done so.
 /// Governance refusals (ACL, approval) are excluded for the same reason, and
 /// because letting a denied caller open a circuit shared with allowed callers
 /// turns an access-control rule into a denial of service.
-fn indicates_unhealthy_dependency(code: ErrorCode) -> bool {
-    match code {
-        // Caller-fault: argument objects that never became a subprocess.
-        ErrorCode::SchemaValidationError
-        | ErrorCode::SchemaUnionNoMatch
-        | ErrorCode::SchemaUnionAmbiguous
-        | ErrorCode::SchemaMaxDepthExceeded
-        | ErrorCode::GeneralInvalidInput
-        | ErrorCode::ModuleNotFound
-        | ErrorCode::InvalidModuleId => false,
+fn is_caller_fault_code(code: &str) -> bool {
+    const CALLER_FAULT_CODES: &[&str] = &[
+        // Argument objects that never became a subprocess.
+        "SCHEMA_VALIDATION_ERROR",
+        "SCHEMA_UNION_NO_MATCH",
+        "SCHEMA_UNION_AMBIGUOUS",
+        "SCHEMA_MAX_DEPTH_EXCEEDED",
+        "GENERAL_INVALID_INPUT",
+        "MODULE_NOT_FOUND",
+        "INVALID_MODULE_ID",
         // Governance decisions: deliberate refusals, not failures.
-        ErrorCode::ACLDenied
-        | ErrorCode::ApprovalDenied
-        | ErrorCode::ApprovalTimeout
-        | ErrorCode::ApprovalPending
-        | ErrorCode::ExecutionCancelled
-        | ErrorCode::CallDepthExceeded
-        | ErrorCode::CircularCall
-        | ErrorCode::CallFrequencyExceeded => false,
-        // Everything else — spawn failure, timeout, signal death, internal
-        // error — is about the dependency. Listing the healthy cases and
-        // defaulting the rest to "unhealthy" keeps the breaker's protective
-        // behaviour for any error code apcore adds later.
-        _ => true,
-    }
+        "ACL_DENIED",
+        "APPROVAL_DENIED",
+        "APPROVAL_TIMEOUT",
+        "APPROVAL_PENDING",
+        "EXECUTION_CANCELLED",
+        "CALL_DEPTH_EXCEEDED",
+        "CIRCULAR_CALL",
+        "CALL_FREQUENCY_EXCEEDED",
+        "CALL_BUDGET_EXCEEDED",
+    ];
+    CALLER_FAULT_CODES.contains(&code)
 }
 
-/// [`CircuitBreakerMiddleware`] with caller-fault errors filtered out.
-///
-/// `before` and `after` delegate unchanged; only `on_error` is gated.
+/// [`CircuitBreakerGuard`] with caller-fault outcomes filtered out.
 #[derive(Debug)]
 pub struct HealthOnlyCircuitBreaker {
-    inner: CircuitBreakerMiddleware,
+    inner: CircuitBreakerGuard,
 }
 
 impl HealthOnlyCircuitBreaker {
-    /// Wrap an already-configured breaker.
-    pub fn new(inner: CircuitBreakerMiddleware) -> Self {
+    /// Wrap an already-configured guard.
+    #[must_use]
+    pub fn new(inner: CircuitBreakerGuard) -> Self {
         Self { inner }
     }
 
-    /// Build one with apcore's default thresholds.
+    /// Build one with the guard's default thresholds.
+    #[must_use]
     pub fn with_defaults() -> Self {
-        Self::new(CircuitBreakerMiddleware::builder().build())
+        Self::new(CircuitBreakerGuard::new(
+            CircuitBreakerGuardConfig::default(),
+            None,
+            None,
+        ))
     }
 
-    /// Current state for a `(module_id, caller_id)` pair. Test/observability
-    /// accessor; mirrors [`CircuitBreakerMiddleware::state`].
+    /// Current state for a `(module_id, caller_id)` pair in the default
+    /// partition. Test/observability accessor.
+    #[must_use]
     pub fn state(&self, module_id: &str, caller_id: &str) -> CircuitBreakerState {
-        self.inner.state(module_id, caller_id)
+        self.inner.get_state("default", module_id, Some(caller_id))
     }
 }
 
-#[async_trait]
-impl Middleware for HealthOnlyCircuitBreaker {
-    fn name(&self) -> &'static str {
-        // Kept identical to the wrapped middleware: apcore keys middleware
-        // ordering and duplicate detection on this name, and callers listing
-        // the chain expect to find "circuit_breaker".
-        "circuit_breaker"
+impl AdmissionGuard for HealthOnlyCircuitBreaker {
+    fn acquire(&self, view: &AdmissionView) -> Result<Box<dyn AdmissionPermit>, ModuleError> {
+        let inner = self.inner.acquire(view)?;
+        Ok(Box::new(HealthOnlyPermit { inner }))
     }
+}
 
-    fn priority(&self) -> u16 {
-        self.inner.priority()
-    }
+/// A permit that suppresses caller-fault outcomes before they reach the
+/// circuit's rolling window.
+#[derive(Debug)]
+struct HealthOnlyPermit {
+    inner: Box<dyn AdmissionPermit>,
+}
 
-    async fn before(
-        &self,
-        module_id: &str,
-        inputs: serde_json::Value,
-        ctx: &Context<serde_json::Value>,
-    ) -> Result<Option<serde_json::Value>, ModuleError> {
-        self.inner.before(module_id, inputs, ctx).await
-    }
-
-    async fn after(
-        &self,
-        module_id: &str,
-        inputs: serde_json::Value,
-        output: serde_json::Value,
-        ctx: &Context<serde_json::Value>,
-    ) -> Result<Option<serde_json::Value>, ModuleError> {
-        self.inner.after(module_id, inputs, output, ctx).await
-    }
-
-    async fn on_error(
-        &self,
-        module_id: &str,
-        inputs: serde_json::Value,
-        error: &ModuleError,
-        ctx: &Context<serde_json::Value>,
-    ) -> Result<Option<serde_json::Value>, ModuleError> {
-        if !indicates_unhealthy_dependency(error.code) {
-            tracing::debug!(
-                module_id,
-                error_code = ?error.code,
-                "Not counting caller-fault error against the circuit breaker"
-            );
-            // Core releases an unreported probe when its invocation ends.
-            return Ok(None);
+impl AdmissionPermit for HealthOnlyPermit {
+    fn record_outcome(&self, facts: &PermitOutcomeFacts) {
+        if let Some(code) = facts.error_code.as_deref() {
+            if is_caller_fault_code(code) {
+                tracing::debug!(
+                    error_code = code,
+                    "Not counting caller-fault error against the circuit breaker"
+                );
+                // Releasing here is idempotent: the pipeline also releases
+                // after settlement. It matters for a half-open probe, whose
+                // slot must be freed even though the outcome is ignored.
+                self.inner.release_capacity();
+                return;
+            }
         }
-        self.inner.on_error(module_id, inputs, error, ctx).await
+        self.inner.record_outcome(facts);
+    }
+
+    fn release_capacity(&self) {
+        self.inner.release_capacity();
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
+    use std::sync::atomic::{AtomicI64, Ordering};
+    use std::sync::Arc;
 
-    /// A top-level call context — no `caller_id`, which is the bucket the
-    /// reported failure landed in ("Circuit open for module 'cli.ls' (caller '')").
-    fn context() -> Context<serde_json::Value> {
-        Context::anonymous()
+    use apcore_kit::core::resources::PermitOutcomeFacts;
+    use apcore_kit::core::{
+        AuditStatus, Clock, CommitState, ErrorCode, ExecutionState, ModuleOutcome,
+    };
+
+    /// A clock the test advances by hand, so half-open transitions are
+    /// deterministic instead of depending on real elapsed time.
+    #[derive(Debug)]
+    struct TestClock {
+        now: AtomicI64,
     }
 
-    /// Drive `on_error` `count` times with `code`, as the executor would.
-    async fn report_errors(breaker: &HealthOnlyCircuitBreaker, code: ErrorCode, count: usize) {
-        let ctx = context();
-        for _ in 0..count {
-            let error = ModuleError::new(code, "boom".to_string());
-            breaker
-                .on_error("cli.ls", json!({}), &error, &ctx)
-                .await
-                .expect("on_error never fails");
+    impl TestClock {
+        fn new() -> Self {
+            Self {
+                now: AtomicI64::new(0),
+            }
+        }
+
+        fn advance(&self, millis: i64) {
+            self.now.fetch_add(millis, Ordering::SeqCst);
         }
     }
 
-    #[tokio::test]
-    async fn test_validation_errors_do_not_open_the_circuit() {
+    #[async_trait::async_trait]
+    impl Clock for TestClock {
+        fn monotonic_ms(&self) -> i64 {
+            self.now.load(Ordering::SeqCst)
+        }
+
+        fn wall_utc_ms(&self) -> Option<i64> {
+            None
+        }
+
+        async fn sleep_until_ms(&self, _deadline_ms: i64) {}
+    }
+
+    fn breaker_with_clock(clock: &Arc<TestClock>) -> HealthOnlyCircuitBreaker {
+        HealthOnlyCircuitBreaker::new(CircuitBreakerGuard::new(
+            CircuitBreakerGuardConfig::default(),
+            Some(clock.clone()),
+            None,
+        ))
+    }
+
+    fn view(module_id: &str) -> AdmissionView {
+        AdmissionView {
+            partition_id: "default".to_string(),
+            module_id: module_id.to_string(),
+            caller_id: None,
+            attempt_id: "attempt-1".to_string(),
+            generation: 1,
+            remaining_ms: None,
+        }
+    }
+
+    fn facts(error_code: Option<&str>) -> PermitOutcomeFacts {
+        PermitOutcomeFacts {
+            dispatched: true,
+            execution_state: if error_code.is_some() {
+                ExecutionState::Unknown
+            } else {
+                ExecutionState::Executed
+            },
+            module_outcome: if error_code.is_some() {
+                ModuleOutcome::Error
+            } else {
+                ModuleOutcome::Ok
+            },
+            commit_state: CommitState::NotApplicable,
+            audit_status: AuditStatus::Recorded,
+            error_code: error_code.map(str::to_string),
+            timed_out: false,
+            cancelled: false,
+        }
+    }
+
+    /// Acquire and settle up to `count` calls carrying `code`. Once the
+    /// circuit opens, further acquires are refused and skipped.
+    fn report_errors(breaker: &HealthOnlyCircuitBreaker, code: &str, count: usize) {
+        for _ in 0..count {
+            let Ok(permit) = breaker.acquire(&view("cli.ls")) else {
+                continue;
+            };
+            permit.record_outcome(&facts(Some(code)));
+            permit.release_capacity();
+        }
+    }
+
+    #[test]
+    fn test_validation_errors_do_not_open_the_circuit() {
         // Regression (#22): five conflict refusals — the binary never ran —
         // opened `cli.ls` for every caller, and the next valid call was
         // rejected outright.
         let breaker = HealthOnlyCircuitBreaker::with_defaults();
-        report_errors(&breaker, ErrorCode::GeneralInvalidInput, 10).await;
+        report_errors(&breaker, "GENERAL_INVALID_INPUT", 10);
 
         assert_eq!(breaker.state("cli.ls", ""), CircuitBreakerState::Closed);
-        assert!(breaker
-            .before("cli.ls", json!({}), &context())
-            .await
-            .is_ok());
+        assert!(breaker.acquire(&view("cli.ls")).is_ok());
     }
 
-    #[tokio::test]
-    async fn test_suppressed_error_releases_the_half_open_slot_at_invocation_end() {
-        let breaker = HealthOnlyCircuitBreaker::with_defaults();
+    #[test]
+    fn test_suppressed_error_releases_the_half_open_slot() {
+        let clock = Arc::new(TestClock::new());
+        let breaker = breaker_with_clock(&clock);
+        report_errors(&breaker, "MODULE_TIMEOUT", 10);
+        clock.advance(30_000);
+        assert_eq!(breaker.state("cli.ls", ""), CircuitBreakerState::HalfOpen);
 
-        // Open it with real dependency failures, then hand-drive it to HALF_OPEN
-        // rather than sleeping out the recovery window.
-        report_errors(&breaker, ErrorCode::ModuleTimeout, 10).await;
-        assert_eq!(breaker.state("cli.ls", ""), CircuitBreakerState::Open);
-        breaker
-            .inner
-            .force_state("cli.ls", "", CircuitBreakerState::HalfOpen, None);
-
-        let probe = context();
-        breaker
-            .before("cli.ls", json!({}), &probe)
-            .await
+        let probe = breaker
+            .acquire(&view("cli.ls"))
             .expect("half-open admits one probe");
-        let refusal = ModuleError::new(ErrorCode::GeneralInvalidInput, "bad args".to_string());
-        breaker
-            .on_error("cli.ls", json!({}), &refusal, &probe)
-            .await
-            .expect("on_error never fails");
-
-        assert_eq!(
-            breaker
-                .before("cli.ls", json!({}), &context())
-                .await
-                .expect_err("the active invocation owns the slot")
-                .code,
-            ErrorCode::official("CIRCUIT_BREAKER_OPEN")
+        assert!(
+            breaker.acquire(&view("cli.ls")).is_err(),
+            "one probe at a time"
         );
-        drop(probe);
-        breaker
-            .before("cli.ls", json!({}), &context())
-            .await
-            .expect("a new probe can start after the suppressed invocation ends");
-    }
 
-    #[tokio::test]
-    async fn test_suppressed_error_preserves_the_half_open_state() {
-        let breaker = HealthOnlyCircuitBreaker::with_defaults();
-        report_errors(&breaker, ErrorCode::ModuleTimeout, 10).await;
-        breaker
-            .inner
-            .force_state("cli.ls", "", CircuitBreakerState::HalfOpen, None);
-        let probe = context();
-        breaker
-            .before("cli.ls", json!({}), &probe)
-            .await
-            .expect("half-open admits one probe");
-
-        let refusal = ModuleError::new(ErrorCode::GeneralInvalidInput, "bad args".to_string());
-        breaker
-            .on_error("cli.ls", json!({}), &refusal, &probe)
-            .await
-            .expect("on_error never fails");
+        // A caller-fault outcome on the probe is ignored, but its slot must be
+        // released so the next caller can probe.
+        probe.record_outcome(&facts(Some("GENERAL_INVALID_INPUT")));
+        probe.release_capacity();
 
         assert_eq!(
             breaker.state("cli.ls", ""),
             CircuitBreakerState::HalfOpen,
-            "suppression must not close a circuit that real failures opened"
+            "a suppressed probe must not close a circuit real failures opened"
         );
+        assert!(breaker.acquire(&view("cli.ls")).is_ok());
     }
 
-    #[tokio::test]
-    async fn test_a_real_failure_during_a_probe_still_reopens_the_circuit() {
-        // The protective direction must survive the release path: an unhealthy
-        // outcome on the probe goes to the inner breaker unchanged.
-        let breaker = HealthOnlyCircuitBreaker::with_defaults();
-        report_errors(&breaker, ErrorCode::ModuleTimeout, 10).await;
-        breaker
-            .inner
-            .force_state("cli.ls", "", CircuitBreakerState::HalfOpen, None);
-        let probe = context();
-        breaker
-            .before("cli.ls", json!({}), &probe)
-            .await
-            .expect("half-open admits one probe");
+    #[test]
+    fn test_a_real_failure_during_a_probe_reopens_the_circuit() {
+        let clock = Arc::new(TestClock::new());
+        let breaker = breaker_with_clock(&clock);
+        report_errors(&breaker, "MODULE_TIMEOUT", 10);
+        clock.advance(30_000);
+        assert_eq!(breaker.state("cli.ls", ""), CircuitBreakerState::HalfOpen);
 
-        let failure = ModuleError::new(ErrorCode::ModuleTimeout, "timed out".to_string());
-        breaker
-            .on_error("cli.ls", json!({}), &failure, &probe)
-            .await
-            .expect("on_error never fails");
+        let probe = breaker.acquire(&view("cli.ls")).expect("probe admitted");
+        probe.record_outcome(&facts(Some("MODULE_TIMEOUT")));
+        probe.release_capacity();
+
+        // The probe failure reopens the circuit at the current clock reading,
+        // and the recovery window has not elapsed again.
+        assert_eq!(breaker.state("cli.ls", ""), CircuitBreakerState::Open);
+        assert!(breaker.acquire(&view("cli.ls")).is_err());
+    }
+
+    #[test]
+    fn test_schema_validation_errors_do_not_open_the_circuit() {
+        let breaker = HealthOnlyCircuitBreaker::with_defaults();
+        report_errors(&breaker, "SCHEMA_VALIDATION_ERROR", 10);
+
+        assert_eq!(breaker.state("cli.ls", ""), CircuitBreakerState::Closed);
+    }
+
+    #[test]
+    fn test_acl_denials_do_not_open_the_circuit() {
+        // A denied caller must not be able to disable the module for the
+        // callers the ACL allows.
+        let breaker = HealthOnlyCircuitBreaker::with_defaults();
+        report_errors(&breaker, "ACL_DENIED", 10);
+
+        assert_eq!(breaker.state("cli.ls", ""), CircuitBreakerState::Closed);
+    }
+
+    #[test]
+    fn test_timeouts_still_open_the_circuit() {
+        // The behaviour the breaker exists for has to survive the filter.
+        let breaker = HealthOnlyCircuitBreaker::with_defaults();
+        report_errors(&breaker, "MODULE_TIMEOUT", 10);
 
         assert_eq!(breaker.state("cli.ls", ""), CircuitBreakerState::Open);
         assert_eq!(
             breaker
-                .before("cli.ls", json!({}), &context())
-                .await
+                .acquire(&view("cli.ls"))
                 .expect_err("an open circuit rejects")
                 .code,
             ErrorCode::official("CIRCUIT_BREAKER_OPEN")
         );
     }
 
-    #[tokio::test]
-    async fn test_schema_validation_errors_do_not_open_the_circuit() {
+    #[test]
+    fn test_execution_errors_still_open_the_circuit() {
         let breaker = HealthOnlyCircuitBreaker::with_defaults();
-        report_errors(&breaker, ErrorCode::SchemaValidationError, 10).await;
-
-        assert_eq!(breaker.state("cli.ls", ""), CircuitBreakerState::Closed);
-    }
-
-    #[tokio::test]
-    async fn test_acl_denials_do_not_open_the_circuit() {
-        // A denied caller must not be able to disable the module for the
-        // callers the ACL allows.
-        let breaker = HealthOnlyCircuitBreaker::with_defaults();
-        report_errors(&breaker, ErrorCode::ACLDenied, 10).await;
-
-        assert_eq!(breaker.state("cli.ls", ""), CircuitBreakerState::Closed);
-    }
-
-    #[tokio::test]
-    async fn test_timeouts_still_open_the_circuit() {
-        // The behaviour the breaker exists for has to survive the filter.
-        let breaker = HealthOnlyCircuitBreaker::with_defaults();
-        report_errors(&breaker, ErrorCode::ModuleTimeout, 10).await;
+        report_errors(&breaker, "MODULE_EXECUTE_ERROR", 10);
 
         assert_eq!(breaker.state("cli.ls", ""), CircuitBreakerState::Open);
-        let rejected = breaker.before("cli.ls", json!({}), &context()).await;
-        assert_eq!(
-            rejected.expect_err("an open circuit rejects").code,
-            ErrorCode::official("CIRCUIT_BREAKER_OPEN")
-        );
     }
 
-    #[tokio::test]
-    async fn test_execution_errors_still_open_the_circuit() {
+    #[test]
+    fn test_a_pre_dispatch_abort_never_counts() {
         let breaker = HealthOnlyCircuitBreaker::with_defaults();
-        report_errors(&breaker, ErrorCode::ModuleExecuteError, 10).await;
-
-        assert_eq!(breaker.state("cli.ls", ""), CircuitBreakerState::Open);
+        for _ in 0..10 {
+            let permit = breaker.acquire(&view("cli.ls")).expect("admitted");
+            let mut aborted = facts(Some("MODULE_TIMEOUT"));
+            aborted.dispatched = false;
+            permit.record_outcome(&aborted);
+            permit.release_capacity();
+        }
+        assert_eq!(breaker.state("cli.ls", ""), CircuitBreakerState::Closed);
     }
 
     #[test]
     fn test_unknown_error_codes_default_to_unhealthy() {
         // A code apcore adds later must keep the breaker protective rather
         // than silently stop counting.
-        assert!(indicates_unhealthy_dependency(ErrorCode::ModuleLoadError));
-        assert!(indicates_unhealthy_dependency(
-            ErrorCode::GeneralInternalError
-        ));
-        assert!(!indicates_unhealthy_dependency(
-            ErrorCode::GeneralInvalidInput
-        ));
+        assert!(!is_caller_fault_code("MODULE_LOAD_ERROR"));
+        assert!(!is_caller_fault_code("GENERAL_INTERNAL_ERROR"));
+        assert!(is_caller_fault_code("GENERAL_INVALID_INPUT"));
     }
 }

@@ -217,14 +217,12 @@ impl AuditManager {
     /// then `-K`, then a newline — left no trace of having done so.
     ///
     /// Two callers reach it, because apcore's pipeline refuses in two places
-    /// and only one of them is observable from a middleware:
+    /// and only one of them is observable from the governed outcome path:
     ///
-    /// * [`FailureLogMiddleware`](crate::module::FailureLogMiddleware) for
-    ///   anything at or after `middleware_before` — schema rejections, the argv
-    ///   guards, timeouts, spawn failures.
-    /// * [`ApprovalGate`](crate::module::ApprovalGate) for the
-    ///   approval gate, which runs *ahead* of the middleware phase and so never
-    ///   reaches a middleware's `on_error` at all.
+    /// * the governed audit sink for anything at or after dispatch — schema
+    ///   rejections, the argv guards, timeouts, spawn failures.
+    /// * [`ApprovalGate`](crate::module::ApprovalGate) for the approval gate,
+    ///   which runs ahead of dispatch and so never reaches the sink at all.
     ///
     /// An **ACL denial** deliberately does not come through here: it aborts at
     /// the `acl_check` step, equally out of a middleware's reach, but apcore

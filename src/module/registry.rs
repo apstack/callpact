@@ -9,18 +9,15 @@ use std::sync::Arc;
 
 use apcore_kit::config::{compile_executor_settings, ACLAuthorizer, Config};
 use apcore_kit::core::registry::registry::ModuleDescriptor;
+use apcore_kit::core::resources::AdmissionGuard;
 use apcore_kit::core::{
-    AllowAllAuthorizer, AuditAck, AuditRecord, AuditSink, ErrorCode, Executor,
-    GovernedApprovalHandler, GovernedConfig, ModuleError, Registry,
+    ApprovalHandler, AuditAck, AuditRecord, AuditSink, ErrorCode, Executor, GovernedConfig,
+    ModuleError, Registry,
 };
 use apcore_kit::mcp::{ApprovalStore, GovernedStorageBackedApprovalHandler};
-use apcore_kit::runtime::LoggingMiddleware;
-use apcore_kit::runtime::{RetryConfig, RetryMiddleware};
 use apcore_kit::toolkit::ScannedModule;
 
-use crate::module::{
-    ApprovalGate, CliModule, FailureLogMiddleware, GovernedApprovalGate, HealthOnlyCircuitBreaker,
-};
+use crate::module::{ApprovalGate, CliModule, GovernedApprovalGate, HealthOnlyCircuitBreaker};
 use crate::output::load_modules_from_dir;
 
 /// Which subset of the scanned modules a server exposes.
@@ -116,11 +113,11 @@ pub struct ExecutorOptions<'a> {
     /// Turning this off suppresses every apcore log event that carries a
     /// payload — the `START`/`END` pair *and* the `ERROR` record, whose
     /// `inputs=` field is the same partially-redacted argument object and was
-    /// therefore the same leak. What replaces the error record is
-    /// [`FailureLogMiddleware`], which states `module_id`, `trace_id`,
-    /// `caller_id`, `error_code` and `duration_ms` and can carry nothing the
-    /// caller sent. A refused call — an ACL denial, a schema rejection, a
-    /// timeout — still produces exactly one `ERROR`-level record either way.
+    /// therefore the same leak. The governed audit sink emits the
+    /// replacement record, stating `module_id`, `trace_id`, `caller_id`,
+    /// `error_code` and `duration_ms`, and it can carry nothing the caller
+    /// sent. A refused call — an ACL denial, a schema rejection, a timeout —
+    /// still produces exactly one `ERROR`-level record.
     ///
     /// The rest of the operational picture is unaffected: `CliModule` emits its
     /// own per-call `tracing` events carrying `module_id`, `trace_id`, caller,
@@ -170,7 +167,7 @@ pub struct ExecutorOptions<'a> {
     /// Takes precedence over `approval_store` and the built-in gates, so a host
     /// can deliver an opaque resume credential through its own channel while
     /// still using Core's single-use verify/consume contract.
-    pub governed_approval_handler: Option<Arc<dyn GovernedApprovalHandler>>,
+    pub governed_approval_handler: Option<Arc<dyn ApprovalHandler>>,
 
     /// Whether this executor will back a network-facing server.
     ///
@@ -529,7 +526,6 @@ fn assemble_executor(
     let config = config_for_timeouts(opts.timeout_ms);
     let settings = compile_executor_settings(&config)?;
     let executor = Executor::with_settings(registry, settings);
-    install_middleware(&executor, opts, audit.clone());
 
     let loaded = load_acl(opts, &registered_ids, audit.as_ref(), !local_io)?;
 
@@ -543,9 +539,11 @@ fn assemble_executor(
     }
 
     let mut governed = GovernedConfig::default();
-    governed.authorizer = Some(match loaded.acl.as_ref() {
+    match loaded.acl.as_ref() {
         Some(acl) => {
-            Arc::new(ACLAuthorizer::new(acl.clone())) as Arc<dyn apcore_kit::core::Authorizer>
+            governed.authorizer =
+                Some(Arc::new(ACLAuthorizer::new(acl.clone()))
+                    as Arc<dyn apcore_kit::core::Authorizer>);
         }
         None if opts.network_surface => {
             return Err(ModuleError::new(
@@ -555,13 +553,15 @@ fn assemble_executor(
                  results from omitting it would serve nothing).",
             ))
         }
-        None => Arc::new(AllowAllAuthorizer) as Arc<dyn apcore_kit::core::Authorizer>,
-    });
+        None => {
+            governed.local_zero_config = true;
+        }
+    }
     governed.audit_sink =
         Some(match audit.as_ref() {
             Some(audit) => Arc::new(GovernedAuditSink {
                 manager: Arc::clone(audit),
-                emit_error_log: opts.enable_logging && !opts.log_arguments,
+                emit_error_log: opts.enable_logging,
             }) as Arc<dyn AuditSink>,
             None if opts.network_surface => return Err(ModuleError::new(
                 ErrorCode::GeneralInvalidInput,
@@ -572,6 +572,16 @@ fn assemble_executor(
         });
     governed.approval_handler =
         build_governed_approval(opts, local_io, loaded.summary.requires_approval, approval)?;
+    if opts.enable_circuit_breaker {
+        // Step 8 admission guard: a caller-fault refusal must not open the
+        // circuit, and a dependency failure still must. Retry is deliberately
+        // absent: a CLI command that may already have started cannot be
+        // re-dispatched automatically, so CallPact no longer installs a retry
+        // driver inside the execution chain.
+        governed
+            .admission_guards
+            .push(Arc::new(HealthOnlyCircuitBreaker::with_defaults()) as Arc<dyn AdmissionGuard>);
+    }
     let executor = executor.with_governed(governed);
     Ok((Arc::new(executor), loaded.summary))
 }
@@ -583,16 +593,17 @@ struct LoadedAcl {
 }
 
 /// Install the governed approval handler, if this surface can require one.
+#[allow(clippy::result_large_err)] // Match the crate-wide ModuleError boundary.
 fn build_governed_approval(
     opts: &ExecutorOptions<'_>,
     local_io: bool,
     acl_requires_approval: bool,
     approval: ApprovalWiring,
-) -> Result<Option<Arc<dyn GovernedApprovalHandler>>, ModuleError> {
+) -> Result<Option<Arc<dyn ApprovalHandler>>, ModuleError> {
     if let Some(handler) = &opts.governed_approval_handler {
         return Ok(Some(Arc::clone(handler)));
     }
-    let handler: Arc<dyn GovernedApprovalHandler> = match approval {
+    let handler: Arc<dyn ApprovalHandler> = match approval {
         ApprovalWiring::Delegated(approval) => {
             let gate = match approval {
                 LocalDelegation::Parent { human_approved, .. } => ApprovalGate::wrapping(
@@ -610,17 +621,16 @@ fn build_governed_approval(
                 acl_requires_approval,
             )))
         }
-        ApprovalWiring::Host | ApprovalWiring::Surface => {
+        ApprovalWiring::Surface => return Ok(None),
+        ApprovalWiring::Host => {
             if !opts.enable_approval {
                 return Ok(None);
             }
             if let Some(store) = &opts.approval_store {
-                if !store.supports_scoped_approval() {
+                if !store.supports_scoped_approval() || !store.supports_governed_approval() {
                     return Err(ModuleError::new(
                         ErrorCode::GeneralInvalidInput,
-                        "The configured approval store does not support scoped approval, which \
-                         APCore Kit 0.3 governed execution requires. Use a store that opts into \
-                         scoped approval.",
+                        "APCore Kit 0.3 requires a scoped approval store with governed support.",
                     ));
                 }
                 let handler = GovernedStorageBackedApprovalHandler::new(store.clone());
@@ -657,9 +667,9 @@ fn build_governed_approval(
 #[derive(Debug)]
 struct GovernedAuditSink {
     manager: Arc<crate::governance::AuditManager>,
-    /// Emit the payload-free operational error record that
-    /// `FailureLogMiddleware` provided before governed execution moved
-    /// pre-dispatch failures out of middleware's reach.
+    /// Emit the payload-free operational error record. Governed execution
+    /// moves pre-dispatch failures out of middleware's reach, so the sink is
+    /// the remaining place that sees every terminal outcome.
     emit_error_log: bool,
 }
 
@@ -756,42 +766,6 @@ fn filter_available(modules: Vec<ScannedModule>) -> Vec<ScannedModule> {
         );
     }
     available
-}
-
-/// Install the logging and resilience middleware the options ask for.
-///
-/// A middleware that fails to install is warned about rather than fatal: none
-/// of the three is a security control, and a server that logs less is better
-/// than no server at all. The ACL, which *is* a security control, fails closed
-/// instead — see [`load_acl`].
-///
-/// In governed mode these middleware run as observers (`after` / `on_error`)
-/// only. Core's governed pipeline owns dispatch, approval and audit, so a
-/// circuit breaker cannot short-circuit and a retry cannot re-dispatch a
-/// governed call. They remain installed for their operational traces; the
-/// `--no-circuit-breaker` / `--no-retry` flags control whether those observers
-/// are present, not whether a call is retried or refused.
-fn install_middleware(
-    executor: &Executor,
-    opts: &ExecutorOptions<'_>,
-    audit: Option<Arc<crate::governance::AuditManager>>,
-) {
-    if opts.enable_logging {
-        install_logging_middleware(executor, opts.log_arguments);
-    }
-    install_failure_log(executor, opts, audit);
-    if opts.enable_circuit_breaker {
-        let breaker = HealthOnlyCircuitBreaker::with_defaults();
-        if let Err(e) = executor.use_middleware(Box::new(breaker)) {
-            tracing::warn!(error = %e, "Failed to add HealthOnlyCircuitBreaker");
-        }
-    }
-    if opts.enable_retry {
-        let retry = RetryMiddleware::new(RetryConfig::default(), 100);
-        if let Err(e) = executor.use_middleware(Box::new(retry)) {
-            tracing::warn!(error = %e, "Failed to add RetryMiddleware");
-        }
-    }
 }
 
 /// Load, validate and attach the ACL named by `--acl`, or do nothing.
@@ -926,62 +900,6 @@ fn require_human_with_acl(
         gate.always_prompt()
     } else {
         gate
-    }
-}
-
-/// Install the structured-logging middleware appropriate to `log_arguments`.
-///
-/// `log_arguments` governs all three of apcore's flags, error logging included.
-/// Its `on_error` hook renders `inputs = ?redacted_inputs`, and that redaction
-/// is schema-driven: it masks the properties the scanner marked `x-sensitive`
-/// and nothing else, so a `curl --data` body or a key in a URL query string
-/// survives it intact. Leaving that hook on when the operator asked for the
-/// payload to be dropped meant `--no-log-arguments` mitigated the leak on the
-/// success path and not on the error path — which is where a rejected call
-/// carrying a malformed secret lands.
-///
-/// Suppressing it alone would have cost the operational record: apcore's
-/// `on_error` is the only thing that announces a call refused by the ACL, the
-/// approval gate or schema validation, none of which reach `CliModule` at all.
-/// [`FailureLogMiddleware`] takes that job over with a field set that cannot
-/// carry a payload, so the two configurations differ in what the `ERROR` record
-/// contains and never in whether there is one.
-fn install_logging_middleware(executor: &Executor, log_arguments: bool) {
-    // (log_inputs, log_outputs, log_errors) — all three are the payload.
-    let logging = LoggingMiddleware::with_options(100, log_arguments, log_arguments, log_arguments);
-    if let Err(e) = executor.use_middleware(Box::new(logging)) {
-        tracing::warn!(error = %e, "Failed to add LoggingMiddleware");
-    }
-}
-
-/// Install [`FailureLogMiddleware`] when it has something to do.
-///
-/// It carries two independent jobs, and they answer to different switches:
-///
-/// * the payload-free `tracing` record, needed only when apcore's own error
-///   record is suppressed — otherwise one failure would print twice;
-/// * the `refusal` row in the governance audit trail, which depends on
-///   `--audit` alone. Deliberately **not** on `--no-logging`: the audit trail
-///   is the evidence a governed deployment relies on, and "the operator wanted
-///   a quieter console" is not a reason for a denied call to vanish from it.
-///   A refusal never reaches [`CliModule`], so without this the trail records
-///   only the calls that ran.
-fn install_failure_log(
-    executor: &Executor,
-    opts: &ExecutorOptions<'_>,
-    audit: Option<Arc<crate::governance::AuditManager>>,
-) {
-    let emit_tracing_record = opts.enable_logging && !opts.log_arguments;
-    if !emit_tracing_record && audit.is_none() {
-        return;
-    }
-    let failure_log = FailureLogMiddleware::with_audit(audit, emit_tracing_record);
-    if let Err(e) = executor.use_middleware(Box::new(failure_log)) {
-        tracing::warn!(
-            error = %e,
-            "Failed to add FailureLogMiddleware; refused calls will reach neither \
-             the log nor the audit trail"
-        );
     }
 }
 
@@ -1188,85 +1106,42 @@ mod tests {
             .unwrap();
     }
 
-    /// Install the middleware stack for `opts` and name what landed.
-    fn installed_middleware(opts: &ExecutorOptions<'_>) -> Vec<String> {
-        let executor = Executor::new_default(Registry::new());
-        let audit = opts
-            .audit_path
-            .map(|p| Arc::new(crate::governance::AuditManager::new(p)));
-        install_middleware(&executor, opts, audit);
-        executor.middlewares()
+    #[test]
+    fn test_circuit_breaker_is_installed_as_a_step_8_guard() {
+        // The breaker is an AdmissionGuard now, not a middleware. In governed
+        // assembly it is the component that can refuse dispatch before the
+        // binary is reached.
+        let executor = build_executor(&opts(None)).unwrap();
+        let governed = executor
+            .governed_config()
+            .expect("build_executor always assembles governed execution");
+        assert_eq!(governed.admission_guards.len(), 1);
     }
 
     #[test]
-    fn test_log_arguments_off_swaps_in_the_payload_free_failure_log() {
-        // Regression: `log_errors` was hardcoded `true`, so apcore's on_error
-        // kept rendering `inputs = ?redacted_inputs` — the whole argument
-        // object with only `x-sensitive` properties masked — after the operator
-        // passed --no-log-arguments. The payload-bearing middleware has to go
-        // silent and the payload-free one has to take over, in one step.
-        let mut opts = opts(None);
-        opts.log_arguments = false;
-
-        let installed = installed_middleware(&opts);
-        assert!(
-            installed.iter().any(|name| name == "apexe_failure_log"),
-            "a refused call must still produce an ERROR record; got {installed:?}"
-        );
-    }
-
-    #[test]
-    fn test_log_arguments_on_keeps_apcores_record_and_adds_no_second_one() {
-        // The default configuration must not log two ERROR lines per failure,
-        // and with no audit path there is nothing else for the failure log to
-        // do, so it should not be installed at all.
-        let installed = installed_middleware(&opts(None));
-
-        assert!(installed.iter().any(|name| name == "logging"));
-        assert!(
-            !installed.iter().any(|name| name == "apexe_failure_log"),
-            "apcore already logs the failure here; got {installed:?}"
-        );
+    fn test_no_circuit_breaker_installs_no_admission_guard() {
+        let mut options = opts(None);
+        options.enable_circuit_breaker = false;
+        let executor = build_executor(&options).unwrap();
+        let governed = executor.governed_config().expect("governed execution");
+        assert!(governed.admission_guards.is_empty());
     }
 
     #[test]
     fn test_refusal_auditing_survives_no_logging() {
         // `--no-logging` is a verbosity choice; the audit trail is evidence. A
-        // refused call never reaches `CliModule`, so if the failure log were
-        // gated on logging being enabled, turning the console down would erase
-        // every denial from the governance record — the one event an audit
-        // exists to capture.
+        // refused call never reaches `CliModule`, so the governed audit sink
+        // must be assembled regardless of whether the console is quiet.
         let tmp = tempfile::TempDir::new().unwrap();
         let audit_path = tmp.path().join("audit.jsonl");
-        let mut opts = opts(None);
-        opts.enable_logging = false;
-        opts.audit_path = Some(&audit_path);
-
-        let installed = installed_middleware(&opts);
-        assert!(
-            !installed.iter().any(|name| name == "logging"),
-            "--no-logging must still suppress apcore's logging middleware"
-        );
-        assert!(
-            installed.iter().any(|name| name == "apexe_failure_log"),
-            "refusals must keep reaching the audit trail; got {installed:?}"
-        );
-    }
-
-    #[test]
-    fn test_no_logging_installs_neither_logging_middleware() {
-        // `--no-logging` means no logging middleware at all, including the
-        // failure record — that is what the flag has always advertised.
-        let dir = TempDir::new().unwrap();
-        write_two_modules(dir.path());
-        let mut options = opts(Some(dir.path()));
+        let mut options = opts(None);
         options.enable_logging = false;
         options.log_arguments = false;
-        let executor = build_executor(&options).unwrap();
+        options.audit_path = Some(&audit_path);
 
-        let installed = executor.middlewares();
-        assert!(!installed.iter().any(|name| name == "logging"));
-        assert!(!installed.iter().any(|name| name == "apexe_failure_log"));
+        let executor = build_executor(&options).unwrap();
+        let governed = executor.governed_config().expect("governed execution");
+        assert!(governed.audit_sink.is_some());
     }
 
     #[test]
@@ -1483,22 +1358,19 @@ mod tests {
     }
 
     #[test]
-    fn test_build_executor_wires_resilience_middleware() {
+    fn test_build_executor_wires_the_admission_guard() {
         let executor = build_executor(&opts(None)).unwrap();
-        let names = executor.middlewares();
-        assert!(names.contains(&"circuit_breaker".to_string()));
-        assert!(names.contains(&"retry".to_string()));
+        let governed = executor.governed_config().expect("governed execution");
+        assert_eq!(governed.admission_guards.len(), 1);
     }
 
     #[test]
-    fn test_build_executor_resilience_middleware_optional() {
-        let mut opts = opts(None);
-        opts.enable_circuit_breaker = false;
-        opts.enable_retry = false;
-        let executor = build_executor(&opts).unwrap();
-        let names = executor.middlewares();
-        assert!(!names.contains(&"circuit_breaker".to_string()));
-        assert!(!names.contains(&"retry".to_string()));
+    fn test_build_executor_admission_guard_is_optional() {
+        let mut options = opts(None);
+        options.enable_circuit_breaker = false;
+        let executor = build_executor(&options).unwrap();
+        let governed = executor.governed_config().expect("governed execution");
+        assert!(governed.admission_guards.is_empty());
     }
 
     #[test]

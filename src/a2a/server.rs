@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use apcore_kit::a2a::{APCoreA2AConfig, BackendSource};
-use apcore_kit::core::{ErrorCode, Executor, GovernedApprovalHandler, ModuleError};
+use apcore_kit::core::{ApprovalHandler, ErrorCode, Executor, ModuleError};
 use apcore_kit::mcp::ApprovalStore;
 
 use crate::auth::ResolvedAuth;
@@ -46,7 +46,7 @@ pub struct A2aServerBuilder {
     /// default synchronous elicitation).
     approval_store: Option<Arc<dyn ApprovalStore>>,
     /// Host-supplied governed approval handler.
-    governed_approval_handler: Option<Arc<dyn GovernedApprovalHandler>>,
+    governed_approval_handler: Option<Arc<dyn ApprovalHandler>>,
     /// Per-task execution timeout in seconds (A2A tasks run async).
     execution_timeout: u64,
     /// Allowed CORS origins. Empty = no CORS layer.
@@ -351,7 +351,7 @@ impl A2aServerBuilder {
     }
 
     /// Install a host-supplied governed approval handler.
-    pub fn governed_approval_handler(mut self, handler: Arc<dyn GovernedApprovalHandler>) -> Self {
+    pub fn governed_approval_handler(mut self, handler: Arc<dyn ApprovalHandler>) -> Self {
         self.governed_approval_handler = Some(handler);
         self
     }
@@ -530,24 +530,15 @@ impl A2aServerBuilder {
         config: APCoreA2AConfig,
         auth: Option<Arc<dyn apcore_kit::a2a::Authenticator>>,
     ) -> Result<(axum::Router, serde_json::Value), ModuleError> {
-        let logging = executor.find_middleware("logging");
-        // Avoid duplicate-name warnings while the SDK installs its own logger.
-        if logging.is_some() {
-            executor.remove_middleware("logging");
-        }
-        let (router, card) = apcore_kit::a2a::build_app_with_auth(
-            BackendSource::Executor(executor.clone()),
-            config,
-            auth,
-        )
-        .await
-        .map_err(|error| {
-            ModuleError::new(
-                ErrorCode::GeneralInternalError,
-                format!("A2A assembly failed: {error}"),
-            )
-        })?;
-        Self::restore_host_logging(&executor, logging)?;
+        let (router, card) =
+            apcore_kit::a2a::build_app_with_auth(BackendSource::Executor(executor), config, auth)
+                .await
+                .map_err(|error| {
+                    ModuleError::new(
+                        ErrorCode::GeneralInternalError,
+                        format!("A2A assembly failed: {error}"),
+                    )
+                })?;
         let router = router.layer(axum::middleware::from_fn(
             super::notifications::suppress_reply,
         ));
@@ -555,22 +546,6 @@ impl A2aServerBuilder {
             ModuleError::new(ErrorCode::GeneralInternalError, error.to_string())
         })?;
         Ok((router, card))
-    }
-
-    /// Keep the host's payload policy instead of the SDK's automatic logger.
-    #[allow(clippy::result_large_err)] // Preserve the shared ModuleError boundary.
-    fn restore_host_logging(
-        executor: &Executor,
-        logging: Option<Arc<dyn apcore_kit::core::middleware::Middleware>>,
-    ) -> Result<(), ModuleError> {
-        // Both loggers use "logging". Clear the SDK registrations, then restore
-        // the original instance with its priority and configured payload flags.
-        // This executor is newly prepared by CallPact and has no active calls.
-        while executor.remove_middleware("logging") {}
-        if let Some(logging) = logging {
-            executor.use_middleware_shared(logging)?;
-        }
-        Ok(())
     }
 
     /// Assemble the same governed HTTP and CLI surface without binding a port.
@@ -753,24 +728,30 @@ mod tests {
                 .enable_logging(logging)
                 .log_arguments(arguments);
             let (executor, config) = builder.prepare().unwrap();
-            let mut before = executor.middlewares();
-            let original = executor.find_middleware("logging");
+            let before_guards = executor
+                .governed_config()
+                .map_or(0, |cfg| cfg.admission_guards.len());
+            let before_observers = executor
+                .governed_config()
+                .map_or(0, |cfg| cfg.outcome_observers.len());
             let _app = builder
                 .assemble_app(executor.clone(), config, None)
                 .await
                 .unwrap();
-            let mut after = executor.middlewares();
-            before.sort();
-            after.sort();
+            let after_guards = executor
+                .governed_config()
+                .map_or(0, |cfg| cfg.admission_guards.len());
+            let after_observers = executor
+                .governed_config()
+                .map_or(0, |cfg| cfg.outcome_observers.len());
             assert_eq!(
-                after, before,
-                "A2A assembly changed the configured logging pipeline"
+                after_guards, before_guards,
+                "A2A assembly changed the configured admission guards"
             );
-            match (original, executor.find_middleware("logging")) {
-                (Some(original), Some(current)) => assert!(Arc::ptr_eq(&original, &current)),
-                (None, None) => {}
-                _ => panic!("A2A assembly changed the configured logging instance"),
-            }
+            assert_eq!(
+                after_observers, before_observers,
+                "A2A assembly changed the configured outcome observers"
+            );
         }
     }
 

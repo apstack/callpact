@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::io::Write;
 use std::sync::Arc;
 
-use apcore_kit::core::{ErrorCode, Executor, GovernedApprovalHandler, ModuleError};
+use apcore_kit::core::{ApprovalHandler, ErrorCode, Executor, ModuleError};
 use apcore_kit::mcp::{APCoreMCP, ApprovalStore, BackendSource};
 use serde_json::Value;
 
@@ -87,7 +87,7 @@ pub struct McpServerBuilder {
     approval_store: Option<Arc<dyn ApprovalStore>>,
     /// Host-supplied governed approval handler. See
     /// [`ExecutorOptions::governed_approval_handler`](crate::module::ExecutorOptions::governed_approval_handler).
-    governed_approval_handler: Option<Arc<dyn GovernedApprovalHandler>>,
+    governed_approval_handler: Option<Arc<dyn ApprovalHandler>>,
 }
 
 impl McpServerBuilder {
@@ -281,8 +281,8 @@ impl McpServerBuilder {
     }
 
     /// Set a pluggable approval store, switching approvals to the
-    /// non-blocking `StorageBackedApprovalHandler` and registering the
-    /// `__apcore_approval_check` meta-tool. Library-only; see
+    /// non-blocking `GovernedStorageBackedApprovalHandler` and registering the
+    /// `__apcore_approval_check` meta-tool on stdio and Streamable HTTP. See
     /// [`ExecutorOptions::approval_store`](crate::module::ExecutorOptions::approval_store).
     pub fn approval_store(mut self, store: Arc<dyn ApprovalStore>) -> Self {
         self.approval_store = Some(store);
@@ -294,7 +294,7 @@ impl McpServerBuilder {
     /// This is the 0.3 approval path: the host owns the review channel and
     /// delivers the opaque resume credential, while Core verifies and consumes
     /// it against the final invocation binding.
-    pub fn governed_approval_handler(mut self, handler: Arc<dyn GovernedApprovalHandler>) -> Self {
+    pub fn governed_approval_handler(mut self, handler: Arc<dyn ApprovalHandler>) -> Self {
         self.governed_approval_handler = Some(handler);
         self
     }
@@ -307,8 +307,10 @@ impl McpServerBuilder {
     #[allow(clippy::result_large_err)]
     pub fn build(self) -> Result<APCoreMCP, ModuleError> {
         let transport = self.resolve_transport()?;
-        let executor =
-            build_executor_with_approval(&self.executor_options(), self.approval_wiring())?;
+        let executor = build_executor_with_approval(
+            &self.executor_options(),
+            self.approval_wiring(transport),
+        )?;
         self.build_mcp_server(executor, transport)
     }
 
@@ -322,17 +324,26 @@ impl McpServerBuilder {
         let executor = build_openapi_executor_with_approval(
             &self.executor_options(),
             openapi,
-            self.approval_wiring(),
+            self.approval_wiring(transport),
         )
         .await?;
         self.build_mcp_server(executor, transport)
     }
 
-    fn approval_wiring(&self) -> ApprovalWiring {
-        if Self::effective_approval_store(self.enable_approval, &self.approval_store).is_some() {
+    fn approval_wiring(&self, transport: &str) -> ApprovalWiring {
+        if self.surface_approval_store(transport).is_some() {
             ApprovalWiring::Surface
         } else {
             ApprovalWiring::Host
+        }
+    }
+
+    fn surface_approval_store(&self, transport: &str) -> Option<Arc<dyn ApprovalStore>> {
+        match transport {
+            "stdio" | "streamable-http" => {
+                Self::effective_approval_store(self.enable_approval, &self.approval_store)
+            }
+            _ => None,
         }
     }
 
@@ -471,6 +482,7 @@ impl McpServerBuilder {
         auth: &ResolvedAuth,
         transport: &str,
     ) -> apcore_kit::mcp::APCoreMCPBuilder {
+        let approval_store = self.surface_approval_store(transport);
         if let Some(authenticator) = auth.authenticator() {
             builder = builder.authenticator_arc(authenticator);
         }
@@ -487,16 +499,10 @@ impl McpServerBuilder {
         if let Some(ref prefix) = self.prefix {
             builder = builder.prefix(prefix);
         }
-        // APCore Kit installs the scoped handler and status tool on the same
-        // executor. In governed mode the handler lives on the executor, so the
-        // builder-side store path is only valid on stdio; network serving
-        // rejects a builder-supplied store outright.
-        if transport == "stdio" {
-            if let Some(store) =
-                Self::effective_approval_store(self.enable_approval, &self.approval_store)
-            {
-                builder = builder.approval_store(store);
-            }
+        // APCore Kit installs both the scoped handler and its status tool
+        // from the same approval store on the supported transports.
+        if let Some(store) = approval_store {
+            builder = builder.approval_store(store);
         }
         builder
     }
@@ -931,16 +937,22 @@ mod tests {
             "rules:\n- callers: ['*']\n  targets: ['*']\n  effect: allow\n  approval: required\ndefault_effect: deny\n",
         )
         .unwrap();
-        let server = McpServerBuilder::new()
-            .acl_path(acl)
-            .enable_approval(true)
-            .approval_store(Arc::new(InMemoryApprovalStore::new()))
-            .build()
-            .unwrap_or_else(|error| panic!("scoped approvals should start: {error}"));
-        let executor = server.executor();
-        let handler = executor.approval_handler.as_ref().unwrap();
-        assert!(handler.supports_final_scope());
-        assert!(executor.governance_state().builtin_approval_gate_wired);
+        for transport in ["stdio", "http"] {
+            let server = McpServerBuilder::new()
+                .transport(transport)
+                .acl_path(acl.clone())
+                .audit_path(dir.path().join("audit.jsonl"))
+                .enable_approval(true)
+                .approval_store(Arc::new(InMemoryApprovalStore::new()))
+                .build()
+                .unwrap_or_else(|error| {
+                    panic!("scoped approvals should start on {transport}: {error}")
+                });
+            let executor = server.executor();
+            let governance = executor.governed_config().unwrap();
+            assert!(governance.approval_handler.is_some());
+            assert!(executor.governance_state().builtin_approval_gate_wired);
+        }
     }
 
     #[test]

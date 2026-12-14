@@ -884,7 +884,16 @@ async fn test_mcp_scoped_review_audits_refusal_and_consumes_approval_once() {
     .unwrap();
     let audit = dir.path().join("audit.jsonl");
     let store = Arc::new(InMemoryApprovalStore::new());
-    let handler = Arc::new(GovernedStorageBackedApprovalHandler::new(store.clone()));
+    let (delivery, mut credentials) = tokio::sync::mpsc::unbounded_channel();
+    let handler = Arc::new(
+        GovernedStorageBackedApprovalHandler::new(store.clone()).with_credential_delivery(
+            move |audit_id, credential| {
+                assert!(delivery
+                    .send((audit_id.to_owned(), credential.to_owned()))
+                    .is_ok());
+            },
+        ),
+    );
     let app = McpServerBuilder::new()
         .bindings_dir(dir.path())
         .transport("http")
@@ -895,7 +904,7 @@ async fn test_mcp_scoped_review_audits_refusal_and_consumes_approval_once() {
         .acl_path(acl)
         .audit_path(&audit)
         .enable_approval(true)
-        .governed_approval_handler(handler.clone())
+        .governed_approval_handler(handler)
         .build()
         .unwrap()
         .async_serve(apcore_kit::mcp::AsyncServeOptions::default())
@@ -915,10 +924,9 @@ async fn test_mcp_scoped_review_audits_refusal_and_consumes_approval_once() {
         pending.to_string().contains("APPROVAL_PENDING"),
         "{pending}"
     );
-    let credential = handler
-        .last_issued_credential()
+    let (id, credential) = credentials
+        .try_recv()
         .expect("the host holds the resume credential");
-    let id = credential.split_once('.').unwrap().0.to_string();
     assert!(store.resolve(&id, false, None).await.unwrap());
     let (_, refusal) = call(json!({"approvalId": credential})).await;
     assert_eq!(refusal["result"]["isError"], true, "{refusal}");
@@ -948,10 +956,7 @@ async fn test_mcp_scoped_review_audits_refusal_and_consumes_approval_once() {
 
     let (_, pending) = call(json!({})).await;
     assert_eq!(pending["result"]["isError"], true, "{pending}");
-    let credential = handler
-        .last_issued_credential()
-        .expect("a second resume credential");
-    let id = credential.split_once('.').unwrap().0.to_string();
+    let (id, credential) = credentials.try_recv().expect("a second resume credential");
     assert!(store.resolve(&id, true, None).await.unwrap());
     let (_, allowed) = call(json!({"approvalId": credential})).await;
     assert_eq!(allowed["result"]["isError"], false, "{allowed}");
