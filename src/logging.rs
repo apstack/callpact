@@ -36,7 +36,7 @@ pub(super) fn init(
 
 fn allow_diagnostic(metadata: &tracing::Metadata<'_>, suppress_sdk_calls: bool) -> bool {
     // The SDK router logs inputs at DEBUG and executor errors at ERROR. Those
-    // diagnostics are independent of the host's execution logging middleware.
+    // diagnostics are independent of CallPact's own payload-free logging.
     // Filter the source, not message text, so explicit RUST_LOG directives
     // cannot re-enable call payloads while the user requests suppression.
     !suppress_sdk_calls
@@ -69,8 +69,8 @@ fn file_writer(
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        // Diagnostics may contain tool inputs when server argument logging is
-        // enabled. Protect existing and future rotated files via their directory.
+        // Protect existing and future rotated diagnostic files via their
+        // directory permissions.
         std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o700))?;
     }
     let appender = tracing_appender::rolling::RollingFileAppender::builder()

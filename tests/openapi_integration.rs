@@ -96,6 +96,7 @@ fn options(dir: &TempDir) -> ExecutorOptions<'_> {
         enable_retry: false,
         approval_store: None,
         governed_approval_handler: None,
+        approval_audit_coordinator: None,
         network_surface: false,
     }
 }
@@ -243,17 +244,13 @@ async fn test_mcp_and_a2a_build_with_imported_openapi() {
         .build_with_openapi(&source)
         .await
         .unwrap();
-    let (executor, config) = callpact::a2a::A2aServerBuilder::new()
+    let (_router, card) = callpact::a2a::A2aServerBuilder::new()
         .bindings_dir(dir.path())
         .acl_path(&acl)
         .audit_path(&audit)
-        .prepare_with_openapi(&source)
+        .app(Some(&source))
         .await
         .unwrap();
-    let (_router, card) =
-        apcore_kit::a2a::build_app(apcore_kit::a2a::BackendSource::Executor(executor), config)
-            .await
-            .unwrap();
     let card = serde_json::to_value(card).unwrap();
     assert!(card.to_string().contains("api.get_pet"), "{card}");
 }

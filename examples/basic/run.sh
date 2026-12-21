@@ -53,7 +53,8 @@ callpact serve --show-config cursor "${SERVE_ARGS[@]}"
 echo
 
 echo "=== Step 6: Start HTTP server with Explorer UI, ACL and approval enabled ==="
-echo "Open http://127.0.0.1:${PORT}/explorer in your browser."
+echo "Open http://127.0.0.1:${PORT}/explorer with a client that sends Authorization: Bearer <token>."
+echo "Use CALLPACT_AUTH_TOKEN or the generated token printed when the server starts."
 echo "Click 'cli.ls', fill in JSON input, then click Call."
 echo ""
 echo "Explorer shows only required fields. Replace null with a real value before"

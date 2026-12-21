@@ -111,6 +111,7 @@ fn test_user_manual_names_the_wired_circuit_breaker() {
             enable_retry: false,
             approval_store: None,
             governed_approval_handler: None,
+            approval_audit_coordinator: None,
             network_surface: false,
         };
         build_executor(&opts)
@@ -331,6 +332,7 @@ async fn test_user_manual_states_that_filters_gate_execution() {
         enable_retry: false,
         approval_store: None,
         governed_approval_handler: None,
+        approval_audit_coordinator: None,
         network_surface: false,
     })
     .unwrap();

@@ -209,7 +209,7 @@ fn test_exec_native_acl_denial_omits_secret_plan() {
     let plan: Value = serde_json::from_slice(&output).unwrap();
     assert_eq!(plan["acl_decision"], "denied");
     assert!(plan.get("argv").is_none());
-    assert!(!fixture.audit().contains("secret-path"));
+    assert!(!fixture.home.path().join(".callpact/audit.jsonl").exists());
 }
 
 #[test]

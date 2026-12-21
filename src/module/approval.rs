@@ -14,10 +14,6 @@
 //! So this wraps the upstream handler rather than replacing it, for two things
 //! upstream cannot do from where it sits:
 //!
-//! * **Audit.** apcore runs `approval_gate` *before* anything that observes
-//!   outcomes, so a denial here would otherwise leave no trace — unlike an ACL
-//!   denial, which apcore records itself. Without this the refusal a governed
-//!   deployment produces most often would never reach the audit trail.
 //! * **A reason an operator can act on.** When the connected client declared no
 //!   elicitation support there is no prompt to deliver, and upstream says so as
 //!   `"Elicitation returned no response"`. That names the mechanism, not the
@@ -25,6 +21,13 @@
 //!   destructive tool concludes the flag is broken and turns it back off,
 //!   landing on the *ungoverned* default — strictly worse than either
 //!   alternative. A human's own "no" is left verbatim; it is already clear.
+//! * **A stand-down for arguments that do not escalate.** A module can be
+//!   gated only because it accepts an escalating flag; a call that sent none
+//!   is approved without prompting. See [`needs_prompt_for_input`].
+//!
+//! Approval refusals are recorded by Core's governed audit sink as
+//! `event: "governed_audit"` with `error_code: "APPROVAL_DENIED"`; the gate
+//! itself holds no audit sink and writes no separate `refusal` row.
 
 use std::io::IsTerminal;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -35,7 +38,7 @@ use apcore_kit::core::approval::{
     ApprovalBinding, ApprovalConsumeResult, ApprovalHandler, ApprovalRequest, ApprovalResult,
     ApprovalVerification,
 };
-use apcore_kit::core::{ErrorCode, ModuleError};
+use apcore_kit::core::ModuleError;
 use apcore_kit::mcp::ElicitationApprovalHandler;
 use async_trait::async_trait;
 
@@ -68,14 +71,18 @@ const NO_PROMPT_REASONS: [&str; 2] = [
 /// exists to prevent.
 const NO_ANSWER_REASON: &str = "Elicitation returned no response";
 
-/// `module_id` recorded for a [`ApprovalGate::check_approval`] refusal.
+/// `module_id` emitted in the warning for an approval-token lookup refusal.
 ///
-/// `check_approval` receives only a caller-supplied, unvalidated token —
-/// apcore dispatches to it straight from `tools/call` arguments, ahead of
-/// `input_validation` — so that token must never become the audit record's
-/// `module_id`: doing so would let any caller write an arbitrary string into
-/// the field a governance record's identity depends on. The token itself is
-/// still recorded, in `ExecutionRecord::approval_id`.
+/// [`ApprovalGate::verify_approval`] and [`ApprovalGate::consume_approval`]
+/// receive only a caller-supplied, unvalidated credential — apcore dispatches
+/// to them straight from `tools/call` arguments, ahead of `input_validation`.
+/// That credential must never become a record's `module_id`, or any caller
+/// could write an arbitrary string into the field a governance record's
+/// identity depends on. It is never recorded anywhere: not into `module_id`,
+/// not into `approval_id` (always `None`), and not into the refusal reason or
+/// the governed audit record. The fixed sentinel below is the `module_id`
+/// carried by the gate's own warning line; the governed audit record is keyed
+/// by the real target module id and keeps the fixed refusal fact only.
 const APPROVAL_TOKEN_LOOKUP_MODULE_ID: &str = "<approval-token-lookup>";
 
 /// What the gate does with one outcome from the upstream handler.
@@ -203,25 +210,18 @@ fn no_prompt_reason(module_id: &str) -> String {
     )
 }
 
-/// Prompt for approval through the connected MCP client, and record the answer.
+/// Prompt for approval through the connected MCP client, and interpret the answer.
 ///
 /// Installed by [`build_executor`](crate::module::build_executor) when
 /// `enable_approval` is set and no [`ApprovalStore`](apcore_kit::mcp::ApprovalStore)
 /// was supplied. See the module docs for what this adds over
-/// [`ElicitationApprovalHandler`] alone.
+/// [`ElicitationApprovalHandler`] alone. Refusals reach the audit trail through
+/// Core's governed audit sink, not through the gate itself.
+#[derive(Debug)]
 pub struct ApprovalGate {
-    /// The handler that actually decides. Boxed so the same audit-and-reword
-    /// wrapper serves both handlers `build_executor` can install: the
-    /// elicitation gate, and the `ApprovalStore`-backed one whose refusals
-    /// reach no middleware either.
+    /// The handler that actually decides. Boxed so the same reword-and-stand-down
+    /// wrapper serves every inner handler `build_executor` can install.
     inner: Box<dyn ApprovalHandler>,
-    /// Governance audit sink. `None` disables auditing.
-    ///
-    /// Only refusals are written. A *granted* approval is followed by the
-    /// execution it permitted, which `CliModule` records under the same
-    /// `trace_id`, so the grant is already in the trail; a refusal is the
-    /// outcome that would otherwise leave none.
-    audit: Option<Arc<crate::governance::AuditManager>>,
     /// When an ACL is installed, an `allow` rule can carry
     /// `approval: required`. apcore does not expose why the gate was invoked,
     /// so flag-based stand-down cannot distinguish "module annotation only"
@@ -231,33 +231,23 @@ pub struct ApprovalGate {
 }
 
 impl ApprovalGate {
-    /// Create the gate with no audit sink.
+    /// Create the gate around the MCP elicitation handler.
     pub fn new() -> Self {
-        Self::with_audit(None)
-    }
-
-    /// Create the gate, recording each refusal to `audit`.
-    pub fn with_audit(audit: Option<Arc<crate::governance::AuditManager>>) -> Self {
         // `None`: the callback is per-request and comes from the live router,
         // which is the whole point — see the module docs.
-        Self::wrapping(Box::new(ElicitationApprovalHandler::new(None)), audit)
+        Self::wrapping(Box::new(ElicitationApprovalHandler::new(None)))
     }
 
-    /// Wrap an arbitrary approval handler, auditing every refusal it returns.
+    /// Wrap an arbitrary approval handler with the gate's argument-aware
+    /// stand-down and refusal-reason rewording.
     ///
-    /// The audit guarantee is a property of *where the gate runs*, not of which
-    /// handler decides: `approval_gate` precedes `middleware_before`, so no
-    /// middleware observes any refusal from it. A store-backed deployment — the
-    /// one the manual documents as the production answer — was getting the
-    /// worse of the two guarantees while the audit sink sat unused one line
-    /// away in `install_approval_handler`.
-    pub fn wrapping(
-        inner: Box<dyn ApprovalHandler>,
-        audit: Option<Arc<crate::governance::AuditManager>>,
-    ) -> Self {
+    /// The gate keeps no audit sink: every approval refusal is recorded once by
+    /// Core's governed audit sink (`event: "governed_audit"`,
+    /// `error_code: "APPROVAL_DENIED"`), which is also why nothing is written
+    /// twice.
+    pub fn wrapping(inner: Box<dyn ApprovalHandler>) -> Self {
         Self {
             inner,
-            audit,
             always_prompt: false,
             local_approval_record: None,
         }
@@ -276,55 +266,6 @@ impl ApprovalGate {
     pub(crate) fn record_local_approval(mut self, record: Arc<AtomicBool>) -> Self {
         self.local_approval_record = Some(record);
         self
-    }
-
-    /// Record one approval-gate refusal.
-    ///
-    /// `duration_ms` is 0: the gate runs before anything is timed, and inventing
-    /// an elapsed time for a call that never started would be worse than
-    /// reporting none. `approval_id` is `Some` only from
-    /// [`check_approval`](Self::check_approval)'s refusal path — see that
-    /// method's doc comment and [`APPROVAL_TOKEN_LOOKUP_MODULE_ID`].
-    async fn audit_refusal(
-        &self,
-        module_id: &str,
-        trace_id: &str,
-        caller_id: Option<&str>,
-        approval_id: Option<&str>,
-    ) {
-        let Some(ref audit) = self.audit else {
-            return;
-        };
-        audit
-            .log_refusal(
-                module_id,
-                trace_id,
-                caller_id,
-                approval_id,
-                ErrorCode::ApprovalDenied,
-                0,
-            )
-            .await;
-    }
-
-    /// Record a refusal for a request that carries its own context.
-    async fn audit_request_refusal(&self, request: &ApprovalRequest) {
-        let context = request.context.as_ref();
-        self.audit_refusal(
-            &request.module_id,
-            context.map_or("", |ctx| ctx.trace_id.as_str()),
-            context.and_then(crate::governance::audit_caller_id),
-            None,
-        )
-        .await;
-    }
-}
-
-impl std::fmt::Debug for ApprovalGate {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ApprovalGate")
-            .field("has_audit", &self.audit.is_some())
-            .finish()
     }
 }
 
@@ -394,7 +335,6 @@ impl ApprovalHandler for ApprovalGate {
                 );
             }
         }
-        self.audit_request_refusal(request).await;
         Ok(result)
     }
 
@@ -408,21 +348,17 @@ impl ApprovalHandler for ApprovalGate {
     /// synchronously against the live connection), so the answer is always a
     /// refusal.
     ///
-    /// That refusal has to be audited like any other. It happens before
-    /// anything that observes outcomes, so without this a caller suppressed
-    /// the record of their own denied attempt by adding one property to the
-    /// arguments object. Tool arguments arriving over MCP are external input.
+    /// That refusal has to be audited like any other. Core's governed audit
+    /// sink records the denial as `event: "governed_audit"` with
+    /// `error_code: "APPROVAL_DENIED"`, so the fact of the attempt is not
+    /// suppressed by adding one property to the arguments object.
     ///
-    /// The record carries no trace or identity: an `ApprovalHandler` receives
-    /// only the id on this path. That id is caller-supplied and unvalidated —
-    /// `input_validation` has not run yet (see above) — so it is never written
-    /// anywhere: not into `module_id`, and not into `approval_id` either.
-    /// `approval_id` is what a trusted correlation record would go into; a
-    /// caller-supplied string placed there would be re-emitted by every audit
-    /// sink and log aggregator that copies the field, turning an internal
-    /// denial record into an exfiltration channel for arbitrary input.
-    /// [`APPROVAL_TOKEN_LOOKUP_MODULE_ID`] is what `module_id` carries
-    /// instead, on every record this method produces, and the refusal reason
+    /// The credential is never written anywhere: not into `module_id`, not into
+    /// `approval_id` (always `None`), and not into the refusal reason. A
+    /// caller-supplied string would be re-emitted by every audit sink and log
+    /// aggregator that copies the field, turning an internal denial record into
+    /// an exfiltration channel for arbitrary input. The warning uses the fixed
+    /// [`APPROVAL_TOKEN_LOOKUP_MODULE_ID`] sentinel, and the refusal reason
     /// stays fixed. Only the fact of the refusal is recorded.
     async fn verify_approval(
         &self,
@@ -434,8 +370,6 @@ impl ApprovalHandler for ApprovalGate {
             module_id = APPROVAL_TOKEN_LOOKUP_MODULE_ID,
             "Refusing an approval-token verification: this gate holds no pending approvals"
         );
-        self.audit_refusal(APPROVAL_TOKEN_LOOKUP_MODULE_ID, "", None, None)
-            .await;
         Ok(ApprovalVerification {
             valid: false,
             status: "rejected".to_string(),
@@ -454,62 +388,12 @@ impl ApprovalHandler for ApprovalGate {
             module_id = APPROVAL_TOKEN_LOOKUP_MODULE_ID,
             "Refusing an approval-token consume: this gate holds no pending approvals"
         );
-        self.audit_refusal(APPROVAL_TOKEN_LOOKUP_MODULE_ID, "", None, None)
-            .await;
         Ok(ApprovalConsumeResult {
             consumed: false,
             status: "rejected".to_string(),
             reason: Some("This approval handler issues no resumable credentials".to_string()),
             approval_correlation_id: None,
         })
-    }
-}
-
-/// Adapt the synchronous [`ApprovalGate`] to Core's governed approval contract.
-///
-/// Kept as a thin pass-through now that Core's `ApprovalHandler` is itself the
-/// three-method governed trait.
-#[derive(Debug)]
-pub struct GovernedApprovalGate {
-    inner: ApprovalGate,
-}
-
-impl GovernedApprovalGate {
-    #[must_use]
-    pub fn new(inner: ApprovalGate) -> Self {
-        Self { inner }
-    }
-}
-
-#[async_trait]
-impl ApprovalHandler for GovernedApprovalGate {
-    async fn request_approval(
-        &self,
-        request: &ApprovalRequest,
-    ) -> Result<ApprovalResult, ModuleError> {
-        self.inner.request_approval(request).await
-    }
-
-    async fn verify_approval(
-        &self,
-        credential: &str,
-        binding: &ApprovalBinding,
-        now_ms: i64,
-    ) -> Result<ApprovalVerification, ModuleError> {
-        self.inner
-            .verify_approval(credential, binding, now_ms)
-            .await
-    }
-
-    async fn consume_approval(
-        &self,
-        credential: &str,
-        binding: &ApprovalBinding,
-        now_ms: i64,
-    ) -> Result<ApprovalConsumeResult, ModuleError> {
-        self.inner
-            .consume_approval(credential, binding, now_ms)
-            .await
     }
 }
 
@@ -640,27 +524,35 @@ impl ApprovalHandler for LocalApprovalHandler {
             return Ok(Self::decide(answer));
         }
         if !std::io::stdin().is_terminal() {
-            return Ok(Self::no_terminal());
+            let result = Self::no_terminal();
+            if let Some(reason) = &result.reason {
+                eprintln!("{reason}");
+            }
+            return Ok(result);
         }
         let prompt = Self::prompt_text(request);
         let timeout = self.timeout;
         let outcome =
             tokio::task::spawn_blocking(move || prompt_on_terminal(&prompt, timeout)).await;
-        match outcome {
-            Ok(Ok(Some(answer))) => Ok(Self::decide(&answer)),
-            Ok(Ok(None)) => Ok(ApprovalResult::rejected(format!(
+        let result = match outcome {
+            Ok(Ok(Some(answer))) => Self::decide(&answer),
+            Ok(Ok(None)) => ApprovalResult::rejected(format!(
                 "The local approval prompt timed out after {} seconds; this is not a human \
                  declining.",
                 timeout.as_secs()
-            ))),
-            Ok(Err(error)) => Ok(ApprovalResult::rejected(format!(
+            )),
+            Ok(Err(error)) => ApprovalResult::rejected(format!(
                 "No controlling terminal is available to ask ({error}). Run it from an interactive \
                  terminal, use `--acl`, or configure an ApprovalStore for out-of-band decisions."
-            ))),
-            Err(error) => Ok(ApprovalResult::rejected(format!(
+            )),
+            Err(error) => ApprovalResult::rejected(format!(
                 "The local approval prompt failed before an answer was read: {error}"
-            ))),
+            )),
+        };
+        if let Some(reason) = &result.reason {
+            eprintln!("{reason}");
         }
+        Ok(result)
     }
 
     async fn verify_approval(
@@ -774,14 +666,13 @@ mod tests {
     async fn test_local_approval_record_only_marks_positive_human_decisions() {
         for (answer, expected) in [("yes", true), ("no", false)] {
             let record = Arc::new(AtomicBool::new(false));
-            let gate =
-                ApprovalGate::wrapping(Box::new(LocalApprovalHandler::with_answer(answer)), None)
-                    .record_local_approval(record.clone());
+            let gate = ApprovalGate::wrapping(Box::new(LocalApprovalHandler::with_answer(answer)))
+                .record_local_approval(record.clone());
             gate.request_approval(&request("cli.printf")).await.unwrap();
             assert_eq!(record.load(Ordering::Acquire), expected);
         }
         let record = Arc::new(AtomicBool::new(false));
-        let gate = ApprovalGate::wrapping(Box::new(LocalApprovalHandler::with_answer("yes")), None)
+        let gate = ApprovalGate::wrapping(Box::new(LocalApprovalHandler::with_answer("yes")))
             .record_local_approval(record.clone());
         let inactive = flag_derived_request(&["recursive"], serde_json::json!({}));
         let stand_down = gate.request_approval(&inactive).await.unwrap();
@@ -816,7 +707,7 @@ mod tests {
         let request = flag_derived_request(&["all", "force"], serde_json::json!({"oneline": true}));
         assert!(!needs_prompt(&request));
 
-        let gate = ApprovalGate::wrapping(Box::new(RefusingHandler), None);
+        let gate = ApprovalGate::wrapping(Box::new(RefusingHandler));
         let result = gate.request_approval(&request).await.unwrap();
         assert_eq!(result.status, "approved");
         assert_eq!(result.approved_by.as_deref(), Some(STOOD_DOWN_AUTHORITY));
@@ -1016,104 +907,58 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_refusal_reaches_the_audit_trail() {
-        // The approval gate runs ahead of anything that observes outcomes, and
-        // apcore emits no audit entry of its own for it — unlike an ACL denial.
-        let tmp = tempfile::TempDir::new().unwrap();
-        let path = tmp.path().join("audit.jsonl");
-        let gate =
-            ApprovalGate::with_audit(Some(Arc::new(crate::governance::AuditManager::new(&path))));
-
-        gate.request_approval(&request("cli.rm"))
-            .await
-            .expect("the gate answers rather than erroring");
-
-        let content = std::fs::read_to_string(&path).expect("a refusal must be recorded");
-        let entry: serde_json::Value = serde_json::from_str(content.trim()).unwrap();
-        assert_eq!(entry["event"], "refusal");
-        assert_eq!(entry["module_id"], "cli.rm");
-        assert_eq!(entry["error_code"], "APPROVAL_DENIED");
-    }
-
-    #[tokio::test]
-    async fn test_an_approval_token_lookup_is_audited_like_any_other_refusal() {
-        // apcore calls `check_approval` instead of `request_approval` whenever
-        // the arguments carry `_approval_token`, and it does so before
-        // `input_validation` — so nothing has rejected the extra property yet.
-        // The refusal reaches no middleware either (`approval_gate` precedes
-        // `middleware_before`), so before this a caller suppressed the record of
-        // their own denied attempt by adding one property to the object.
-        let tmp = tempfile::TempDir::new().unwrap();
-        let path = tmp.path().join("audit.jsonl");
-        let gate =
-            ApprovalGate::with_audit(Some(Arc::new(crate::governance::AuditManager::new(&path))));
-
-        let binding = binding("cli.rm");
+    async fn test_approval_token_verify_refusal_never_emits_the_credential() {
+        // apcore calls `verify_approval` instead of `request_approval` whenever
+        // the arguments carry `_approval_token`, before `input_validation` — so
+        // the credential is fully caller-controlled. The refusal result must
+        // never echo it in the reason or any other field. Core's governed audit
+        // sink records the denial under the real module id; audit coverage
+        // through `build_executor` lives in `tests/approval_governed.rs`.
         const SYNTHETIC_TOKEN: &str = "SYNTHETIC-APPROVAL-TOKEN-DO-NOT-EMIT";
+        let gate = ApprovalGate::new();
+        let binding = binding("cli.rm");
         let result = gate
             .verify_approval(SYNTHETIC_TOKEN, &binding, 0)
             .await
             .expect("the gate answers rather than erroring");
+        assert!(!result.valid);
         assert_eq!(result.status, "rejected");
-
-        let content = std::fs::read_to_string(&path).expect("a refusal must be recorded");
-        let entry: serde_json::Value = serde_json::from_str(content.trim()).unwrap();
-        assert_eq!(entry["event"], "refusal");
-        assert_eq!(entry["error_code"], "APPROVAL_DENIED");
-        // Regression: the caller-supplied token was first written straight into
-        // `module_id` and later into `approval_id`. Both are copied verbatim
-        // into every audit sink and log aggregator, so either placement turns
-        // an internal denial record into an exfiltration channel for arbitrary
-        // caller input. apcore reads `_approval_token` from `tools/call`
-        // arguments *before* `input_validation`, so the value is fully
-        // attacker-controlled. The record must keep a fixed sentinel and the
-        // refusal fact only.
-        assert_eq!(
-            entry["module_id"], "<approval-token-lookup>",
-            "a caller-supplied token must never become the audit record's module_id: {entry}"
-        );
-        assert!(
-            entry.get("approval_id").is_none(),
-            "a caller-supplied token must never be recorded as approval_id: {entry}"
-        );
-        assert!(
-            !content.contains(SYNTHETIC_TOKEN),
-            "the raw credential leaked into the audit trail: {content}"
-        );
-        assert!(
-            entry.get("trace_id").is_none(),
-            "no context reaches this path, so the join key is omitted rather than \
-             claimed blank: {entry}"
-        );
+        let serialized = serde_json::to_string(&result).unwrap();
+        let debug = format!("{result:?}");
+        for rendered in [&serialized, &debug] {
+            assert!(
+                !rendered.contains(SYNTHETIC_TOKEN),
+                "the raw credential leaked into the refusal result: {rendered}"
+            );
+        }
+        let reason = result.reason.unwrap_or_default();
+        assert!(reason.contains("no resumable credentials"), "{reason}");
     }
 
     #[tokio::test]
     async fn test_approval_token_consume_refusal_never_emits_the_credential() {
         // The consume path mirrors verify: a caller-supplied token that reaches
-        // it must be refused without ever being copied into the audit trail.
+        // it must be refused without ever being copied into the result or its
+        // refusal reason.
         const SYNTHETIC_TOKEN: &str = "SYNTHETIC-CONSUME-TOKEN-DO-NOT-EMIT";
-        let tmp = tempfile::TempDir::new().unwrap();
-        let path = tmp.path().join("audit.jsonl");
-        let gate =
-            ApprovalGate::with_audit(Some(Arc::new(crate::governance::AuditManager::new(&path))));
+        let gate = ApprovalGate::new();
         let binding = binding("cli.rm");
         let result = gate
             .consume_approval(SYNTHETIC_TOKEN, &binding, 0)
             .await
             .expect("the gate answers rather than erroring");
         assert!(!result.consumed);
-
-        let content = std::fs::read_to_string(&path).expect("a refusal must be recorded");
-        let entry: serde_json::Value = serde_json::from_str(content.trim()).unwrap();
-        assert_eq!(entry["module_id"], "<approval-token-lookup>");
-        assert!(
-            entry.get("approval_id").is_none(),
-            "consume must not record the credential either: {entry}"
-        );
-        assert!(
-            !content.contains(SYNTHETIC_TOKEN),
-            "the raw credential leaked into the audit trail: {content}"
-        );
+        assert_eq!(result.status, "rejected");
+        let serialized = serde_json::to_string(&result).unwrap();
+        let debug = format!("{result:?}");
+        for rendered in [&serialized, &debug] {
+            assert!(
+                !rendered.contains(SYNTHETIC_TOKEN),
+                "the raw credential leaked into the refusal result: {rendered}"
+            );
+        }
+        let reason = result.reason.unwrap_or_default();
+        assert!(reason.contains("no resumable credentials"), "{reason}");
     }
 
     /// Collect the `tracing` output emitted on this thread while `run` is
@@ -1180,8 +1025,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_refusal_without_an_audit_sink_writes_nothing() {
-        // `--audit` off must stay off; the gate still refuses.
+    async fn test_refusal_without_a_configured_sink_still_refuses() {
         let result = ApprovalGate::new()
             .request_approval(&request("cli.rm"))
             .await
@@ -1207,7 +1051,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_check_approval_reports_nothing_pending() {
+    async fn test_verify_approval_reports_nothing_pending() {
         let binding = binding("cli.rm");
         let result = ApprovalGate::new()
             .verify_approval("any-id", &binding, 0)

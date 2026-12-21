@@ -79,13 +79,18 @@ impl HealthOnlyCircuitBreaker {
     }
 
     /// Build one with the guard's default thresholds.
+    ///
+    /// # Panics
+    ///
+    /// Panics only if the compile-time default configuration is rejected by
+    /// Kit's validator, which the default values never violate.
     #[must_use]
     pub fn with_defaults() -> Self {
-        Self::new(CircuitBreakerGuard::new(
-            CircuitBreakerGuardConfig::default(),
-            None,
-            None,
-        ))
+        // INVARIANT: CircuitBreakerGuardConfig::default() has a valid
+        // threshold, window and sample count.
+        let inner = CircuitBreakerGuard::new(CircuitBreakerGuardConfig::default(), None, None)
+            .expect("default circuit breaker configuration is valid");
+        Self::new(inner)
     }
 
     /// Current state for a `(module_id, caller_id)` pair in the default
@@ -177,11 +182,13 @@ mod tests {
     }
 
     fn breaker_with_clock(clock: &Arc<TestClock>) -> HealthOnlyCircuitBreaker {
-        HealthOnlyCircuitBreaker::new(CircuitBreakerGuard::new(
+        let inner = CircuitBreakerGuard::new(
             CircuitBreakerGuardConfig::default(),
             Some(clock.clone()),
             None,
-        ))
+        )
+        .expect("default circuit breaker configuration is valid");
+        HealthOnlyCircuitBreaker::new(inner)
     }
 
     fn view(module_id: &str) -> AdmissionView {

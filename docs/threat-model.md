@@ -204,10 +204,24 @@ something that cannot be interrupted by hand.
 
 ### 4.7 Audit trail
 
-`audit.jsonl` (mode `0600`) records executions, refusals, **and** ACL allow/deny
-decisions, each carrying `caller_id` (the authenticated principal) and `trace_id`
-in one timestamp format, so an allow-decision can be joined to the execution it
-permitted.
+`audit.jsonl` (mode `0600`) records governed calls and decisions in four shapes:
+
+- `event: "execution"` — `CliModule` records a call that reached the wrapped
+  binary (including timeouts and other settled failures, with `status: "error"`
+  and `exit_code: -1`).
+- `event: "refusal"` — the CLI shim route resolver refused an unroutable command
+  line before reaching a module.
+- `event: "governed_audit"` — Core's intent/outcome record for every governed
+  call, including ACL and approval denials, schema/argument rejections, argv and
+  path guards, admission-guard refusals, timeouts and spawn failures. CallPact
+  strips `redacted_inputs` / `redacted_output` before writing.
+- ACL allow/deny entries from apcore/Kit's ACL layer, carrying `decision`,
+  `reason`, `identity_type`, `roles`, `call_depth` and `target_id`.
+
+Records carry `caller_id` (the authenticated principal) and `trace_id` where
+available, so an allow decision can be joined to the execution it permitted.
+Governed audit writes are fail-closed; legacy execution/refusal rows remain
+best-effort.
 
 It deliberately holds **no argument values**, hashed or otherwise. See §5.5 for
 what that costs.

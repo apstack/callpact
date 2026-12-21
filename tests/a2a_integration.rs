@@ -398,7 +398,7 @@ fn write_denying_acl(dir: &Path, module_id: &str) -> std::path::PathBuf {
     std::fs::write(
         &path,
         format!(
-            "version: \"1.0\"\ndefault_effect: allow\nrules:\n  - effect: deny\n    \
+            "version: \"1.0\"\ndefault_effect: deny\nrules:\n  - effect: deny\n    \
              callers: [\"*\"]\n    targets: [\"{module_id}\"]\n    description: \"denied for the test\"\n"
         ),
     )
@@ -534,8 +534,8 @@ async fn test_a2a_allowed_call_still_runs_under_a_denying_acl() {
     write_echo_binding(dir.path());
     let acl_path = write_denying_acl(dir.path(), "cli.echo");
 
-    // Same ACL file, but the module it denies is excluded from this server, so
-    // nothing is refused — `default_effect: allow` carries the call.
+    // The denying policy refuses the call; the separate allow fixture below
+    // admits the same operation.
     let response = post_jsonrpc(
         server(dir.path()).acl_path(&acl_path),
         send_request("cli.echo"),
@@ -873,4 +873,51 @@ async fn test_a2a_jwt_preserves_subject_and_roles_for_acl_and_audit() {
         }
     }
     assert!(std::fs::read_to_string(audit).unwrap().contains("alice"));
+}
+
+#[tokio::test]
+async fn test_a2a_network_build_refuses_without_acl_or_audit_sink() {
+    let dir = TempDir::new().unwrap();
+    write_echo_binding(dir.path());
+    let (acl, audit) = network_paths(dir.path());
+
+    let no_acl = A2aServerBuilder::new()
+        .bindings_dir(dir.path())
+        .audit_path(audit)
+        .auth(callpact::auth::AuthOptions {
+            token: Some("network-test-token".into()),
+            ..Default::default()
+        })
+        .agent_card()
+        .await
+        .expect_err("network A2A without an ACL must refuse to start");
+    assert_eq!(
+        no_acl.code,
+        apcore_kit::core::ErrorCode::GeneralInvalidInput
+    );
+    assert!(
+        no_acl.message.contains("without an ACL"),
+        "{}",
+        no_acl.message
+    );
+
+    let no_audit = A2aServerBuilder::new()
+        .bindings_dir(dir.path())
+        .acl_path(acl)
+        .auth(callpact::auth::AuthOptions {
+            token: Some("network-test-token".into()),
+            ..Default::default()
+        })
+        .agent_card()
+        .await
+        .expect_err("network A2A without an audit sink must refuse to start");
+    assert_eq!(
+        no_audit.code,
+        apcore_kit::core::ErrorCode::GeneralInvalidInput
+    );
+    assert!(
+        no_audit.message.contains("without an audit sink"),
+        "{}",
+        no_audit.message
+    );
 }

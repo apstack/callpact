@@ -1,13 +1,17 @@
 //! Shared `Registry`/`Executor` construction for the MCP and A2A server builders.
 //!
 //! Loads `.binding.yaml` files, registers each as a [`CliModule`], and applies
-//! the same governance stack (logging middleware, ACL, approval handler) no
-//! matter which protocol adapter ends up serving the resulting [`Executor`].
+//! the same governed stack (ACL authorizer, governed audit sink, approval
+//! handler, and the Step 8 admission guard) no matter which protocol adapter
+//! ends up serving the resulting [`Executor`].
 
 use std::path::Path;
 use std::sync::Arc;
 
 use apcore_kit::config::{compile_executor_settings, ACLAuthorizer, Config};
+use apcore_kit::core::entry::{
+    compile_entry_scope, AuditDeclaration, BoundEntry, EntryAccessMode, EntrySpec,
+};
 use apcore_kit::core::registry::registry::ModuleDescriptor;
 use apcore_kit::core::resources::AdmissionGuard;
 use apcore_kit::core::{
@@ -17,7 +21,7 @@ use apcore_kit::core::{
 use apcore_kit::mcp::{ApprovalStore, GovernedStorageBackedApprovalHandler};
 use apcore_kit::toolkit::ScannedModule;
 
-use crate::module::{ApprovalGate, CliModule, GovernedApprovalGate, HealthOnlyCircuitBreaker};
+use crate::module::{ApprovalGate, CliModule, HealthOnlyCircuitBreaker};
 use crate::output::load_modules_from_dir;
 
 /// Which subset of the scanned modules a server exposes.
@@ -100,30 +104,13 @@ pub struct ExecutorOptions<'a> {
     /// unchanged. The runtime itself decides whether a module is selected.
     pub sandbox: Option<std::sync::Arc<crate::governance::SandboxRuntime>>,
 
-    /// Include each call's `inputs` and `output` in the structured log.
+    /// Accepted for compatibility; has no effect.
     ///
-    /// Separate from `enable_logging` because the two protect different things.
-    /// A wrapped CLI tool's credential options (`curl --user`, `--header`,
-    /// `--oauth2-bearer`, an ssh key path) arrive as ordinary tool arguments,
-    /// and the scanner marks the ones it recognizes `x-sensitive` so apcore
-    /// redacts them — but a heuristic cannot be exhaustive over every tool's
-    /// option set, and neither a request body (`curl --data`) nor a key in a
-    /// URL's query string announces itself in any schema.
-    ///
-    /// Turning this off suppresses every apcore log event that carries a
-    /// payload — the `START`/`END` pair *and* the `ERROR` record, whose
-    /// `inputs=` field is the same partially-redacted argument object and was
-    /// therefore the same leak. The governed audit sink emits the
-    /// replacement record, stating `module_id`, `trace_id`, `caller_id`,
-    /// `error_code` and `duration_ms`, and it can carry nothing the caller
-    /// sent. A refused call — an ACL denial, a schema rejection, a timeout —
-    /// still produces exactly one `ERROR`-level record.
-    ///
-    /// The rest of the operational picture is unaffected: `CliModule` emits its
-    /// own per-call `tracing` events carrying `module_id`, `trace_id`, caller,
-    /// `exit_code` and `duration_ms`, and the audit trail never held raw
-    /// argument values in the first place. So an operator does not have to
-    /// choose between logging credentials and logging nothing.
+    /// CallPact never logs call arguments or output: per-call `tracing` events
+    /// carry identifiers and outcomes only, and the governed audit sink strips
+    /// `redacted_inputs` / `redacted_output` before persisting a record. The
+    /// field is kept so existing library callers and the `--no-log-arguments`
+    /// CLI flag continue to compile and parse.
     pub log_arguments: bool,
     pub enable_approval: bool,
     /// Prompt on the controlling terminal instead of an MCP client.
@@ -138,10 +125,13 @@ pub struct ExecutorOptions<'a> {
     /// unhealthy count; a caller sending invalid arguments does not open a
     /// circuit. See [`HealthOnlyCircuitBreaker`].
     pub enable_circuit_breaker: bool,
-    /// Retry a call after a transient failure. Only ever fires on errors
-    /// explicitly marked `retryable` — `CliModule` only does that for
-    /// timeouts on modules annotated `idempotent`, so this can't cause a
-    /// destructive command to run twice. See [`RetryMiddleware`].
+    /// Accepted for compatibility; has no effect.
+    ///
+    /// Automatic re-dispatch is retired: a CLI command that may already have
+    /// started cannot be re-dispatched safely, even when it is annotated
+    /// `idempotent`, so CallPact installs no retry driver. The field is kept so
+    /// existing library callers and the `--no-retry` CLI flag continue to
+    /// compile and parse.
     pub enable_retry: bool,
     /// Optional pluggable approval persistence. When set (and
     /// `enable_approval` is true), approvals become non-blocking: a call to
@@ -169,6 +159,16 @@ pub struct ExecutorOptions<'a> {
     /// still using Core's single-use verify/consume contract.
     pub governed_approval_handler: Option<Arc<dyn ApprovalHandler>>,
 
+    /// Host-supplied confirmation for the pending-approval audit gate.
+    ///
+    /// A fail-closed pending approval may only be redeemed after the approval
+    /// store acknowledges the pending audit record. When a host supplies its
+    /// own `governed_approval_handler`, it may also implement
+    /// `ApprovalAuditCoordinator`; provide that object here so the gate can be
+    /// confirmed. When `None`, the store-backed handler installed from
+    /// `approval_store` is used as the coordinator.
+    pub approval_audit_coordinator: Option<Arc<dyn apcore_kit::core::ApprovalAuditCoordinator>>,
+
     /// Whether this executor will back a network-facing server.
     ///
     /// APCore Kit 0.3 refuses network serving without a governed executor:
@@ -181,13 +181,76 @@ pub struct ExecutorOptions<'a> {
 }
 
 /// Load scanned modules, register them into a fresh [`Registry`], and wrap the
-/// result in a fully configured [`Executor`] wrapped in an `Arc` (logging
-/// middleware, ACL, approval handler).
+/// result in a fully configured [`Executor`] wrapped in an `Arc` (governed ACL
+/// authorizer, governed audit sink, approval handler, admission guard).
 // ModuleError is the crate-wide domain error; boxing it would diverge from
 // the rest of the apexe/apcore API surface.
 #[allow(clippy::result_large_err)]
 pub fn build_executor(opts: &ExecutorOptions<'_>) -> Result<Arc<Executor>, ModuleError> {
-    build_executor_with_approval(opts, ApprovalWiring::Host)
+    build_executor_with_approval(opts, ApprovalWiring::Host).map(|surface| surface.executor)
+}
+
+/// The registry and executor assembled together for a transport.
+pub(crate) struct SurfaceExecutor {
+    registry: Arc<Registry>,
+    pub(crate) executor: Arc<Executor>,
+}
+
+impl SurfaceExecutor {
+    #[allow(clippy::result_large_err)]
+    pub(crate) fn bind_remote(
+        self,
+        entry_id: &str,
+        approval_store: Option<Arc<dyn ApprovalStore>>,
+    ) -> Result<Arc<BoundEntry>, ModuleError> {
+        if !self.executor.remote_governance_ready() {
+            return Err(ModuleError::new(
+                ErrorCode::GeneralInvalidInput,
+                "Network serving requires a non-permissive authorizer and fail-closed audit sink",
+            ));
+        }
+        let scope = compile_entry_scope(&EntrySpec {
+            mode: EntryAccessMode::Authorized,
+            remote: true,
+            entry_id: Some(entry_id.to_owned()),
+            audit: AuditDeclaration::Required,
+            sink_present: true,
+            has_provider: true,
+            has_identity_source: true,
+            ..EntrySpec::default()
+        })?;
+        let executor = Arc::try_unwrap(self.executor).map_err(|_| {
+            ModuleError::new(
+                ErrorCode::GeneralInternalError,
+                "Cannot bind a shared Executor",
+            )
+        })?;
+        let mut governance = executor
+            .governed_config()
+            .expect("assembled executor")
+            .clone();
+        if let Some(store) = approval_store {
+            if !store.supports_scoped_approval() || !store.supports_governed_approval() {
+                return Err(ModuleError::new(
+                    ErrorCode::GeneralInvalidInput,
+                    "MCP network approvals require a scoped, governed store",
+                ));
+            }
+            let handler =
+                Arc::new(GovernedStorageBackedApprovalHandler::new(store).for_tool_responses());
+            governance
+                .approval_handler
+                .get_or_insert_with(|| handler.clone());
+            governance.approval_audit_coordinator.get_or_insert(handler);
+        }
+        governance.entry_scope = Some(scope.clone());
+        Ok(Arc::new(BoundEntry::new(
+            self.registry,
+            Arc::new(executor.with_governed(governance)),
+            scope,
+            Default::default(),
+        )))
+    }
 }
 
 /// Which layer installs the approval handler once the ACL is validated.
@@ -201,7 +264,7 @@ pub(crate) enum ApprovalWiring {
 pub(crate) fn build_executor_with_approval(
     opts: &ExecutorOptions<'_>,
     approval: ApprovalWiring,
-) -> Result<Arc<Executor>, ModuleError> {
+) -> Result<SurfaceExecutor, ModuleError> {
     let modules = load_scanned_modules(opts.bindings_dir, opts.bindings_pattern)?;
     assemble_from_modules(opts, modules, super::ExecutionIo::Captured, approval)
 }
@@ -221,7 +284,7 @@ pub(crate) fn build_executor_from_modules_with_io(
     modules: Vec<ScannedModule>,
     io: super::ExecutionIo,
 ) -> Result<Arc<Executor>, ModuleError> {
-    assemble_from_modules(opts, modules, io, ApprovalWiring::Host)
+    assemble_from_modules(opts, modules, io, ApprovalWiring::Host).map(|surface| surface.executor)
 }
 
 #[allow(clippy::result_large_err)] // Match the public Executor builder.
@@ -230,7 +293,7 @@ fn assemble_from_modules(
     modules: Vec<ScannedModule>,
     io: super::ExecutionIo,
     approval: ApprovalWiring,
-) -> Result<Arc<Executor>, ModuleError> {
+) -> Result<SurfaceExecutor, ModuleError> {
     // Governance audit sink (F5 §4.3): shared across all modules and the ACL.
     let audit = opts
         .audit_path
@@ -423,7 +486,9 @@ pub async fn build_executor_with_openapi(
     opts: &ExecutorOptions<'_>,
     openapi: &crate::openapi::OpenApiOptions,
 ) -> Result<Arc<Executor>, ModuleError> {
-    build_openapi_executor_with_approval(opts, openapi, ApprovalWiring::Host).await
+    build_openapi_executor_with_approval(opts, openapi, ApprovalWiring::Host)
+        .await
+        .map(|surface| surface.executor)
 }
 
 #[allow(clippy::result_large_err)] // Match the public Executor builder.
@@ -431,7 +496,7 @@ pub(crate) async fn build_openapi_executor_with_approval(
     opts: &ExecutorOptions<'_>,
     openapi: &crate::openapi::OpenApiOptions,
     approval: ApprovalWiring,
-) -> Result<Arc<Executor>, ModuleError> {
+) -> Result<SurfaceExecutor, ModuleError> {
     let modules = load_scanned_modules(opts.bindings_dir, opts.bindings_pattern)?;
     let audit = opts
         .audit_path
@@ -505,8 +570,9 @@ fn finish_executor(
     audit: Option<Arc<crate::governance::AuditManager>>,
     local_io: bool,
     approval: ApprovalWiring,
-) -> Result<Arc<Executor>, ModuleError> {
-    assemble_executor(opts, registry, audit, local_io, approval).map(|(executor, _)| executor)
+) -> Result<SurfaceExecutor, ModuleError> {
+    assemble_executor(opts, Arc::clone(&registry), audit, local_io, approval)
+        .map(|(executor, _)| SurfaceExecutor { registry, executor })
 }
 
 #[allow(clippy::result_large_err)] // Match the crate-wide ModuleError boundary.
@@ -540,6 +606,12 @@ fn assemble_executor(
 
     let mut governed = GovernedConfig::default();
     match loaded.acl.as_ref() {
+        Some(acl) if opts.network_surface && acl.default_effect() == "allow" => {
+            return Err(ModuleError::new(
+                ErrorCode::GeneralInvalidInput,
+                "Refusing to serve over a network with a default-allow ACL",
+            ));
+        }
         Some(acl) => {
             governed.authorizer =
                 Some(Arc::new(ACLAuthorizer::new(acl.clone()))
@@ -570,8 +642,13 @@ fn assemble_executor(
             )),
             None => Arc::new(apcore_kit::core::InMemoryAuditSink::default()) as Arc<dyn AuditSink>,
         });
-    governed.approval_handler =
-        build_governed_approval(opts, local_io, loaded.summary.requires_approval, approval)?;
+    governed.approval_handler = build_governed_approval(
+        opts,
+        local_io,
+        loaded.summary.requires_approval,
+        approval,
+        &mut governed.approval_audit_coordinator,
+    )?;
     if opts.enable_circuit_breaker {
         // Step 8 admission guard: a caller-fault refusal must not open the
         // circuit, and a dependency failure still must. Retry is deliberately
@@ -599,27 +676,26 @@ fn build_governed_approval(
     local_io: bool,
     acl_requires_approval: bool,
     approval: ApprovalWiring,
+    audit_coordinator: &mut Option<Arc<dyn apcore_kit::core::ApprovalAuditCoordinator>>,
 ) -> Result<Option<Arc<dyn ApprovalHandler>>, ModuleError> {
+    if let Some(coordinator) = &opts.approval_audit_coordinator {
+        *audit_coordinator = Some(Arc::clone(coordinator));
+    }
     if let Some(handler) = &opts.governed_approval_handler {
         return Ok(Some(Arc::clone(handler)));
     }
     let handler: Arc<dyn ApprovalHandler> = match approval {
         ApprovalWiring::Delegated(approval) => {
             let gate = match approval {
-                LocalDelegation::Parent { human_approved, .. } => ApprovalGate::wrapping(
-                    Box::new(crate::module::approval::LocalApprovalHandler::new()),
-                    None,
-                )
+                LocalDelegation::Parent { human_approved, .. } => ApprovalGate::wrapping(Box::new(
+                    crate::module::approval::LocalApprovalHandler::new(),
+                ))
                 .record_local_approval(human_approved),
-                LocalDelegation::Child { approved, .. } => ApprovalGate::wrapping(
-                    Box::new(crate::module::approval::DelegatedApproval(approved)),
-                    None,
-                ),
+                LocalDelegation::Child { approved, .. } => ApprovalGate::wrapping(Box::new(
+                    crate::module::approval::DelegatedApproval(approved),
+                )),
             };
-            Arc::new(GovernedApprovalGate::new(require_human_with_acl(
-                gate,
-                acl_requires_approval,
-            )))
+            Arc::new(require_human_with_acl(gate, acl_requires_approval))
         }
         ApprovalWiring::Surface => return Ok(None),
         ApprovalWiring::Host => {
@@ -633,14 +709,16 @@ fn build_governed_approval(
                         "APCore Kit 0.3 requires a scoped approval store with governed support.",
                     ));
                 }
-                let handler = GovernedStorageBackedApprovalHandler::new(store.clone());
-                return Ok(Some(Arc::new(handler)));
+                let handler = Arc::new(GovernedStorageBackedApprovalHandler::new(store.clone()));
+                if audit_coordinator.is_none() {
+                    *audit_coordinator = Some(handler.clone());
+                }
+                return Ok(Some(handler));
             }
             if local_io && opts.local_approval {
-                let mut gate = ApprovalGate::wrapping(
-                    Box::new(crate::module::approval::LocalApprovalHandler::new()),
-                    None,
-                );
+                let mut gate = ApprovalGate::wrapping(Box::new(
+                    crate::module::approval::LocalApprovalHandler::new(),
+                ));
                 if acl_requires_approval {
                     gate = gate.always_prompt();
                 }
@@ -649,11 +727,10 @@ fn build_governed_approval(
                      prompts on the controlling terminal. A non-interactive process is refused with \
                      a remedy instead of blocking."
                 );
-                return Ok(Some(Arc::new(GovernedApprovalGate::new(gate))));
+                return Ok(Some(Arc::new(gate)));
             }
-            let gate =
-                require_human_with_acl(ApprovalGate::with_audit(None), acl_requires_approval);
-            Arc::new(GovernedApprovalGate::new(gate))
+            let gate = require_human_with_acl(ApprovalGate::new(), acl_requires_approval);
+            Arc::new(gate)
         }
     };
     Ok(Some(handler))
@@ -668,7 +745,7 @@ fn build_governed_approval(
 struct GovernedAuditSink {
     manager: Arc<crate::governance::AuditManager>,
     /// Emit the payload-free operational error record. Governed execution
-    /// moves pre-dispatch failures out of middleware's reach, so the sink is
+    /// moves pre-dispatch failures out of `CliModule`'s reach, so the sink is
     /// the remaining place that sees every terminal outcome.
     emit_error_log: bool,
 }
@@ -1078,6 +1155,7 @@ mod tests {
             enable_retry: true,
             approval_store: None,
             governed_approval_handler: None,
+            approval_audit_coordinator: None,
             network_surface: false,
         }
     }
@@ -1104,27 +1182,6 @@ mod tests {
         YamlOutput::without_verification()
             .write(&[git, cp], dir, false)
             .unwrap();
-    }
-
-    #[test]
-    fn test_circuit_breaker_is_installed_as_a_step_8_guard() {
-        // The breaker is an AdmissionGuard now, not a middleware. In governed
-        // assembly it is the component that can refuse dispatch before the
-        // binary is reached.
-        let executor = build_executor(&opts(None)).unwrap();
-        let governed = executor
-            .governed_config()
-            .expect("build_executor always assembles governed execution");
-        assert_eq!(governed.admission_guards.len(), 1);
-    }
-
-    #[test]
-    fn test_no_circuit_breaker_installs_no_admission_guard() {
-        let mut options = opts(None);
-        options.enable_circuit_breaker = false;
-        let executor = build_executor(&options).unwrap();
-        let governed = executor.governed_config().expect("governed execution");
-        assert!(governed.admission_guards.is_empty());
     }
 
     #[test]
@@ -1359,6 +1416,9 @@ mod tests {
 
     #[test]
     fn test_build_executor_wires_the_admission_guard() {
+        // The breaker is a Step 8 AdmissionGuard, the component that can
+        // refuse dispatch before the binary is reached. It is installed by
+        // default and removed by `--no-circuit-breaker`.
         let executor = build_executor(&opts(None)).unwrap();
         let governed = executor.governed_config().expect("governed execution");
         assert_eq!(governed.admission_guards.len(), 1);
@@ -1698,11 +1758,11 @@ mod tests {
 
         // A store-backed handler doesn't block waiting for a human; it
         // returns immediately with a pending decision instead of hanging.
-        let result = executor.call("cli.destroy", json!({}), None, None).await;
-        assert!(
-            result.is_err(),
-            "requires_approval module should not execute before approval"
-        );
+        let error = executor
+            .call("cli.destroy", json!({}), None, None)
+            .await
+            .expect_err("requires_approval module should not execute before approval");
+        assert_eq!(error.wire_code(), "APPROVAL_PENDING");
     }
 
     #[test]

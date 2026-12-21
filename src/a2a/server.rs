@@ -1,18 +1,22 @@
 use std::sync::Arc;
 
 use apcore_kit::a2a::{APCoreA2AConfig, BackendSource};
+use apcore_kit::core::entry::BoundEntry;
 use apcore_kit::core::{ApprovalHandler, ErrorCode, Executor, ModuleError};
 use apcore_kit::mcp::ApprovalStore;
 
 use crate::auth::ResolvedAuth;
+use crate::module::registry::{
+    build_executor_with_approval, build_openapi_executor_with_approval, ApprovalWiring,
+};
 use crate::module::{build_executor, ExecutorOptions};
 
 /// Builder for serving CLI modules and imported OpenAPI operations through A2A.
 ///
 /// Shares [`build_executor`](crate::module::build_executor) with
-/// [`crate::mcp::McpServerBuilder`], so an ACL policy, the logging
-/// middleware, and the approval handler apply identically whether a module
-/// is served over MCP or A2A.
+/// [`crate::mcp::McpServerBuilder`], so the governed stack (ACL authorizer,
+/// governed audit sink, approval handler and Step 8 admission guard) applies
+/// identically whether a module is served over MCP or A2A.
 /// [`Self::prepare_with_openapi`] also registers HTTP operations in that executor.
 pub struct A2aServerBuilder {
     auth_options: Option<crate::auth::AuthOptions>,
@@ -26,17 +30,22 @@ pub struct A2aServerBuilder {
     acl_path: Option<std::path::PathBuf>,
     /// Path to the JSONL governance audit log (F5 §4.3). None disables auditing.
     audit_path: Option<std::path::PathBuf>,
-    /// Enable LoggingMiddleware for structured execution logging.
+    /// Emit the governed audit sink's payload-free `ERROR` tracing record when
+    /// a call is refused or fails (default: enabled). Per-call execution
+    /// events are emitted by `CliModule` and follow `--log-level`.
     enable_logging: bool,
-    /// Include call arguments and output in the structured log. See
+    /// Accepted for compatibility; has no effect. CallPact never logs call
+    /// arguments or output. See
     /// [`ExecutorOptions::log_arguments`](crate::module::ExecutorOptions::log_arguments).
     log_arguments: bool,
     /// Gate calls to modules annotated `requires_approval` on a human decision. See
     /// [`ApprovalGate`](crate::module::ApprovalGate).
     enable_approval: bool,
-    /// Enable CircuitBreakerMiddleware (short-circuit a hanging/broken tool).
+    /// Enable the Step 8 `HealthOnlyCircuitBreaker` admission guard
+    /// (short-circuit a hanging/broken tool).
     enable_circuit_breaker: bool,
-    /// Enable RetryMiddleware (retries only ever fire on idempotent timeouts).
+    /// Accepted for compatibility; has no effect. Automatic re-dispatch is
+    /// retired and no retry driver is installed.
     enable_retry: bool,
     /// Optional pluggable approval store (library-only, no CLI flag). See
     /// [`ExecutorOptions::approval_store`](crate::module::ExecutorOptions::approval_store).
@@ -47,6 +56,8 @@ pub struct A2aServerBuilder {
     approval_store: Option<Arc<dyn ApprovalStore>>,
     /// Host-supplied governed approval handler.
     governed_approval_handler: Option<Arc<dyn ApprovalHandler>>,
+    /// Optional coordinator confirming a pending approval's audit gate.
+    approval_audit_coordinator: Option<Arc<dyn apcore_kit::core::ApprovalAuditCoordinator>>,
     /// Per-task execution timeout in seconds (A2A tasks run async).
     execution_timeout: u64,
     /// Allowed CORS origins. Empty = no CORS layer.
@@ -208,6 +219,7 @@ impl A2aServerBuilder {
             enable_retry: true,
             approval_store: None,
             governed_approval_handler: None,
+            approval_audit_coordinator: None,
             execution_timeout: 300,
             cors_origins: vec![],
             allow_unauthenticated_bind: false,
@@ -308,17 +320,17 @@ impl A2aServerBuilder {
         self
     }
 
-    /// Enable or disable structured logging middleware (default: enabled).
+    /// Enable or disable the governed audit sink's payload-free `ERROR`
+    /// tracing record (default: enabled). Per-call execution events still
+    /// follow `--log-level`, and the `audit.jsonl` trail is unaffected.
     pub fn enable_logging(mut self, enabled: bool) -> Self {
         self.enable_logging = enabled;
         self
     }
 
-    /// Include call arguments and output in the structured log (default:
-    /// enabled). Turning this off drops the payload from every log event, the
-    /// error record included, and swaps in a payload-free failure record so a
-    /// refused call is still announced. See
-    /// [`ExecutorOptions::log_arguments`](crate::module::ExecutorOptions::log_arguments).
+    /// Accepted for compatibility; has no effect. CallPact never logs call
+    /// arguments or output, so there is no payload to include or suppress.
+    /// See [`ExecutorOptions::log_arguments`](crate::module::ExecutorOptions::log_arguments).
     pub fn log_arguments(mut self, enabled: bool) -> Self {
         self.log_arguments = enabled;
         self
@@ -330,13 +342,15 @@ impl A2aServerBuilder {
         self
     }
 
-    /// Enable or disable CircuitBreakerMiddleware (default: enabled).
+    /// Enable or disable the Step 8 `HealthOnlyCircuitBreaker` admission
+    /// guard (default: enabled).
     pub fn enable_circuit_breaker(mut self, enabled: bool) -> Self {
         self.enable_circuit_breaker = enabled;
         self
     }
 
-    /// Enable or disable RetryMiddleware (default: enabled).
+    /// Accepted for compatibility; has no effect. Automatic re-dispatch is
+    /// retired and no retry driver is installed.
     pub fn enable_retry(mut self, enabled: bool) -> Self {
         self.enable_retry = enabled;
         self
@@ -356,6 +370,15 @@ impl A2aServerBuilder {
         self
     }
 
+    /// Install a host-supplied pending-approval audit coordinator.
+    pub fn approval_audit_coordinator(
+        mut self,
+        coordinator: Arc<dyn apcore_kit::core::ApprovalAuditCoordinator>,
+    ) -> Self {
+        self.approval_audit_coordinator = Some(coordinator);
+        self
+    }
+
     /// Set the per-task execution timeout in seconds.
     pub fn execution_timeout(mut self, secs: u64) -> Self {
         self.execution_timeout = secs;
@@ -370,7 +393,8 @@ impl A2aServerBuilder {
 
     /// The governed `Executor` this builder will hand to apcore-a2a.
     ///
-    /// Runs the exact `serve` assembly — ACL, audit sink and middleware stack
+    /// Runs the exact `serve` assembly — ACL, governed audit sink, approval
+    /// handler and admission guard
     /// — without binding a port, so a caller (or a test) can drive a real
     /// `Executor::call` through the same governance a live A2A request meets.
     /// The in-process counterpart of [`agent_card`](Self::agent_card), which
@@ -435,6 +459,7 @@ impl A2aServerBuilder {
             enable_retry: self.enable_retry,
             approval_store: self.approval_store.clone(),
             governed_approval_handler: self.governed_approval_handler.clone(),
+            approval_audit_coordinator: self.approval_audit_coordinator.clone(),
             network_surface: true,
         }
     }
@@ -512,13 +537,23 @@ impl A2aServerBuilder {
         &self,
         openapi: Option<&crate::openapi::OpenApiOptions>,
     ) -> Result<((axum::Router, serde_json::Value), ResolvedAuth), ModuleError> {
-        let (executor, config) = match openapi {
-            Some(options) => self.prepare_with_openapi(options).await?,
-            None => self.prepare()?,
-        };
+        self.validate_endpoint()?;
         let auth = self.resolve_transport_auth()?;
+        let executor = match openapi {
+            Some(options) => {
+                build_openapi_executor_with_approval(
+                    &self.executor_options(),
+                    options,
+                    ApprovalWiring::Host,
+                )
+                .await?
+            }
+            None => build_executor_with_approval(&self.executor_options(), ApprovalWiring::Host)?,
+        };
+        let config = self.prepare_config()?;
+        let entry = executor.bind_remote("callpact.a2a", None)?;
         let app = self
-            .assemble_app(executor, config, super::auth::adapt(&auth))
+            .assemble_app(entry, config, super::auth::adapt(&auth))
             .await?;
         Ok((app, auth))
     }
@@ -526,12 +561,12 @@ impl A2aServerBuilder {
     #[allow(clippy::result_large_err)] // Preserve the shared ModuleError boundary.
     async fn assemble_app(
         &self,
-        executor: Arc<Executor>,
+        entry: Arc<BoundEntry>,
         config: APCoreA2AConfig,
         auth: Option<Arc<dyn apcore_kit::a2a::Authenticator>>,
     ) -> Result<(axum::Router, serde_json::Value), ModuleError> {
         let (router, card) =
-            apcore_kit::a2a::build_app_with_auth(BackendSource::Executor(executor), config, auth)
+            apcore_kit::a2a::build_app_with_auth(BackendSource::BoundEntry(entry), config, auth)
                 .await
                 .map_err(|error| {
                     ModuleError::new(
@@ -587,6 +622,11 @@ impl A2aServerBuilder {
         &self,
         executor: Arc<Executor>,
     ) -> Result<(Arc<Executor>, APCoreA2AConfig), ModuleError> {
+        Ok((executor, self.prepare_config()?))
+    }
+
+    #[allow(clippy::result_large_err)]
+    fn prepare_config(&self) -> Result<APCoreA2AConfig, ModuleError> {
         // Before anything else: a bad `--url` is the one failure that would
         // otherwise succeed loudly on the wrong socket.
         self.validate_endpoint()?;
@@ -627,7 +667,7 @@ impl A2aServerBuilder {
             ..APCoreA2AConfig::default()
         };
 
-        Ok((executor, config))
+        Ok(config)
     }
 }
 
@@ -727,7 +767,13 @@ mod tests {
                 .audit_path(&audit)
                 .enable_logging(logging)
                 .log_arguments(arguments);
-            let (executor, config) = builder.prepare().unwrap();
+            let surface =
+                build_executor_with_approval(&builder.executor_options(), ApprovalWiring::Host)
+                    .unwrap();
+            let entry = surface.bind_remote("callpact.a2a", None).unwrap();
+            let executor = entry.executor();
+            let config = builder.prepare_config().unwrap();
+            let auth = builder.resolve_transport_auth().unwrap();
             let before_guards = executor
                 .governed_config()
                 .map_or(0, |cfg| cfg.admission_guards.len());
@@ -735,7 +781,7 @@ mod tests {
                 .governed_config()
                 .map_or(0, |cfg| cfg.outcome_observers.len());
             let _app = builder
-                .assemble_app(executor.clone(), config, None)
+                .assemble_app(entry.clone(), config, super::super::auth::adapt(&auth))
                 .await
                 .unwrap();
             let after_guards = executor

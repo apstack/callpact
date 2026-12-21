@@ -856,16 +856,12 @@ pub struct ServeArgs {
     #[arg(long, hide = true)]
     pub allow_deprecated_sse: bool,
 
-    /// Disable structured logging middleware
+    /// Disable the governed audit sink's payload-free ERROR record
     #[arg(long)]
     pub no_logging: bool,
 
-    /// Drop call arguments and output from every log event, error records
-    /// included. Credentials passed as tool arguments are otherwise logged at
-    /// INFO unless the scanner recognized the option as sensitive, and the
-    /// schema-driven redaction cannot cover a `--data` body or a key in a URL.
-    /// A failed call still produces one ERROR record naming the module, caller,
-    /// error code and duration -- it just carries nothing the caller sent.
+    /// Accepted for compatibility; has no effect (CallPact never logs call
+    /// arguments or output)
     #[arg(long)]
     pub no_log_arguments: bool,
 
@@ -873,7 +869,8 @@ pub struct ServeArgs {
     #[arg(long)]
     pub no_circuit_breaker: bool,
 
-    /// Disable retry (only ever retries idempotent commands after a timeout)
+    /// Accepted for compatibility; has no effect (automatic re-dispatch is
+    /// retired)
     #[arg(long)]
     pub no_retry: bool,
 
@@ -1134,16 +1131,12 @@ pub struct A2aArgs {
     // approval store, so `A2aServerBuilder::serve` fails fast on it. Approval on
     // A2A is a library-only feature (construct the builder with an approval
     // store directly). See ExecutorOptions::approval_store.
-    /// Disable structured logging middleware
+    /// Disable the governed audit sink's payload-free ERROR record
     #[arg(long)]
     pub no_logging: bool,
 
-    /// Drop call arguments and output from every log event, error records
-    /// included. Credentials passed as tool arguments are otherwise logged at
-    /// INFO unless the scanner recognized the option as sensitive, and the
-    /// schema-driven redaction cannot cover a `--data` body or a key in a URL.
-    /// A failed call still produces one ERROR record naming the module, caller,
-    /// error code and duration -- it just carries nothing the caller sent.
+    /// Accepted for compatibility; has no effect (CallPact never logs call
+    /// arguments or output)
     #[arg(long)]
     pub no_log_arguments: bool,
 
@@ -1151,7 +1144,8 @@ pub struct A2aArgs {
     #[arg(long)]
     pub no_circuit_breaker: bool,
 
-    /// Disable retry (only ever retries idempotent commands after a timeout)
+    /// Accepted for compatibility; has no effect (automatic re-dispatch is
+    /// retired)
     #[arg(long)]
     pub no_retry: bool,
 

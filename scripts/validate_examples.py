@@ -149,8 +149,7 @@ def check_acl_refusal(response):
     )
 
 
-def basic_calls(url):
-    token = "example-validation-token"
+def basic_calls(url, token):
     initialized = rpc(
         url + "/mcp",
         "initialize",
@@ -207,6 +206,7 @@ def run_basic_example(session):
         "CALLPACT_OVERLAY_DIRS": "",
         "CALLPACT_EXAMPLE_PORT": str(port),
     }
+    token = environment["CALLPACT_AUTH_TOKEN"]
     script = session.repository / "examples/basic/run.sh"
     bash = shutil.which("bash", path=session.environment["PATH"])
 
@@ -216,9 +216,10 @@ def run_basic_example(session):
             [script], executable=bash, environment=environment
         ) as process:
             session.ready(url, process, timeout=90)
-            equal(http(url + "/explorer")[0], 200)
-            equal(http(url + "/explorer/tools")[0], 200)
-            listing_arguments = basic_calls(url)
+            for path in ("/explorer", "/explorer/tools"):
+                equal(http(url + path)[0], 401)
+                equal(http(url + path, token=token)[0], 200)
+            listing_arguments = basic_calls(url, token)
             entry["documented_calls"] = {
                 "ls_empty": True,
                 "ls_flags_operand": True,

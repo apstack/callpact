@@ -8,9 +8,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follo
 
 ## [Unreleased]
 
+### Breaking
+
+- Network MCP and A2A require authentication, an explicit ACL, and a persistent
+  audit sink. MCP Explorer routes require the same credential as `/mcp`.
+
 ### Changed
 
-- Target APCore 0.35 / APCore Kit 0.3 and its typed extension points. The
+- Adopt APCore 0.35.0 and APCore Kit 0.3.0 from crates.io. The
   editable middleware chain is gone: `CircuitBreakerMiddleware`,
   `RetryMiddleware`, and `LoggingMiddleware` are replaced by a Step 8
   `HealthOnlyCircuitBreaker` `AdmissionGuard` and the governed audit sink.

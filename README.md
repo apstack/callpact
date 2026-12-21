@@ -250,7 +250,8 @@ callpact serve --show-config cursor --acl ~/.callpact/acl.yaml
   shell, scrub captured/server child environments, inherit the caller's
   environment for local shell execution, enforce timeouts and cap captured
   output.
-  Servers also offer retry and circuit breaking; local execution disables both.
+  Servers install a Step 8 circuit-breaker admission guard by default; local
+  execution disables it, and no retry driver is installed.
 - **Verify CLI contracts** — Detect source drift against the pre-overlay
   baseline. Optional readonly, isolated and explicitly authorized dry-run cases
   test concrete invocations; recorded evidence is invalidated by changed
@@ -420,10 +421,10 @@ callpact serve --transport sse --port 8000 --acl ~/.callpact/acl.yaml # Server-S
 callpact serve --show-config claude-desktop --acl ~/.callpact/acl.yaml # Print integration config (carries the other flags; never a credential)
 callpact serve --name my-tools --acl ~/.callpact/acl.yaml # Custom server name
 callpact serve --transport http --metrics --acl ~/.callpact/acl.yaml # + /metrics (Prometheus) and /usage
-callpact serve --no-circuit-breaker --no-retry --acl ~/.callpact/acl.yaml # Disable resilience middleware
+callpact serve --no-circuit-breaker --acl ~/.callpact/acl.yaml # Disable the Step 8 circuit-breaker guard
 callpact serve --transport http --auth-token "$TOKEN" --acl ~/.callpact/acl.yaml # Pin the bearer token (else one is generated)
 callpact serve --prefix cli.git --acl ~/.callpact/acl.yaml # Serve only git tools (not listed AND not callable)
-callpact serve --no-log-arguments --acl ~/.callpact/acl.yaml # Drop argument payloads from every log event, errors included
+callpact serve --no-log-arguments --acl ~/.callpact/acl.yaml # Compatibility no-op; payloads are never logged
 ```
 
 > HTTP/SSE and A2A require a bearer token; a token is generated and written to
@@ -905,7 +906,7 @@ Built on the apcore ecosystem:
 
 | Crate | Role |
 |-------|------|
-| [apcore-kit](https://crates.io/crates/apcore-kit) 0.3.0-rc.0 | Re-exported apcore runtime (Module trait, Registry, ModuleError, Context), config and ACL authorizer, Toolkit scanning and writers, HTTP proxying, MCP and A2A servers, man pages and module detail formatting |
+| [apcore-kit](https://crates.io/crates/apcore-kit) 0.3.0 | Re-exported apcore runtime (Module trait, Registry, ModuleError, Context), config and ACL authorizer, Toolkit scanning and writers, HTTP proxying, MCP and A2A servers, man pages and module detail formatting |
 
 ### Adding a Custom Parser
 

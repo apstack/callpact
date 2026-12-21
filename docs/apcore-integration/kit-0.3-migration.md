@@ -1,21 +1,23 @@
 # APCore Kit 0.3 migration — completed
 
 > Branch: `refocus/0.3-governed`
-> Status: governed assembly complete; all CallPact tests pass against the local
-> `apcore-kit 0.3.0-rc.0` candidate.
+> The governed assembly uses APCore `0.35.0` and APCore Kit `0.3.0` from crates.io.
 
 ## What changed
 
 ### Dependency and features
 
-- `apcore-kit` raised to `0.3.0-rc.0`.
+- `apcore-kit` raised to `0.3.0`.
 - Features: `config`, `a2a`, `cli`, `mcp-openai`, `mcp-host`, `http-proxy`.
 
 ### Imports
 
 - `apcore_kit::core::Config` → `apcore_kit::config::Config`
 - `ACL` / `ACLRule` / `AuditEntry` → `apcore_kit::config`
-- `core::middleware::{circuit_breaker,retry,logging}` → `apcore_kit::runtime`
+- The execution middleware chain (`core::middleware::{circuit_breaker,retry,logging}`)
+  is gone. The circuit breaker is now `apcore_kit::runtime::CircuitBreakerGuard`
+  wrapped as a Core Step 8 `AdmissionGuard` (`HealthOnlyCircuitBreaker`); there
+  is no retry driver and no execution logging middleware.
 - `Executor::new` / `with_strategy` → typed `ExecutorSettings` constructors.
 
 ### Governed assembly
@@ -23,19 +25,24 @@
 CallPact now always builds a governed `Executor`:
 
 - **Authorizer** — the loaded ACL is wrapped in `apcore_kit::config::ACLAuthorizer`.
-  A local/stdin executor without an ACL uses `AllowAllAuthorizer` (local-only).
-  A network executor without an ACL is refused.
+  A local/stdin executor without an ACL sets `GovernedConfig::local_zero_config`
+  (local-only); a network executor without an ACL is refused.
 - **AuditSink** — `AuditManager` is adapted into a fail-closed `AuditSink`.
   Intent and outcome records are written as `event: "governed_audit"`; the
   adapter drops `redacted_inputs` / `redacted_output` so CallPact's audit file
   still holds no argument or output values. A network executor without an audit
   path is refused.
-- **Approval** — the existing `ApprovalGate` is wrapped in a
-  `GovernedApprovalHandler`. Store-backed approvals use Kit's new
-  `GovernedStorageBackedApprovalHandler`, which implements Core's
-  verify/consume contract over the scoped `ApprovalStore`. A host can inject a
-  handler through `McpServerBuilder::governed_approval_handler` (and the A2A
-  twin).
+- **Approval** — `ApprovalGate` directly implements Core's three-method
+  `ApprovalHandler` (`request_approval` / `verify_approval` /
+  `consume_approval`); no pass-through adapter is needed. Store-backed approvals
+  use Kit's `GovernedStorageBackedApprovalHandler` over the scoped
+  `ApprovalStore`. A host can inject a handler through
+  `McpServerBuilder::governed_approval_handler` (and the A2A twin); the host
+  handler takes precedence over an approval store, which remains available for
+  approval status polling.
+- **Audit ownership** — Core's governed audit sink records every intent/outcome,
+  including approval denials (`APPROVAL_DENIED`), as `event: "governed_audit"`.
+  `ApprovalGate` keeps no audit sink and writes no separate `refusal` row.
 - **Audit failure** — governed dispatch is fail-closed: a sink write failure
   denies the call.
 
@@ -55,21 +62,28 @@ CallPact now enforces the same preconditions:
 - `--allow-unauthenticated-bind` is retained only so existing invocations
   parse. It no longer unlocks an unauthenticated server.
 
-### Resilience middleware
+### Resilience and compatibility flags
 
-Circuit breaker and retry remain installed for their operational traces, but
-Core's governed pipeline runs module middleware as observers only. They cannot
-short-circuit or re-dispatch a governed call. `--no-circuit-breaker` and
-`--no-retry` now control whether those observers are present, not whether a
-call is retried or refused.
+`build_executor` installs one Core Step 8 admission guard, the
+`HealthOnlyCircuitBreaker`, on by default and removed by `--no-circuit-breaker`.
+It refuses dispatch once a module's dependency failures open the circuit; it is
+not a middleware and there is no retry driver. `--no-retry` and
+`--no-log-arguments` are accepted for compatibility and change nothing:
+CallPact never re-dispatches a call automatically and never logs argument or
+output payloads. `--no-logging` disables only the governed audit sink's
+payload-free `ERROR` tracing record; per-call execution events still follow
+`--log-level`, and `audit.jsonl` is unaffected.
 
 ## Verification
 
 ```text
-lib                 1377 passed
+lib                 1368 passed
 main                  12 passed
-integration          498 passed, 3 ignored
-CLI runtime matrix     1 passed (243 scenarios, full compiled-parameter coverage)
+integration          508 passed, 3 ignored
+CLI runtime matrix     1 passed (255 checks, full compiled-parameter coverage)
+Rust examples          3 passed
+Python validators     97 passed
+Live example checks   15 passed
 ```
 
 The migration is exercised by:
@@ -87,21 +101,12 @@ Kit verification:
 2607 lib tests + 1269 integration tests
 ```
 
-## Before merging or releasing
+## Verify the locked dependencies
 
-The migration branch currently resolves `apcore` and `apcore-kit` from the local
-candidate worktrees (`Cargo.lock` has no registry source or checksum). After the
-candidates are published:
+`Cargo.lock` records the registry source and checksums for both SDK crates. Run
+the build and tests with the committed lockfile:
 
 ```bash
-cargo update -p apcore -p apcore-kit
+cargo build --all-features --examples --locked
+cargo test --all-features --locked
 ```
-
-Commit the resulting registry lock and rerun the suite before merging. A
-path-patched lock is not a valid release artifact.
-
-## Remaining before final 0.35 / 0.3
-
-- FlowVane host migration.
-- Decide the legacy compatibility exit for final `0.35.0`.
-- Publish `apcore-macros`, Core and Kit only after explicit release approval.
