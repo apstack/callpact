@@ -8,6 +8,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follo
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-21
+
 ### Breaking
 
 - Network MCP and A2A require authentication, an explicit ACL, and a persistent

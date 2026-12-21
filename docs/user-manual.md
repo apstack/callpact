@@ -8,7 +8,7 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.18.0 |
+| **Version** | 0.19.0 |
 | **Date** | 2026-11-15 |
 | **Platform** | macOS / Linux |
 
