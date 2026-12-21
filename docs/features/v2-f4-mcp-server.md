@@ -17,7 +17,7 @@
 
 ## 1. Purpose
 
-Replace the custom MCP JSON-RPC server (6 files, ~1,200 LOC) with apcore-mcp's `APCoreMCP` builder. This gains MCP integration, streamable-http transport, Explorer UI, and middleware support without maintaining a custom implementation. The current protocol version and output capabilities are documented in [the user manual](../user-manual.md). (Transport-level authentication shipped as a first-class CLI flag set — `--auth`, `--auth-token`, `--jwt-secret`, `--allow-unauthenticated-bind` — required by default on the HTTP-family transports; see §4.1.)
+Replace the custom MCP JSON-RPC server (6 files, ~1,200 LOC) with apcore-mcp's `APCoreMCP` builder. This gains MCP integration, streamable-http transport, Explorer UI, and middleware support without maintaining a custom implementation. The current protocol version and output capabilities are documented in [the user manual](../user-manual.md). (Transport-level authentication shipped as a first-class CLI flag set — `--auth token|jwt`, `--auth-token`, `--jwt-secret` — and is mandatory on every network surface together with `--acl` and a fail-closed audit sink. `--auth none` is refused; see §4.1.)
 
 CallPact uses the published crates listed in the
 [dependency manifest](../FEATURE_MANIFEST.md#apcore-ecosystem-integration). The MCP
@@ -171,10 +171,10 @@ impl ServeArgs {
         // first-class CLI surface, not a roadmap item deferred to the
         // library API. `resolve_auth` (src/auth.rs) picks a default per
         // transport (stdio -> disabled; HTTP-family -> a generated bearer
-        // token unless `--auth` says otherwise) and refuses to start on a
-        // non-loopback bind with no credential unless
-        // `--allow-unauthenticated-bind` explicitly acknowledges it. See
-        // §4.1 (revised below) and `docs/user-manual.md` §9.
+        // token unless `--auth` says otherwise). APCore Kit 0.3 requires
+        // authentication on every network surface, plus an ACL and a
+        // fail-closed audit sink; `--auth none` is refused. See §4.1
+        // (revised below) and `docs/user-manual.md` §9.
 
         let server = builder.build().map_err(|e| {
             ModuleError::new(
@@ -232,13 +232,12 @@ pub struct ServeArgs {
     // - Subprocess isolation is ALWAYS-ON (timeout, output cap, no-shell, env
     //   scrubbing) in the executor — there is no unsandboxed mode to toggle.
     //   See F5 §5.
-    // - Authentication: `--auth <token|jwt|none>`, `--auth-token`,
-    //   `--jwt-secret`, `--allow-unauthenticated-bind`. Required by default
-    //   on HTTP-family transports (a bearer token is generated if none is
+    // - Authentication: `--auth <token|jwt>`, `--auth-token`,
+    //   `--jwt-secret`, plus `--acl` and a fail-closed audit sink. Required
+    //   on every network surface (a bearer token is generated if none is
     //   supplied); MCP stdio has no network boundary so `--auth` is a no-op
-    //   there. A non-loopback bind with no credential refuses to start
-    //   unless `--allow-unauthenticated-bind` explicitly acknowledges it.
-    //   See `src/auth.rs` and `docs/user-manual.md` §9.
+    //   there. `--auth none` is refused. See `src/auth.rs` and
+    //   `docs/user-manual.md` §9.
 }
 ```
 

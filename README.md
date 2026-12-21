@@ -235,7 +235,8 @@ callpact serve --show-config cursor --acl ~/.callpact/acl.yaml
 - **Serve through MCP and A2A** — Share the executor across both protocols. MCP
   offers stdio, streamable HTTP, legacy SSE, structured results, an Explorer UI,
   client configuration snippets and optional metrics. HTTP-family transports
-  require token authentication by default; JWT supports caller identities and roles.
+  require authentication; `--auth none` is refused. JWT supports caller
+  identities and roles.
 - **Import HTTP APIs** — Load OpenAPI 3.0/3.1 JSON or YAML from a file or URL at
   server startup. CLI and API modules share validation, filters, configured ACLs
   and audit records. Specification-fetch, upstream API and client credentials
@@ -249,7 +250,8 @@ callpact serve --show-config cursor --acl ~/.callpact/acl.yaml
   shell, scrub captured/server child environments, inherit the caller's
   environment for local shell execution, enforce timeouts and cap captured
   output.
-  Servers also offer retry and circuit breaking; local execution disables both.
+  Servers install a Step 8 circuit-breaker admission guard by default; local
+  execution disables it, and no retry driver is installed.
 - **Verify CLI contracts** — Detect source drift against the pre-overlay
   baseline. Optional readonly, isolated and explicitly authorized dry-run cases
   test concrete invocations; recorded evidence is invalidated by changed
@@ -419,17 +421,19 @@ callpact serve --transport sse --port 8000 --acl ~/.callpact/acl.yaml # Server-S
 callpact serve --show-config claude-desktop --acl ~/.callpact/acl.yaml # Print integration config (carries the other flags; never a credential)
 callpact serve --name my-tools --acl ~/.callpact/acl.yaml # Custom server name
 callpact serve --transport http --metrics --acl ~/.callpact/acl.yaml # + /metrics (Prometheus) and /usage
-callpact serve --no-circuit-breaker --no-retry --acl ~/.callpact/acl.yaml # Disable resilience middleware
+callpact serve --no-circuit-breaker --acl ~/.callpact/acl.yaml # Disable the Step 8 circuit-breaker guard
 callpact serve --transport http --auth-token "$TOKEN" --acl ~/.callpact/acl.yaml # Pin the bearer token (else one is generated)
 callpact serve --prefix cli.git --acl ~/.callpact/acl.yaml # Serve only git tools (not listed AND not callable)
-callpact serve --no-log-arguments --acl ~/.callpact/acl.yaml # Drop argument payloads from every log event, errors included
+callpact serve --no-log-arguments --acl ~/.callpact/acl.yaml # Compatibility no-op; payloads are never logged
 ```
 
-> HTTP/SSE transports require a bearer token by default; a token is generated
-> and written to stderr at startup on a loopback bind (not through the log
-> pipeline, so `--log-level warn` still shows it). `--auth none` on a non-loopback
-> bind refuses to start without `--allow-unauthenticated-bind`. stdio is
-> unaffected. See [`docs/user-manual.md`](docs/user-manual.md).
+> HTTP/SSE and A2A require a bearer token; a token is generated and written to
+> stderr at startup on a loopback bind (not through the log pipeline, so
+> `--log-level warn` still shows it). Every network surface also requires an
+> ACL and a fail-closed audit sink. `--auth none` is refused on every network
+> surface; `--allow-unauthenticated-bind` is retained only for parse
+> compatibility. stdio is unaffected. See
+> [`docs/user-manual.md`](docs/user-manual.md).
 
 Import an OpenAPI document alongside scanned CLI tools:
 
@@ -459,10 +463,11 @@ callpact a2a --acl ~/.callpact/acl.yaml               # Governed by an ACL polic
 callpact a2a --cors-origin https://example.com --acl ~/.callpact/acl.yaml # Allow a browser origin
 ```
 
-> **A2A requires bearer authentication by default.** apcore-a2a provides an
-> `Authenticator`; CallPact wires it through token/JWT modes. Use `CALLPACT_AUTH_TOKEN`
-> or the generated startup token. `--auth none` off loopback requires
-> `--allow-unauthenticated-bind`. JWT subjects and roles reach ACL and audit.
+> **A2A requires bearer authentication.** apcore-a2a provides an
+> `Authenticator`; CallPact wires it through token/JWT modes. Use
+> `CALLPACT_AUTH_TOKEN` or the generated startup token. `--auth none` is
+> refused on every network surface. JWT subjects and roles reach ACL and audit.
+> A2A also requires `--acl` and the configured fail-closed audit sink.
 
 > A2A has no interactive elicitation transport, so there is **no `--enable-approval`
 > flag** on `callpact a2a` (it's available on `callpact serve`, and on A2A only via the
@@ -901,7 +906,7 @@ Built on the apcore ecosystem:
 
 | Crate | Role |
 |-------|------|
-| [apcore-kit](https://crates.io/crates/apcore-kit) 0.2.1 | Re-exported apcore runtime (Module trait, Registry, ACL, ModuleError, Context, Config), Toolkit scanning and writers, HTTP proxying, MCP and A2A servers, man pages and module detail formatting |
+| [apcore-kit](https://crates.io/crates/apcore-kit) 0.3.0 | Re-exported apcore runtime (Module trait, Registry, ModuleError, Context), config and ACL authorizer, Toolkit scanning and writers, HTTP proxying, MCP and A2A servers, man pages and module detail formatting |
 
 ### Adding a Custom Parser
 

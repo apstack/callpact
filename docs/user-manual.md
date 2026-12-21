@@ -207,13 +207,13 @@ callpact serve [OPTIONS]
 | `--auth <MODE>` | per-transport | `token` (default for HTTP/SSE), `jwt`, or `none`. Ignored for stdio |
 | `--auth-token <VALUE>` | `CALLPACT_AUTH_TOKEN` | Bearer token for `--auth token`; one is generated and written to **stderr** at startup if unset |
 | `--jwt-secret <VALUE>` | `CALLPACT_JWT_SECRET` | Signing secret for `--auth jwt` |
-| `--allow-unauthenticated-bind` | off | Acknowledge `--auth none` on a non-loopback bind (otherwise refused) |
+| `--allow-unauthenticated-bind` | off | Deprecated and ignored. APCore Kit 0.3 requires authentication on every network surface, so `--auth none` is refused |
 | `--allow-deprecated-sse` | off | Accepted and ignored; the defect it acknowledged was fixed in apcore-mcp 0.18. Hidden from `--help`, removal planned |
 | `--enable-approval` | off | Prompt the connected MCP client for a human decision on every `requires_approval` module; a client that cannot be prompted is refused — see §9.6 |
-| `--no-logging` | off | Disable structured logging middleware entirely |
-| `--no-log-arguments` | off | Drop `inputs`/`output` from every log event, error records included; failures keep a payload-free record |
-| `--no-circuit-breaker` | off | Disable CircuitBreakerMiddleware (on by default) |
-| `--no-retry` | off | Disable RetryMiddleware (on by default; only ever retries idempotent timeouts) |
+| `--no-logging` | off | Disable the governed audit sink's payload-free `ERROR` tracing record. Per-call execution events and server diagnostics still follow `--log-level`; the `audit.jsonl` trail is unaffected |
+| `--no-log-arguments` | off | Accepted for compatibility; CallPact never logs call arguments or output, so this changes nothing |
+| `--no-circuit-breaker` | off | Disable the Step 8 `CircuitBreakerGuard` (on by default) |
+| `--no-retry` | off | Accepted for compatibility; automatic re-dispatch is retired and this changes nothing |
 | `--metrics` | off | Enable `/metrics` (Prometheus) + `/usage` (JSON) — HTTP/SSE only |
 
 ```bash
@@ -222,7 +222,7 @@ callpact serve --transport http --port 8000            # HTTP server
 callpact serve --transport http --explorer             # HTTP + browser UI
 callpact serve --show-config claude-desktop            # print integration config
 callpact serve --transport http --metrics               # + /metrics and /usage
-callpact serve --no-circuit-breaker --no-retry           # disable resilience middleware
+callpact serve --no-circuit-breaker                     # disable the circuit-breaker guard
 ```
 
 ### 4.3 `callpact a2a`
@@ -242,16 +242,16 @@ callpact a2a [OPTIONS]
 | `--acl <PATH>` | - | Path to ACL policy YAML file |
 | `--tags <T1,T2>` | - | Serve only modules carrying every listed tag. Excluded modules are neither advertised nor callable |
 | `--prefix <PREFIX>` | - | Serve only modules whose ID starts with this prefix. Excluded modules are neither advertised nor callable |
-| `--no-logging` | off | Disable structured logging middleware entirely |
-| `--no-log-arguments` | off | Drop `inputs`/`output` from every log event, error records included; failures keep a payload-free record |
-| `--no-circuit-breaker` | off | Disable CircuitBreakerMiddleware (on by default) |
-| `--no-retry` | off | Disable RetryMiddleware (on by default; only ever retries idempotent timeouts) |
+| `--no-logging` | off | Disable the governed audit sink's payload-free `ERROR` tracing record. Per-call execution events and server diagnostics still follow `--log-level`; the `audit.jsonl` trail is unaffected |
+| `--no-log-arguments` | off | Accepted for compatibility; CallPact never logs call arguments or output, so this changes nothing |
+| `--no-circuit-breaker` | off | Disable the Step 8 `CircuitBreakerGuard` (on by default) |
+| `--no-retry` | off | Accepted for compatibility; automatic re-dispatch is retired and this changes nothing |
 | `--execution-timeout <SECS>` | `300` | Per-task execution timeout in seconds |
 | `--cors-origin <ORIGIN>` | - | Allowed CORS origin (repeatable) |
 | `--auth <MODE>` | `token` | A2A transport authentication: `token`, `jwt`, `none` |
 | `--auth-token <TOKEN>` | generated | Shared bearer credential, or `CALLPACT_AUTH_TOKEN` |
 | `--jwt-secret <SECRET>` | absent | JWT signing secret, or `CALLPACT_JWT_SECRET` |
-| `--allow-unauthenticated-bind` | off | Acknowledge `--auth none` on a non-loopback URL |
+| `--allow-unauthenticated-bind` | off | Deprecated and ignored. APCore Kit 0.3 requires authentication on every network surface, so `--auth none` is refused |
 
 > **No `--enable-approval` on `callpact a2a`.** A2A has no interactive elicitation
 > transport, so an approval prompt can never be resolved over it; the flag would
@@ -260,18 +260,17 @@ callpact a2a [OPTIONS]
 > `--enable-approval`, which prompts the connected MCP client for a human
 > decision — see §9.6.
 
-> **A2A requires bearer authentication by default.** apcore-a2a provides an
-> `Authenticator`, and CallPact now wires token/JWT modes. `--auth token` generates
-> a startup token when none is supplied. `--auth none` on a non-loopback bind
-> requires `--allow-unauthenticated-bind`. The shared token authenticates as
-> `apexe-token`; JWT preserves its subject and roles for ACL and audit.
+> **A2A requires bearer authentication.** apcore-a2a provides an
+> `Authenticator`, and CallPact wires token/JWT modes. `--auth token` generates
+> a startup token when none is supplied. `--auth none` is refused on every
+> network surface. The shared token authenticates as `apexe-token`; JWT
+> preserves its subject and roles for ACL and audit. A2A also requires `--acl`
+> and a fail-closed audit sink (CallPact's configured `audit.jsonl`).
 
 ```bash
 callpact a2a                                       # http://127.0.0.1:8000
 callpact a2a --url http://127.0.0.1:9000 --explorer  # custom port + browser UI
-# A public unauthenticated bind requires both explicit opt-outs:
-callpact a2a --url http://0.0.0.0:9000 --auth none --allow-unauthenticated-bind
-callpact a2a --acl ~/.callpact/acl.yaml               # governed by an ACL policy
+callpact a2a --acl ~/.callpact/acl.yaml               # required for a network surface
 callpact a2a --prefix cli.git.                     # serve only the git modules
 callpact a2a --tags readonly                       # serve only readonly modules
 ```
@@ -1905,7 +1904,7 @@ Read this table if you are writing an MCP client against CallPact, consuming
 | `x-apexe-escalates` | property | `true` \| `false` | Three-state with absence. `true` sends the call to the approval gate when that parameter is present — a flag, or an operand an overlay marked with `risk`; `false` is a human overruling the name list for this parameter; absent defers to the name list (§8) |
 | `x-apexe-exec` | property | `true` | The value **is** a command the wrapped tool will run. The executor refuses any call that fills it (§8) |
 | `x-apexe-end-of-options` | **schema root** | `true` | The tool honours the `--` separator. Root-level because `--` describes the whole invocation, not one property. Permits a `-`-leading value and tells the executor where to emit the separator |
-| `x-sensitive` | property | `true` | The value is credential-bearing, so the logging middleware redacts it (§10). Note the different prefix — this one is apcore's, not CallPact's |
+| `x-sensitive` | property | `true` | The value is credential-bearing, so apcore's schema redaction masks it in structured results and drops it from governed audit `redacted_*` fields (§10). Note the different prefix — this one is apcore's, not CallPact's |
 
 Two more live on the module's **annotations**, not the schema, and are written
 together by the converter:
@@ -2129,10 +2128,13 @@ An operator can grant a narrowly selected module by adding it to an allow rule;
 place narrow deny rules before broad allow rules because evaluation is
 first-match-wins.
 
-`--acl` is the switch that attaches the policy to the Executor. Omitting it
-does not mean “use the generated default”; it means no ACL is enforced. The
+`--acl` is the switch that attaches the policy to the Executor. For local
+`callpact exec` and shim execution, omitting it means no ACL is enforced; the
 path guard remains active either way, so a path-typed argument still cannot
-write a protected system location or read a credential store.
+write a protected system location or read a credential store. For
+`callpact serve` and `callpact a2a`, network serving **requires** `--acl`:
+omitting it refuses to start, because APCore Kit 0.3 requires a non-permissive
+authorizer on every network surface.
 
 > **Current served-identity limitation:** `callpact serve` and `callpact a2a` do not
 > populate a distinct `Identity` or role set for each network caller. Rules
@@ -2200,8 +2202,8 @@ retry of the one thing that was fine.
 
 Authenticated A2A returns the fixed per-class string (`Access denied`), naming
 no caller, target or rule. `disclose_refusal_reason` is disabled to preserve the
-boundary between principals. Explicit `--auth none` and an unauthenticated
-library builder retain the detailed reason shown above. A2A JSON-RPC
+boundary between principals. A2A network serving always authenticates, so the
+refusal text stays masked. A2A JSON-RPC
 notifications (requests with no `id`) produce HTTP 204 with an empty body;
 explicit `id: null` requests still receive replies. The current SDK's legacy
 streaming method uses `statusUpdate` / `artifactUpdate` wrappers. The Agent
@@ -2219,11 +2221,12 @@ saw — the response now agrees with it instead of pointing elsewhere.
 
 ### 9.2 Audit Trail
 
-`~/.callpact/audit.jsonl` records both the calls that ran and the calls that were
-refused. Discriminate on `event`; `trace_id` joins a record to the corresponding
-`tracing` line and to the ACL entries below.
+`~/.callpact/audit.jsonl` records what was decided and why. Several record
+shapes share the file; discriminate on `event`. `trace_id` joins a record to the
+corresponding `tracing` line and to ACL records where both carry one.
 
-A call that reached the wrapped binary — `event: "execution"`:
+A call that reached the wrapped binary — `event: "execution"`, written by
+`CliModule`:
 
 ```json
 {
@@ -2238,8 +2241,12 @@ A call that reached the wrapped binary — `event: "execution"`:
 }
 ```
 
-A call the governance stack stopped — `event: "refusal"`. `error_code` replaces
-`exit_code`, since nothing ever ran to exit:
+A call the CLI shim's route resolver refused before reaching a module —
+`event: "refusal"`. `error_code` replaces `exit_code`, since nothing ran to
+exit. Governed executor refusals (schema and argument validation, the argv and
+path guards, approval denials, ACL denials, timeouts and spawn failures) are
+**not** written as `refusal` rows; they appear in `governed_audit` records
+below.
 
 ```json
 {
@@ -2249,44 +2256,48 @@ A call the governance stack stopped — `event: "refusal"`. `error_code` replace
   "caller_id": "@external",
   "module_id": "cli.cp",
   "status": "refused",
-  "error_code": "APPROVAL_DENIED",
+  "error_code": "GENERAL_INVALID_INPUT",
   "duration_ms": 0
 }
 ```
 
-- **Refusals are recorded regardless of `--no-logging`.** That flag governs the
-  `tracing` stream; turning the operational log down must not turn the audit
-  trail off. A caller probing the argv guards produces one `refusal` row per
-  attempt either way — the sequence an audit exists to capture.
-- **`caller_id` is the authenticated principal**, or `@external` for an
-  unauthenticated inbound request (apcore's canonical name for one). It is
-  omitted entirely rather than guessed when the call names nobody at all.
-  Resolved from `Context::identity` first and `Context::caller_id` second, and
-  the order matters in both directions: `Context::caller_id` names the calling
-  *module* in a nested chain, so preferring it would report the wrong thing for
-  an authenticated call — but apcore 0.31 stopped synthesizing an `Identity`
-  for a call that supplied none (decision D-103, correctly: a module written to
-  check `if not context.identity` was being admitted by the manufactured
-  principal), and marks such a call by setting `Context::caller_id` to
-  `@external` instead. Reading only `identity` would therefore drop the field
-  from every unauthenticated `execution` and `refusal` row while apcore's own
-  `acl_decision` rows for the same call kept recording `@external` — two record
-  kinds in one file disagreeing about one caller.
-- **`duration_ms` is 0 for a refusal that short-circuited** ahead of the
-  middleware phase — in practice the approval gate, since an ACL denial
-  produces no CallPact `refusal` row at all (see below). No clock had started.
-- **No input values, hashed or otherwise.** Earlier versions wrote an
-  `input_hash`; it was salted with random bytes that were then discarded, so
-  nothing could ever be checked against it. A field that cannot be verified is
-  not a privacy control, so it was dropped rather than kept for appearance.
-- **Resilience**: audit logging never causes execution failures. Write errors
-  are reported via tracing and the call proceeds.
-- **Permissions**: the file is created `0600` — the mode is set through `OpenOptions::mode`, so it never exists world-readable even briefly, and an operator's own later `chmod` is left alone.
+Every governed execution writes Core's audit record — `event:
+"governed_audit"`. A call that reaches dispatch records an `intent` phase row
+before the subprocess starts and an `outcome` row when it settles; a refusal
+before dispatch (ACL denial, approval denial, input validation, admission guard,
+spawn failure, timeout) writes an `outcome` row with `outcome: "error"` or
+`"denied"` and the framework `error_code`. The record carries `audit_id`,
+`attempt_id`, `phase`, `trace_id`, `module_id`, `module_version`,
+`version_slot`, `registration_generation`, `caller_id`, `identity`,
+`canonical_args_digest`, `auth_verdict`, `auth_rule_id`, `approval_status`,
+`approval_correlation_id`, `execution_state`, `commit_state`, `outcome`,
+`error_code` and `duration_ms`. CallPact strips `redacted_inputs` and
+`redacted_output` before persisting, so no argument or output values appear:
 
-**A third shape appears in the same file.** ACL decisions are written by apcore
-itself, not by CallPact, and carry its richer entry — `decision`, `reason`,
-`identity_type`, `roles`, `call_depth`, and an RFC 3339 timestamp with a
-`+00:00` offset rather than `Z`:
+```json
+{
+  "event": "governed_audit",
+  "audit_id": "aud-6f2a9c1d4e8f7a01",
+  "attempt_id": "att-1c9f2a7b3e4d5f60",
+  "phase": "outcome",
+  "trace_id": "a09dfb2ab24d4faab69b222c52aac5e4",
+  "module_id": "cli.cp",
+  "caller_id": "@external",
+  "auth_verdict": "allow",
+  "approval_status": "not_required",
+  "execution_state": "not_executed",
+  "outcome": "error",
+  "error_code": "APPROVAL_DENIED",
+  "duration_ms": 0,
+  "monotonic_ms": 4821,
+  "wall_utc_ms": 1787188834532
+}
+```
+
+ACL allow/deny decisions may also appear as their own entries — written by
+apcore/Kit's ACL layer, carrying `decision`, `reason`, `identity_type`, `roles`,
+`call_depth`, `target_id`, and an RFC 3339 timestamp with a `+00:00` offset
+rather than `Z`:
 
 ```json
 {
@@ -2302,12 +2313,42 @@ itself, not by CallPact, and carry its richer entry — `decision`, `reason`,
 }
 ```
 
-CallPact deliberately does **not** also emit a `refusal` row for an ACL denial: it
-would double-count the same event with strictly less detail. A consumer counting
-refusals should count `event == "refusal"` plus `decision == "deny"`. A call
-that reached the wrapped binary and then failed — a timeout, a spawn failure,
-an output overflow — is **not** a refusal: it appears once, as
-`event: "execution"` with `status: "error"` and `exit_code: -1`.
+- **Audit rows are written regardless of `--no-logging`.** That flag only
+  silences the governed sink's payload-free `ERROR` tracing record; turning the
+  operational log down does not turn the audit trail off. A caller probing the
+  argv guards produces a `governed_audit` outcome row per attempt.
+- **`caller_id` is the authenticated principal**, or `@external` for an
+  unauthenticated inbound request (apcore's canonical name for one). It is
+  omitted entirely rather than guessed when the call names nobody at all.
+  Resolved from `Context::identity` first and `Context::caller_id` second, and
+  the order matters in both directions: `Context::caller_id` names the calling
+  *module* in a nested chain, so preferring it would report the wrong thing for
+  an authenticated call — but apcore 0.31 stopped synthesizing an `Identity`
+  for a call that supplied none (decision D-103, correctly: a module written to
+  check `if not context.identity` was being admitted by the manufactured
+  principal), and marks such a call by setting `Context::caller_id` to
+  `@external` instead. Reading only `identity` would therefore drop the field
+  from every unauthenticated `execution` row while apcore's own ACL entries for
+  the same call kept recording `@external` — two record kinds in one file
+  disagreeing about one caller.
+- **No input values, hashed or otherwise.** Earlier versions wrote an
+  `input_hash`; it was salted with random bytes that were then discarded, so
+  nothing could ever be checked against it. A field that cannot be verified is
+  not a privacy control, so it was dropped rather than kept for appearance.
+- **Resilience differs by writer.** The legacy `execution` and shim `refusal`
+  rows are best-effort: write errors are reported via tracing and the call
+  proceeds. The governed audit sink is fail-closed — Core does not dispatch a
+  call until the audit record is acknowledged, and a write failure denies the
+  call (`AUDIT_RESERVATION_FAILED` / audit-failure policy).
+- **Permissions**: the file is created `0600` — the mode is set through `OpenOptions::mode`, so it never exists world-readable even briefly, and an operator's own later `chmod` is left alone.
+
+A call that reached the wrapped binary and then failed — a timeout, a spawn
+failure, an output overflow — writes an `event: "execution"` row with
+`status: "error"` and `exit_code: -1`, alongside its `governed_audit` outcome
+record. A consumer counting refuse-before-dispatch outcomes should look at
+`governed_audit` rows (`outcome` `"error"`/`"denied"` with `error_code`), plus
+legacy `refusal` rows for shim route resolution and `decision: "deny"` ACL
+entries where present.
 
 > **Breaking change (unreleased).** The `user` and `input_hash` fields are gone,
 > and `event`, `trace_id` and `caller_id` are new. `user` came from `getlogin()`,
@@ -2344,12 +2385,13 @@ those backends are scoped to case execution. See [verification](verification.md)
 
 Destructive modules (`annotations.destructive == true`) implement apcore's `Module::preview()` hook. It does not attempt to predict the actual side effects of an arbitrary CLI binary (CallPact has no way to know what `git push --force` will do to a remote) — it only surfaces the exact resolved command line, so an approver can see what they're about to allow. Readonly/non-destructive modules return no preview (nothing to predict). Reachable via apcore-mcp's `__apcore_module_preview` meta-tool.
 
-### 9.5 Resilience Middleware
+### 9.5 Resilience
 
-`build_executor` wires two middleware on by default (`--no-circuit-breaker`/`--no-retry` to disable, on both `callpact serve` and `callpact a2a`):
+`build_executor` installs one Step 8 admission guard (`--no-circuit-breaker` to disable, on both `callpact serve` and `callpact a2a`):
 
-- **`HealthOnlyCircuitBreaker`** — short-circuits calls to a `(module_id, caller)` pair after repeated failures (default: ≥5 samples, ≥50% error rate), instead of letting every caller keep hammering a hanging or broken CLI tool. Auto-recovers after a cooldown window via a single probe call. Only outcomes that say the *wrapped binary* is unhealthy feed the window — spawn failure, timeout, signal death, internal error. Input-validation rejections, conflict refusals and governance decisions (ACL denial, approval denied/timeout/pending, cancellation, depth and frequency limits) do **not** count: the module was reachable and enforced its contract exactly as designed, and schema trial-and-error is the normal behaviour of an LLM caller. Counting those meant five malformed calls disabled a tool for every caller while a binary that failed every time kept its circuit closed.
-- **`RetryMiddleware`** — retries a call after a transient failure, but *only* when the error is explicitly marked `retryable`. `CliModule` marks a timeout `retryable` **only when the module is annotated `idempotent`** (§8) — a killed non-idempotent command (e.g. `rm -rf` timing out mid-delete) is never auto-retried, since it may have partially applied its side effect.
+- **`HealthOnlyCircuitBreaker`** — an `AdmissionGuard` that short-circuits calls to a `(module_id, caller)` pair after repeated failures (default: ≥5 samples, ≥50% error rate), instead of letting every caller keep hammering a hanging or broken CLI tool. Auto-recovers after a cooldown window via a single probe call. Only outcomes that say the *wrapped binary* is unhealthy feed the window — spawn failure, timeout, signal death, internal error. Input-validation rejections, conflict refusals and governance decisions (ACL denial, approval denied/timeout/pending, cancellation, depth and frequency limits) do **not** count: the module was reachable and enforced its contract exactly as designed, and schema trial-and-error is the normal behaviour of an LLM caller. Counting those meant five malformed calls disabled a tool for every caller while a binary that failed every time kept its circuit closed.
+
+There is no retry driver inside the execution chain. A CLI command that timed out may already have started and partially applied its side effect, so CallPact never re-dispatches it automatically — not even when the module is annotated `idempotent`, because the annotation describes the intended effect, not whether this attempt reached it. `--no-retry` is still accepted so existing invocations parse, but it no longer changes behaviour. Reconcile the business receipt before re-running a command explicitly.
 
 ### 9.6 Approval: `--enable-approval` prompts the connected client
 
@@ -2376,11 +2418,13 @@ received only the JSON `Context`, whose `data` map holds the string
 for the live callback.
 
 CallPact wraps the APCore Kit MCP `ElicitationApprovalHandler` in its own `ApprovalGate`
-for two things upstream cannot do from where it sits: every refusal is written
-to the audit trail (§9.2) — the approval gate runs ahead of the middleware
-phase, so nothing else in the stack observes it — and a refusal for want of a
+for two things upstream cannot do from where it sits: a refusal for want of a
 prompt is reported with a remedy rather than as `Elicitation returned no
-response`. A human's own "no" is passed through verbatim.
+response` (a human's own "no" is passed through verbatim), and the gate stands
+down when a flag-derived approval mark is not actually triggered by the call's
+arguments. Approval refusals reach the audit trail once through Core's governed
+audit sink as `event: "governed_audit"` with `error_code: "APPROVAL_DENIED"`
+(§9.2); the gate writes no separate `refusal` row.
 
 For a per-caller boundary that needs no human at all, use `--acl` (§9.2).
 
@@ -2694,9 +2738,7 @@ defaults:
 callpact serve --transport http                              # token generated + printed
 callpact serve --transport http --auth-token "$MY_TOKEN"     # or CALLPACT_AUTH_TOKEN
 callpact serve --transport http --auth jwt --jwt-secret "$S" # or CALLPACT_JWT_SECRET
-callpact serve --transport http --auth none                  # loopback only
-callpact serve --transport http --host 0.0.0.0 --auth none \
-            --allow-unauthenticated-bind                  # states that you mean it
+callpact serve --transport http --acl ~/.callpact/acl.yaml    # required for HTTP/SSE
 ```
 
 A generated token is written **directly to stderr**, not through the log
@@ -2706,72 +2748,76 @@ have no way to read back (`--show-config` omits credentials by construction);
 and it is never written into a log file, journald, or a log aggregator you have
 pointed `tracing` at. The log itself only records *that* token auth is on.
 
-Clients send `Authorization: Bearer <token>`. The Explorer UI's `Authorization`
-field is wired to this — browsing (GET) is open, execution (POST, including
-`POST /explorer/tools/{tool}/call`) requires the credential.
+Clients send `Authorization: Bearer <token>`. APCore Kit 0.3 requires the
+credential for the Explorer and the MCP protocol endpoint alike: browsing (GET)
+is no longer exempt, and execution (POST, including
+`POST /explorer/tools/{tool}/call`) requires it as well.
 
 `/health` is exempt so container and load-balancer probes work. `/metrics` is
 **not** exempt: its `module_id` labels and per-module call volumes are
 reconnaissance about what this host wraps and what actually gets used.
 
-`--auth none` on a non-loopback bind refuses to start without the separate
-`--allow-unauthenticated-bind` acknowledgement — a `--disable-*` flag gets
-copied out of a tutorial once and then lives in everyone's startup script
-forever.
+`--auth none` is refused on every network surface. A network server also
+requires a non-permissive authorizer (`--acl`) and a fail-closed audit sink
+(CallPact's configured `audit.jsonl`). The old
+`--allow-unauthenticated-bind` acknowledgement is kept only so existing
+invocations still parse; it no longer unlocks an unauthenticated server.
 
-### Built-in Middleware
+### Built-in Governance Components
 
-| Middleware | Status | Effect |
+| Component | Status | Effect |
 |-----------|--------|--------|
-| **LoggingMiddleware** | Enabled by default | Structured logging of inputs/outputs, redacting properties the scanner marked `x-sensitive` — see below |
-| **FailureLogMiddleware** | Automatic with `--no-log-arguments`, and whenever an audit log is configured | One payload-free `ERROR` record per failed call, plus the `refusal` rows in `audit.jsonl` — see below |
-| **CircuitBreakerMiddleware** | Enabled by default (`--no-circuit-breaker`) | Short-circuits a hanging/broken tool — see §9.5 |
-| **RetryMiddleware** | Enabled by default (`--no-retry`) | Retries idempotent timeouts only — see §9.5 |
-| **ApprovalGate** | Opt-in (`--enable-approval`) | Prompts the connected MCP client for a human decision on a `requires_approval` module; refuses when the client cannot be prompted — see §9.6 |
+| **Execution events** | Enabled by default | `CliModule` emits one `tracing` record per call carrying `module_id`, `trace_id`, caller, `exit_code` and `duration_ms`. Input and output payloads are never logged — see below |
+| **Governed audit sink** | Automatic whenever an audit log is configured | Fail-closed persistence of Core's `governed_audit` intent/outcome rows in `audit.jsonl`, plus one payload-free `ERROR` tracing record per failed or refused call (disabled by `--no-logging`) — see §9.2 |
+| **HealthOnlyCircuitBreaker** | Enabled by default (`--no-circuit-breaker`) | Step 8 `AdmissionGuard` that refuses dispatch to a hanging/broken tool — see §9.5 |
+| **Automatic retry** | Retired | No call is re-dispatched automatically; `--no-retry` is accepted for compatibility only — see §9.5 |
+| **ApprovalGate** | Opt-in (`--enable-approval`) | Wraps the MCP elicitation handler with argument-aware stand-down and remedy text; Core records refusals as `governed_audit` — see §9.6 |
 
-> **Credentials in tool arguments.** The logging middleware records each call's
-> `inputs` and `output` at INFO. Redaction is schema-driven: the scanner marks
-> credential-bearing options (`curl --user`, `--oauth2-bearer`, `--header`, key
-> and certificate paths, and their equivalents) with `x-sensitive: true`, and
-> those values are replaced before anything is written.
+> **Credentials in tool arguments.** CallPact never logs argument or output
+> payloads: per-call `tracing` records carry identifiers and outcomes only, and
+> governed audit records drop `redacted_inputs` / `redacted_output` before
+> writing. `--no-log-arguments` is therefore accepted only for compatibility and
+> changes nothing.
+>
+> Model-visible structured tool results are redacted by schema. The scanner
+> marks credential-bearing options (`curl --user`, `--oauth2-bearer`, `--header`,
+> key and certificate paths, and their equivalents) with `x-sensitive: true`, and
+> those output values are replaced with `***REDACTED***` before a structured
+> result is returned.
 >
 > **The marker lives in the binding file, so a binding scanned before the
-> release that introduced it carries none and redacts nothing.** Redaction is not retroactive: it is
-> the scanner that writes `x-sensitive`, and upgrading CallPact does not rewrite
-> bindings already on disk. Check with
+> release that introduced it carries none and redacts nothing in structured
+> output.** Redaction is not retroactive: it is the scanner that writes
+> `x-sensitive`, and upgrading CallPact does not rewrite bindings already on
+> disk. Check with
 >
 > ```bash
 > grep -L x-sensitive ~/.callpact/bindings/*.yaml
 > ```
 >
-> — every file listed still logs credentials verbatim. Re-scan those tools
-> (`callpact scan <tool> --no-cache`) to pick the marker up, or run with
-> `--no-log-arguments` until you have.
+> — every file listed still returns credential-bearing fields unredacted in
+> structured results. Re-scan those tools (`callpact scan <tool> --no-cache`) to
+> pick the marker up.
 >
-> A heuristic cannot be exhaustive over every wrapped tool's option set — a request body (`curl
-> --data`) and a key sitting in a URL's query string announce themselves in no
-> schema — so if you pass secrets through options CallPact may not recognize, run
-> with `--no-log-arguments`.
+> A heuristic cannot be exhaustive over every wrapped tool's option set — a
+> request body (`curl --data`) and a key in a URL's query string announce
+> themselves in no schema — so an output schema may not mark every secret.
 >
-> `--no-log-arguments` drops the payload from **every** log event, the error
-> record included. That matters because apcore's error record renders the same
-> partially-redacted argument object as the `START` line, so a call rejected by
-> schema validation used to print the body a successful call would have hidden.
-> The operational record survives in a different shape: CallPact installs its own
-> `FailureLogMiddleware`, which emits one `ERROR` per failed call carrying
+> The governed audit sink emits one `ERROR` per failed or refused call carrying
 > `module_id`, `trace_id`, `caller_id`, `error_code` and `duration_ms` — and
 > nothing the caller sent, not even the error message, since a validation
 > message quotes the value it rejected. So a refusal is still visible, and
 > `error_code` is what an alert keys on.
 >
 > The CLI also suppresses MCP SDK call-router diagnostics under either switch:
-> those records can contain schema-redacted arguments or error text even when
-> execution middleware payload logging is disabled. This suppression applies at
+> those records can contain schema-redacted arguments or error text even though
+> CallPact itself logs no payloads. This suppression applies at
 > `debug`/`trace` levels and cannot be overridden by `RUST_LOG`.
 >
-> `--no-logging` disables call logging middleware, failure records included.
-> Payload-free execution events and server diagnostics still follow `--log-level`.
-> The `audit.jsonl` trail records no raw argument values in any case.
+> `--no-logging` disables the governed audit sink's payload-free `ERROR`
+> tracing record only. Payload-free `CliModule` execution events and server
+> diagnostics still follow `--log-level`, and the `audit.jsonl` trail is
+> unaffected; it never holds raw argument values in any case.
 
 ### Observability
 
@@ -2885,14 +2931,14 @@ let tools = McpServerBuilder::new()
 [apcore-a2a](https://github.com/aiperceivable/apcore-a2a-rust), instead of
 (or alongside) MCP. It shares governance with `callpact serve` — both build
 their `Executor` through the same `callpact::module::build_executor()`, so an
-`--acl` policy, the logging middleware, the audit trail, and the always-on
-subprocess isolation behave identically regardless of which transport a caller
-uses. **Approval** is the one exception: `callpact serve` offers
+`--acl` policy, the governed audit sink, the approval handler, the Step 8
+admission guard, and the always-on subprocess isolation behave identically
+regardless of which transport a caller uses. **Approval** is the one exception: `callpact serve` offers
 `--enable-approval`, which prompts the connected MCP client for a human
 decision (§9.6), while `callpact a2a` has no such flag at all — A2A has no
 elicitation transport, so a prompt could never be delivered over it — approval on A2A is
 library-only (supply an `ApprovalStore` to `A2aServerBuilder`).
-A2A uses bearer token authentication by default; it also supports JWT.
+A2A requires bearer token authentication; it also supports JWT.
 
 > **Wire compatibility:** The current SDK advertises JSONRPC 1.0 in its
 > Agent Card but does not support the complete A2A 1.0 interface. Startup
@@ -2902,9 +2948,7 @@ A2A uses bearer token authentication by default; it also supports JWT.
 ```bash
 callpact a2a                                       # http://127.0.0.1:8000
 callpact a2a --url http://127.0.0.1:9000 --explorer  # custom port + browser UI
-# A public unauthenticated bind requires both explicit opt-outs:
-callpact a2a --url http://0.0.0.0:9000 --auth none --allow-unauthenticated-bind
-callpact a2a --acl ~/.callpact/acl.yaml               # governed by an ACL policy
+callpact a2a --acl ~/.callpact/acl.yaml               # required for a network surface
 ```
 
 ### Calling a skill: send a DataPart, not prose

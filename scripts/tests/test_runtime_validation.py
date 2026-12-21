@@ -102,7 +102,7 @@ class BasicExampleTests(unittest.TestCase):
                     return {"result": {"structuredContent": {"exit_code": 0}}}
 
                 with patch("validate_examples.rpc", side_effect=call):
-                    basic_calls("http://127.0.0.1:8000")
+                    basic_calls("http://127.0.0.1:8000", "example-validation-token")
                 self.assertEqual(arguments, [{}, {name: True, "file": ["/etc/hosts"]}])
 
 

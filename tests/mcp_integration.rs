@@ -38,6 +38,17 @@ fn write_echo_binding(dir: &Path) {
         .expect("binding should be written");
 }
 
+/// Minimal ACL + audit destination for the governed HTTP surface.
+fn network_paths(dir: &Path) -> (std::path::PathBuf, std::path::PathBuf) {
+    let acl = dir.join("network-acl.yaml");
+    std::fs::write(
+        &acl,
+        "rules:\n- callers: ['*']\n  targets: ['*']\n  effect: allow\ndefault_effect: deny\n",
+    )
+    .unwrap();
+    (acl, dir.join("network-audit.jsonl"))
+}
+
 fn exec_opts(dir: &Path) -> ExecutorOptions<'_> {
     ExecutorOptions {
         bindings_dir: Some(dir),
@@ -54,6 +65,9 @@ fn exec_opts(dir: &Path) -> ExecutorOptions<'_> {
         enable_circuit_breaker: false,
         enable_retry: false,
         approval_store: None,
+        governed_approval_handler: None,
+        approval_audit_coordinator: None,
+        network_surface: false,
     }
 }
 
@@ -419,7 +433,7 @@ async fn test_repeated_validation_refusals_do_not_trip_the_breaker() {
             .expect_err("conflicting flags must be refused");
         assert_ne!(
             err.code,
-            apcore_kit::core::ErrorCode::CircuitBreakerOpen,
+            apcore_kit::core::ErrorCode::official("CIRCUIT_BREAKER_OPEN"),
             "a validation refusal must not become a breaker trip: {err:?}"
         );
     }
@@ -836,7 +850,8 @@ async fn http_rpc(
     let mut builder = axum::http::Request::builder()
         .method("POST")
         .uri("/mcp")
-        .header("content-type", "application/json");
+        .header("content-type", "application/json")
+        .header("authorization", "Bearer test-token");
     if let Some(version) = version {
         builder = builder.header("mcp-protocol-version", version);
     }
@@ -856,7 +871,9 @@ async fn http_rpc(
 
 #[tokio::test]
 async fn test_mcp_scoped_review_audits_refusal_and_consumes_approval_once() {
-    use apcore_kit::mcp::{ApprovalStore, InMemoryApprovalStore};
+    use apcore_kit::mcp::{
+        ApprovalStore, GovernedStorageBackedApprovalHandler, InMemoryApprovalStore,
+    };
 
     let dir = TempDir::new().unwrap();
     write_echo_binding(dir.path());
@@ -868,17 +885,28 @@ async fn test_mcp_scoped_review_audits_refusal_and_consumes_approval_once() {
     .unwrap();
     let audit = dir.path().join("audit.jsonl");
     let store = Arc::new(InMemoryApprovalStore::new());
+    let (delivery, mut credentials) = tokio::sync::mpsc::unbounded_channel();
+    let handler = Arc::new(
+        GovernedStorageBackedApprovalHandler::new(store.clone()).with_credential_delivery(
+            move |audit_id, credential| {
+                assert!(delivery
+                    .send((audit_id.to_owned(), credential.to_owned()))
+                    .is_ok());
+            },
+        ),
+    );
     let app = McpServerBuilder::new()
         .bindings_dir(dir.path())
         .transport("http")
         .auth(callpact::auth::AuthOptions {
-            mode: Some(callpact::auth::AuthMode::None),
+            token: Some("test-token".into()),
             ..Default::default()
         })
         .acl_path(acl)
         .audit_path(&audit)
         .enable_approval(true)
-        .approval_store(store.clone())
+        .governed_approval_handler(handler.clone())
+        .approval_audit_coordinator(handler)
         .build()
         .unwrap()
         .async_serve(apcore_kit::mcp::AsyncServeOptions::default())
@@ -893,22 +921,15 @@ async fn test_mcp_scoped_review_audits_refusal_and_consumes_approval_once() {
         )
     };
     let (_, pending) = call(json!({})).await;
-    let approval = &pending["result"]["_meta"]["apcore"]["approval"];
-    let id = approval["approvalId"].as_str().expect("public approval ID");
-    let credential = approval["resumeToken"].as_str().expect("resume credential");
-    let (_, status) = http_rpc(
-        &app,
-        Some("2025-06-18"),
-        json!({"jsonrpc":"2.0","id":2,"method":"tools/call",
-            "params":{"name":"__apcore_approval_check","arguments":{"approval_id":id}}}),
-    )
-    .await;
-    assert!(!status.to_string().contains(credential));
-    assert!(status["result"]["content"][0]["text"]
-        .as_str()
-        .unwrap()
-        .contains("pending"));
-    assert!(store.resolve(id, false, None).await.unwrap());
+    assert_eq!(pending["result"]["isError"], true, "{pending}");
+    assert!(
+        pending.to_string().contains("APPROVAL_PENDING"),
+        "{pending}"
+    );
+    let (id, credential) = credentials
+        .try_recv()
+        .expect("the host holds the resume credential");
+    assert!(store.resolve(&id, false, None).await.unwrap());
     let (_, refusal) = call(json!({"approvalId": credential})).await;
     assert_eq!(refusal["result"]["isError"], true, "{refusal}");
     let raw = std::fs::read_to_string(&audit).unwrap();
@@ -916,34 +937,41 @@ async fn test_mcp_scoped_review_audits_refusal_and_consumes_approval_once() {
         .lines()
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
-    let refusals: Vec<_> = rows
+    let governed: Vec<_> = rows
         .iter()
-        .filter(|row| row["event"] == "refusal")
+        .filter(|row| row["event"] == "governed_audit")
         .collect();
-    assert_eq!(refusals.len(), 1, "{raw}");
-    assert_eq!(refusals[0]["module_id"], "cli.echo");
-    assert_eq!(refusals[0]["error_code"], "APPROVAL_DENIED");
-    assert!(!raw.contains(credential));
-    assert!(rows.iter().all(|row| row["event"] != "execution"));
+    assert!(!governed.is_empty(), "{raw}");
+    assert!(
+        governed.iter().any(|row| {
+            row["module_id"] == "cli.echo"
+                && row["outcome"] == "error"
+                && row["error_code"] == "APPROVAL_DENIED"
+        }),
+        "the refusal must reach the governed audit sink: {raw}"
+    );
+    assert!(!raw.contains(&credential));
+    assert!(
+        governed.iter().all(|row| row["outcome"] != "ok"),
+        "a refused call must not record a successful outcome: {raw}"
+    );
 
     let (_, pending) = call(json!({})).await;
-    let approval = &pending["result"]["_meta"]["apcore"]["approval"];
-    let id = approval["approvalId"].as_str().unwrap();
-    let credential = approval["resumeToken"].as_str().unwrap();
-    assert!(store.resolve(id, true, None).await.unwrap());
+    assert_eq!(pending["result"]["isError"], true, "{pending}");
+    let (id, credential) = credentials.try_recv().expect("a second resume credential");
+    assert!(store.resolve(&id, true, None).await.unwrap());
     let (_, allowed) = call(json!({"approvalId": credential})).await;
     assert_eq!(allowed["result"]["isError"], false, "{allowed}");
     let (_, replay) = call(json!({"approvalId": credential})).await;
     assert_eq!(replay["result"]["isError"], true, "{replay}");
     let raw = std::fs::read_to_string(audit).unwrap();
-    assert!(!raw.contains(credential));
-    assert_eq!(
-        raw.lines()
-            .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
-            .filter(|row| row["event"] == "execution")
-            .count(),
-        1
-    );
+    assert!(!raw.contains(&credential));
+    let ok_outcomes = raw
+        .lines()
+        .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+        .filter(|row| row["event"] == "governed_audit" && row["outcome"] == "ok")
+        .count();
+    assert_eq!(ok_outcomes, 1, "{raw}");
 }
 
 #[tokio::test]
@@ -998,11 +1026,14 @@ async fn test_mcp_http_structured_results_are_request_scoped_and_legacy_safe() {
 }
 
 async fn http_app(dir: &Path) -> axum::Router {
+    let (acl, audit) = network_paths(dir);
     let server = McpServerBuilder::new()
         .bindings_dir(dir)
         .transport("http")
+        .acl_path(acl)
+        .audit_path(audit)
         .auth(callpact::auth::AuthOptions {
-            mode: Some(callpact::auth::AuthMode::None),
+            token: Some("test-token".into()),
             ..Default::default()
         })
         .build()
@@ -1309,4 +1340,213 @@ fn test_sensitive_marker_survives_the_write_to_a_binding_file() {
         "the marker apcore redacts on must survive the write, or redaction is \
          inert for every scanned tool: {written}"
     );
+}
+
+#[cfg(unix)]
+fn write_marker_binding(dir: &Path) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let marker = dir.join("executed.marker");
+    let script = dir.join("marker-tool.sh");
+    std::fs::write(
+        &script,
+        format!("#!/bin/sh\ntouch {}\n", marker.to_str().unwrap()),
+    )
+    .unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let module = ScannedModule::new(
+        "cli.marker".to_string(),
+        "Record execution".to_string(),
+        json!({"type":"object","properties":{},"additionalProperties":false}),
+        json!({"type": "object"}),
+        vec!["cli".to_string()],
+        format!("exec://{}", script.display()),
+    );
+    YamlOutput::without_verification()
+        .write(&[module], dir, false)
+        .expect("binding should be written");
+    marker
+}
+
+#[cfg(unix)]
+async fn mcp_request_status(
+    app: &axum::Router,
+    method: &str,
+    uri: &str,
+    bearer: Option<&str>,
+    request: Option<serde_json::Value>,
+) -> axum::http::StatusCode {
+    use tower::ServiceExt;
+    let mut builder = axum::http::Request::builder().method(method).uri(uri);
+    if let Some(token) = bearer {
+        builder = builder.header("authorization", format!("Bearer {token}"));
+    }
+    if request.is_some() {
+        builder = builder.header("content-type", "application/json");
+    }
+    let body = request.map_or_else(axum::body::Body::empty, |value| {
+        axum::body::Body::from(value.to_string())
+    });
+    app.clone()
+        .oneshot(builder.body(body).unwrap())
+        .await
+        .unwrap()
+        .status()
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn test_mcp_http_and_sse_reject_missing_or_wrong_bearer_before_execution() {
+    let dir = TempDir::new().unwrap();
+    write_echo_binding(dir.path());
+    let marker = write_marker_binding(dir.path());
+    let (acl, audit) = network_paths(dir.path());
+    let call = json!({"jsonrpc":"2.0","id":1,"method":"tools/call",
+        "params":{"name":"cli.marker","arguments":{}}});
+
+    let http = McpServerBuilder::new()
+        .bindings_dir(dir.path())
+        .transport("http")
+        .acl_path(acl.clone())
+        .audit_path(&audit)
+        .auth(callpact::auth::AuthOptions {
+            token: Some("test-token".into()),
+            ..Default::default()
+        })
+        .build()
+        .unwrap()
+        .async_serve(apcore_kit::mcp::AsyncServeOptions::default())
+        .await
+        .unwrap();
+    for bearer in [None, Some("wrong-token")] {
+        let status = mcp_request_status(&http, "POST", "/mcp", bearer, Some(call.clone())).await;
+        assert_eq!(
+            status,
+            axum::http::StatusCode::UNAUTHORIZED,
+            "HTTP must reject bearer {bearer:?}"
+        );
+        assert!(
+            !marker.exists(),
+            "an unauthorized call must not reach the module"
+        );
+    }
+    let status = mcp_request_status(
+        &http,
+        "POST",
+        "/mcp",
+        Some("test-token"),
+        Some(call.clone()),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::OK);
+    assert!(
+        marker.exists(),
+        "the authenticated call should execute the module"
+    );
+
+    // The SSE transport reuses the same authenticator before any request
+    // reaches the session or module.
+    let sse = McpServerBuilder::new()
+        .bindings_dir(dir.path())
+        .transport("sse")
+        .acl_path(acl)
+        .audit_path(&audit)
+        .auth(callpact::auth::AuthOptions {
+            token: Some("test-token".into()),
+            ..Default::default()
+        })
+        .build()
+        .unwrap()
+        .async_serve(apcore_kit::mcp::AsyncServeOptions::default())
+        .await
+        .unwrap();
+    for bearer in [None, Some("wrong-token")] {
+        let get_status = mcp_request_status(&sse, "GET", "/sse", bearer, None).await;
+        assert_eq!(
+            get_status,
+            axum::http::StatusCode::UNAUTHORIZED,
+            "SSE stream must reject bearer {bearer:?}"
+        );
+        let post_status = mcp_request_status(
+            &sse,
+            "POST",
+            "/messages/?sessionId=missing",
+            bearer,
+            Some(call.clone()),
+        )
+        .await;
+        assert_eq!(
+            post_status,
+            axum::http::StatusCode::UNAUTHORIZED,
+            "SSE messages must reject bearer {bearer:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn test_mcp_tool_output_and_audit_never_echo_approval_token() {
+    const TOKEN: &str = "SYNTHETIC-MCP-APPROVAL-TOKEN-DO-NOT-EMIT";
+    let dir = TempDir::new().unwrap();
+    write_echo_binding(dir.path());
+    let (acl, audit) = network_paths(dir.path());
+    let app = McpServerBuilder::new()
+        .bindings_dir(dir.path())
+        .transport("http")
+        .acl_path(acl)
+        .audit_path(&audit)
+        .auth(callpact::auth::AuthOptions {
+            token: Some("test-token".into()),
+            ..Default::default()
+        })
+        .enable_approval(true)
+        .build()
+        .unwrap()
+        .async_serve(apcore_kit::mcp::AsyncServeOptions::default())
+        .await
+        .unwrap();
+
+    // A credential smuggled in ordinary tool arguments is refused before the
+    // executor and must not be echoed back to the model.
+    let (_, early) = http_rpc(
+        &app,
+        Some("2025-06-18"),
+        json!({"jsonrpc":"2.0","id":1,"method":"tools/call",
+            "params":{"name":"cli.echo","arguments":{"message":"hi","_approval_token":TOKEN}}}),
+    )
+    .await;
+    assert!(!early.to_string().contains(TOKEN), "{early}");
+    assert!(early.get("error").is_some(), "{early}");
+
+    // The supported metadata path reaches the Executor's approval handler; the
+    // refusal response and governed audit record must keep the credential out.
+    let (status, response) = http_rpc(
+        &app,
+        Some("2025-06-18"),
+        json!({"jsonrpc":"2.0","id":2,"method":"tools/call",
+            "params":{"name":"cli.echo","arguments":{"message":"hi"},"_meta":{"approvalId":TOKEN}}}),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::OK);
+    assert_eq!(
+        response["result"]["isError"], true,
+        "the token lookup must be refused: {response}"
+    );
+    assert!(
+        !response.to_string().contains(TOKEN),
+        "the credential leaked into model-visible tool output: {response}"
+    );
+    let raw = std::fs::read_to_string(&audit).expect("audit trail");
+    assert!(
+        !raw.contains(TOKEN),
+        "the credential leaked into the audit trail: {raw}"
+    );
+    let rows: Vec<serde_json::Value> = raw
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let denial_rows: Vec<_> = rows
+        .iter()
+        .filter(|row| row["event"] == "governed_audit" && row["error_code"] == "APPROVAL_DENIED")
+        .collect();
+    assert_eq!(denial_rows.len(), 1, "{rows:#?}");
+    assert!(denial_rows[0].get("approval_id").is_none(), "{rows:#?}");
 }

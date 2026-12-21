@@ -70,5 +70,8 @@ pub(super) fn options<'a>(
         enable_circuit_breaker: false,
         enable_retry: false,
         approval_store: None,
+        governed_approval_handler: None,
+        approval_audit_coordinator: None,
+        network_surface: false,
     }
 }

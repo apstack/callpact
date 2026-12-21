@@ -1,4 +1,5 @@
-use apcore_kit::core::{AuditEntry, ErrorCode};
+use apcore_kit::config::AuditEntry;
+use apcore_kit::core::ErrorCode;
 use serde::Serialize;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -77,23 +78,23 @@ pub(crate) struct ExecutionRecord<'a> {
     pub(crate) event: &'static str,
     /// Correlates with the ACL entry's `trace_id` for the same call.
     ///
-    /// Omitted rather than blank when the writer has none — the approval gate's
-    /// `check_approval` path receives only an approval id, no context. A
-    /// present-but-empty `trace_id` would claim the one join an audit trail
-    /// exists to support while silently grouping every context-less refusal
-    /// together, which is why `caller_id` is treated the same way.
+    /// Omitted rather than blank when the writer has none — for example a
+    /// context-less refusal path. A present-but-empty `trace_id` would claim
+    /// the one join an audit trail exists to support while silently grouping
+    /// every context-less refusal together, which is why `caller_id` is
+    /// treated the same way.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) trace_id: Option<&'a str>,
     /// Authenticated principal, or `None` for an unauthenticated caller.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) caller_id: Option<&'a str>,
     pub(crate) module_id: &'a str,
-    /// The caller-supplied token for an approval-*token-lookup* refusal
-    /// (`ApprovalGate::check_approval`) -- the one path where `module_id` is
-    /// a fixed sentinel rather than a real module id, because the value
-    /// reaching that path is unvalidated caller input and must never be
-    /// written into the field a governance record's identity depends on.
-    /// `None` for every other record kind.
+    /// Reserved approval correlation field; always `None`.
+    ///
+    /// A caller-supplied approval credential is unvalidated input and must
+    /// never be written into the audit trail (nor into `module_id` or any
+    /// other field), so every current caller passes `None`. Omitted from JSON
+    /// when absent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) approval_id: Option<&'a str>,
     /// `"success"`, `"error"` (the binary ran and failed) or `"refused"` (the
@@ -208,35 +209,24 @@ impl AuditManager {
         .await;
     }
 
-    /// Record a call refused before the wrapped binary ran.
+    /// Record a call refused before the wrapped binary ran by the CLI shim
+    /// route resolver (a malformed or unroutable command line).
     ///
-    /// This is the event the trail most needed and did not have: nothing that
-    /// fails before [`CliModule`](crate::module::CliModule) was recorded at
-    /// all, so someone probing the argv guards — trying `--output=/etc/passwd`,
-    /// then `-K`, then a newline — left no trace of having done so.
+    /// Governed executor refusals — schema/argument rejections, the argv and
+    /// path guards, approval denials, timeouts and spawn failures — are
+    /// recorded once by the governed audit sink as `event: "governed_audit"`
+    /// through [`append_governed_record`](Self::append_governed_record), not
+    /// as a legacy `refusal` row.
     ///
-    /// Two callers reach it, because apcore's pipeline refuses in two places
-    /// and only one of them is observable from a middleware:
+    /// An **ACL denial** deliberately does not come through either path: it
+    /// aborts before dispatch, but apcore already reports it through
+    /// [`log_acl_decision`](Self::log_acl_decision) with the same `trace_id`
+    /// and a richer field set (`matched_rule`, `matched_rule_index`, `roles`).
+    /// Emitting a second row for it would double-count denials for anyone
+    /// tallying the file.
     ///
-    /// * [`FailureLogMiddleware`](crate::module::FailureLogMiddleware) for
-    ///   anything at or after `middleware_before` — schema rejections, the argv
-    ///   guards, timeouts, spawn failures.
-    /// * [`ApprovalGate`](crate::module::ApprovalGate) for the
-    ///   approval gate, which runs *ahead* of the middleware phase and so never
-    ///   reaches a middleware's `on_error` at all.
-    ///
-    /// An **ACL denial** deliberately does not come through here: it aborts at
-    /// the `acl_check` step, equally out of a middleware's reach, but apcore
-    /// already reports it through [`log_acl_decision`](Self::log_acl_decision)
-    /// with the same `trace_id` and a richer field set (`matched_rule`,
-    /// `matched_rule_index`, `roles`). Emitting a second row for it would
-    /// double-count denials for anyone tallying the file.
-    ///
-    /// `approval_id` is `Some` for exactly one caller —
-    /// [`ApprovalGate::check_approval`](crate::module::ApprovalGate) auditing
-    /// a caller-supplied approval-token lookup, where `module_id` is a fixed
-    /// sentinel rather than a real module id (see that call site's own doc
-    /// comment for why). Every other caller passes `None`.
+    /// `approval_id` is reserved and always `None`: a caller-supplied approval
+    /// credential is never written to the audit trail.
     pub async fn log_refusal(
         &self,
         module_id: &str,
@@ -329,6 +319,56 @@ impl AuditManager {
         });
     }
 
+    /// Append one governed `AuditRecord`, failing the write on error.
+    ///
+    /// Unlike the legacy best-effort records, governed execution treats the
+    /// audit write as part of dispatch: Core cannot acknowledge a call until
+    /// the sink confirms the record landed. This method therefore returns the
+    /// I/O error instead of logging and dropping it.
+    pub async fn append_governed_record(
+        &self,
+        record: &apcore_kit::core::AuditRecord,
+    ) -> std::io::Result<()> {
+        let value = serde_json::to_value(record).map_err(std::io::Error::other)?;
+        let serde_json::Value::Object(mut object) = value else {
+            return Err(std::io::Error::other(
+                "audit record did not serialize to an object",
+            ));
+        };
+        object.insert(
+            "event".to_string(),
+            serde_json::Value::String("governed_audit".to_string()),
+        );
+        // CallPact's audit trail deliberately holds no argument or output
+        // values. Core's record carries schema-redacted copies; a heuristic
+        // schema cannot know every credential an arbitrary CLI accepts, so the
+        // host drops them rather than persisting a best-effort redaction.
+        object.remove("redacted_inputs");
+        object.remove("redacted_output");
+        let line = serde_json::to_string(&serde_json::Value::Object(object))
+            .map_err(std::io::Error::other)?;
+        let path = self.path.clone();
+        tokio::task::spawn_blocking(move || Self::write_line_strict(&path, &line))
+            .await
+            .map_err(std::io::Error::other)?
+    }
+
+    /// Open-and-write that propagates failure to the governed caller.
+    fn write_line_strict(path: &Path, line: &str) -> std::io::Result<()> {
+        let mut options = std::fs::OpenOptions::new();
+        options.create(true).append(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = options.open(path)?;
+        let mut record = String::with_capacity(line.len() + 1);
+        record.push_str(line);
+        record.push('\n');
+        file.write_all(record.as_bytes())
+    }
+
     /// Append one already-serialized line as a single write, off the async
     /// executor.
     ///
@@ -354,8 +394,8 @@ impl AuditManager {
     /// **One `write_all`, never `writeln!`.** `writeln!` on an unbuffered
     /// `File` issues two `write(2)` calls — the body, then the newline — and
     /// this manager takes `&self`, holds no lock, and is shared through one
-    /// `Arc` by every `CliModule`, the failure-log middleware, the approval
-    /// gate and the ACL callback. Two concurrent calls therefore emitted
+    /// `Arc` by every `CliModule`, the governed audit sink and the ACL
+    /// callback. Two concurrent calls therefore emitted
     /// `bodyA bodyB \n \n`: one line holding two concatenated records, then a
     /// blank. Measured at 400 concurrent writes: 107 unparseable lines and 133
     /// blank ones. A single `write(2)` under `O_APPEND` is atomic for a regular
@@ -445,8 +485,8 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 8)]
     async fn test_concurrent_writers_each_get_their_own_line() {
-        // One `Arc<AuditManager>` is shared by every `CliModule`, the failure-log
-        // middleware, the approval gate and the ACL callback, and it takes
+        // One `Arc<AuditManager>` is shared by every `CliModule`, the governed
+        // audit sink and the ACL callback, and it takes
         // `&self` with no lock. `writeln!` on an unbuffered `File` is two
         // `write(2)` calls, so concurrent records used to interleave as
         // `bodyA bodyB \n \n` — a line holding two JSON objects, then a blank.

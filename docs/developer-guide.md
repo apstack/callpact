@@ -149,15 +149,15 @@ Keep generated output schemas aligned with execution: the module envelope is an
 object, but optional `json_output` may hold any parsed JSON value. An object-only
 constraint rejects valid array/scalar/null output under SDK validation. A2A
 assembly restores CallPact's configured logging instance after the SDK constructs
-its router, so automatic SDK logging cannot override `--no-logging` or
-`--no-log-arguments`.
+its router, so automatic SDK logging cannot override the selected `--log-level`.
 
-The CLI also suppresses MCP SDK router diagnostics under either logging switch.
-That router independently records input values at DEBUG and executor errors at
-ERROR, so disabling only the execution middleware does not remove all call
-payloads. Apply this filter before formatting or writing diagnostics and keep it
+The CLI also suppresses MCP SDK router diagnostics under either `--no-logging`
+or `--no-log-arguments`. That router independently records input values at DEBUG
+and executor errors at ERROR, so CallPact itself never logs payloads but the SDK
+would. Apply this filter before formatting or writing diagnostics and keep it
 effective even when `RUST_LOG` requests verbose SDK output. Safe server lifecycle
-diagnostics and CallPact's payload-free failure records keep their existing policy.
+diagnostics and CallPact's payload-free governed error records keep their
+existing policy.
 
 CLI JSON failures use `CliErrorEnvelope` with `schema_version: 1`. Preserve
 domain codes, details and recovery fields instead of classifying messages.

@@ -35,8 +35,8 @@ const BINDING_INJECTION_CHARS: &[char] = &[
 ///   framing and any line-oriented protocol the wrapped tool speaks.
 /// - U+2028 LINE SEPARATOR, U+2029 PARAGRAPH SEPARATOR and U+0085 NEL — the
 ///   same framing argument, for the consumers that split on them (issue #39).
-///   The default-on logging middleware writes an input value into the log
-///   verbatim, so a caller that can plant one of these decides where a log
+///   A log consumer writes an input value into its line verbatim, so a caller
+///   that can plant one of these decides where a log
 ///   reader sees a line boundary: the same 62-physical-line audit trail is 71
 ///   lines under the Unicode-aware line splitting that JavaScript, Java and
 ///   many log processors apply. A rejection is worth more than the value, for
@@ -1555,8 +1555,8 @@ mod tests {
     #[test]
     fn test_build_arguments_rejects_unicode_line_terminators() {
         // Regression (#39): U+2028, U+2029 and U+0085 passed the guard and
-        // reached the default-on logging middleware verbatim, so a caller could
-        // decide where a log consumer sees a line boundary — the same audit
+        // reached log output verbatim, so a caller could decide where a log
+        // consumer sees a line boundary — the same audit
         // trail read as 62 lines by a `\n` splitter and 71 by a Unicode-aware
         // one. Same framing argument that already justifies rejecting `\n`.
         for bad in [

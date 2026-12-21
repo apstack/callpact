@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 
-use apcore_kit::core::{Config as CoreConfig, ModuleError};
+use apcore_kit::config::Config as CoreConfig;
+use apcore_kit::core::ModuleError;
 use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 
@@ -662,7 +663,7 @@ fn apply_core_bindings(config: &mut CallPactConfig) {
     let Some(declared) = core.get("bindings.dir") else {
         return;
     };
-    if Some(&declared) == CoreConfig::default_for("bindings.dir").as_ref() {
+    if CoreConfig::new().get("bindings.dir") == Some(declared) {
         return;
     }
     let Some(dir) = declared.as_str().filter(|s| !s.is_empty()) else {
@@ -695,7 +696,7 @@ fn apply_core_bindings_pattern(config: &mut CallPactConfig) {
     let Some(declared) = core.get("bindings.pattern") else {
         return;
     };
-    if Some(&declared) == CoreConfig::default_for("bindings.pattern").as_ref() {
+    if CoreConfig::new().get("bindings.pattern") == Some(declared) {
         return;
     }
     let Some(pattern) = declared.as_str().filter(|s| !s.is_empty()) else {
@@ -899,7 +900,7 @@ fn load_core_config(config: &mut CallPactConfig) {
     if !core_config_path.exists() {
         return;
     }
-    match CoreConfig::load(&core_config_path) {
+    match CoreConfig::load_from_path(Some(&core_config_path), None) {
         Ok(cc) => config.core_config = Some(cc),
         Err(e) => warn!(
             path = %core_config_path.display(),
@@ -1580,7 +1581,12 @@ mod tests {
         let config = CallPactConfig::default();
         let core = config.core_config();
         // CoreConfig::default() should have reasonable defaults
-        assert!(core.executor.max_call_depth > 0);
+        assert!(
+            core.get("executor.max_call_depth")
+                .and_then(serde_json::Value::as_u64)
+                .unwrap_or(0)
+                > 0
+        );
     }
 
     #[test]

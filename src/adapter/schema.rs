@@ -229,7 +229,7 @@ fn is_credential_bearing(names: &[&str], description: &str) -> bool {
         || help_identifies_credential(description)
 }
 
-/// Mark a flag's property sensitive so the logging middleware redacts it.
+/// Mark a flag's property sensitive so apcore's schema redaction masks it.
 ///
 /// Boolean flags are skipped: they carry no value, so the marker could only
 /// ever mask the literal `true` while adding noise to the contract for every

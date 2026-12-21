@@ -155,10 +155,11 @@ The direction of that failure mode matters: an unclassified command is
 **refused**, not permitted. See §5.2 for the case where it does not hold.
 
 **"Fail-closed" describes the loaded policy, not CallPact's default state.**
-`install_acl` returns early when no `--acl` path is given, so a server started
-without the flag enforces no access control at all. What *is* fail-closed about
-the flag itself: passing `--acl` with a path that does not exist refuses to
-start rather than continuing unguarded. See §5.3.
+`load_acl` returns early only for local execution when no `--acl` path is given.
+A network server started without the flag now refuses to start, because APCore
+Kit 0.3 requires a non-permissive authorizer. What *is* fail-closed about the
+flag itself: passing `--acl` with a path that does not exist refuses to start
+rather than continuing unguarded. See §5.3.
 
 ### 4.5 Environment policy
 
@@ -203,10 +204,24 @@ something that cannot be interrupted by hand.
 
 ### 4.7 Audit trail
 
-`audit.jsonl` (mode `0600`) records executions, refusals, **and** ACL allow/deny
-decisions, each carrying `caller_id` (the authenticated principal) and `trace_id`
-in one timestamp format, so an allow-decision can be joined to the execution it
-permitted.
+`audit.jsonl` (mode `0600`) records governed calls and decisions in four shapes:
+
+- `event: "execution"` — `CliModule` records a call that reached the wrapped
+  binary (including timeouts and other settled failures, with `status: "error"`
+  and `exit_code: -1`).
+- `event: "refusal"` — the CLI shim route resolver refused an unroutable command
+  line before reaching a module.
+- `event: "governed_audit"` — Core's intent/outcome record for every governed
+  call, including ACL and approval denials, schema/argument rejections, argv and
+  path guards, admission-guard refusals, timeouts and spawn failures. CallPact
+  strips `redacted_inputs` / `redacted_output` before writing.
+- ACL allow/deny entries from apcore/Kit's ACL layer, carrying `decision`,
+  `reason`, `identity_type`, `roles`, `call_depth` and `target_id`.
+
+Records carry `caller_id` (the authenticated principal) and `trace_id` where
+available, so an allow decision can be joined to the execution it permitted.
+Governed audit writes are fail-closed; legacy execution/refusal rows remain
+best-effort.
 
 It deliberately holds **no argument values**, hashed or otherwise. See §5.5 for
 what that costs.
@@ -744,9 +759,9 @@ backend is available. `advisory` is a diagnostic, not a run mode.
    The path guard (§4.8) needs no wiring: it is on by default on every surface.
    Extend it with `additional_denied_paths` if this deployment has data
    directories worth the same protection.
-5. Keep `--auth` at its default on HTTP transports. A non-loopback bind with no
-   credential refuses to start unless explicitly acknowledged; do not acknowledge
-   it casually.
+5. Keep `--auth` at its default (`token`) or use `jwt`. Network serving always
+   requires authentication; `--auth none` is refused. The old
+   `--allow-unauthenticated-bind` acknowledgement no longer unlocks it.
 6. Ship `audit.jsonl` somewhere the agent cannot write, and know what it does and
    does not contain (§5.5).
 7. Re-review the ACL after every `callpact scan`. A rescan merges freshly generated

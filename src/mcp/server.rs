@@ -2,20 +2,21 @@ use std::collections::HashSet;
 use std::io::Write;
 use std::sync::Arc;
 
-use apcore_kit::core::{ErrorCode, Executor, ModuleError};
+use apcore_kit::core::{ApprovalHandler, ErrorCode, ModuleError};
 use apcore_kit::mcp::{APCoreMCP, ApprovalStore, BackendSource};
 use serde_json::Value;
 
 use crate::auth::{resolve_auth, AuthOptions, ResolvedAuth};
 use crate::module::registry::{
     build_executor_with_approval, build_openapi_executor_with_approval, ApprovalWiring,
+    SurfaceExecutor,
 };
 use crate::module::{build_executor, ExecutorOptions, ModuleFilter};
 
 /// Paths served without a credential when authentication is on.
 ///
 /// Only `/health`: container and load-balancer probes need it and it reveals
-/// nothing. `/metrics` is deliberately absent — apcore-mcp's middleware exempts
+/// nothing. `/metrics` is deliberately absent — apcore-mcp's transport middleware exempts
 /// it by default, but its `module_id` labels and per-module call volumes are
 /// reconnaissance about what this host wraps and what actually gets used.
 fn exempt_paths() -> HashSet<String> {
@@ -27,7 +28,7 @@ fn exempt_paths() -> HashSet<String> {
 /// Loads `.binding.yaml` files from a bindings directory via
 /// [`build_executor`](crate::module::build_executor), which wraps each as a
 /// `CliModule`, registers them into an apcore `Registry`, and hands the
-/// resulting [`Executor`] to apcore-mcp's [`APCoreMCP`] server.
+/// resulting [`Executor`](apcore_kit::core::Executor) to apcore-mcp's [`APCoreMCP`] server.
 /// [`Self::build_with_openapi`] also registers HTTP operations in that executor.
 ///
 /// # There is no `validate_inputs` toggle
@@ -59,9 +60,12 @@ pub struct McpServerBuilder {
     acl_path: Option<std::path::PathBuf>,
     /// Path to the JSONL governance audit log (F5 §4.3). None disables auditing.
     audit_path: Option<std::path::PathBuf>,
-    /// Enable LoggingMiddleware for structured execution logging.
+    /// Emit the governed audit sink's payload-free `ERROR` tracing record when
+    /// a call is refused or fails (default: enabled). Per-call execution
+    /// events are emitted by `CliModule` and follow `--log-level`.
     enable_logging: bool,
-    /// Include call arguments and output in the structured log. See
+    /// Accepted for compatibility; has no effect. CallPact never logs call
+    /// arguments or output. See
     /// [`ExecutorOptions::log_arguments`](crate::module::ExecutorOptions::log_arguments).
     log_arguments: bool,
     /// Gate calls to modules annotated `requires_approval` on a human decision. See
@@ -72,9 +76,11 @@ pub struct McpServerBuilder {
     /// Accepted and ignored. The cross-client delivery defect it acknowledged
     /// was fixed in apcore-mcp 0.18; see [`Self::allow_deprecated_sse`].
     allow_deprecated_sse: bool,
-    /// Enable CircuitBreakerMiddleware (short-circuit a hanging/broken tool).
+    /// Enable the Step 8 `HealthOnlyCircuitBreaker` admission guard
+    /// (short-circuit a hanging/broken tool).
     enable_circuit_breaker: bool,
-    /// Enable RetryMiddleware (retries only ever fire on idempotent timeouts).
+    /// Accepted for compatibility; has no effect. Automatic re-dispatch is
+    /// retired and no retry driver is installed.
     enable_retry: bool,
     /// Enable the `/metrics` (Prometheus) and `/usage` (JSON) observability
     /// endpoints. Only takes effect for HTTP/SSE transports; ignored (with a
@@ -85,6 +91,11 @@ pub struct McpServerBuilder {
     /// When set, also registers apcore-mcp's `__apcore_approval_check`
     /// meta-tool so an MCP client can poll a pending approval's status.
     approval_store: Option<Arc<dyn ApprovalStore>>,
+    /// Host-supplied governed approval handler. See
+    /// [`ExecutorOptions::governed_approval_handler`](crate::module::ExecutorOptions::governed_approval_handler).
+    governed_approval_handler: Option<Arc<dyn ApprovalHandler>>,
+    /// Optional coordinator confirming a pending approval's audit gate.
+    approval_audit_coordinator: Option<Arc<dyn apcore_kit::core::ApprovalAuditCoordinator>>,
 }
 
 impl McpServerBuilder {
@@ -113,6 +124,8 @@ impl McpServerBuilder {
             enable_retry: true,
             enable_metrics: false,
             approval_store: None,
+            governed_approval_handler: None,
+            approval_audit_coordinator: None,
         }
     }
 
@@ -204,17 +217,17 @@ impl McpServerBuilder {
         self
     }
 
-    /// Enable or disable structured logging middleware (default: enabled).
+    /// Enable or disable the governed audit sink's payload-free `ERROR`
+    /// tracing record (default: enabled). Per-call execution events still
+    /// follow `--log-level`, and the `audit.jsonl` trail is unaffected.
     pub fn enable_logging(mut self, enabled: bool) -> Self {
         self.enable_logging = enabled;
         self
     }
 
-    /// Include call arguments and output in the structured log (default:
-    /// enabled). Turning this off drops the payload from every log event, the
-    /// error record included, and swaps in a payload-free failure record so a
-    /// refused call is still announced. See
-    /// [`ExecutorOptions::log_arguments`](crate::module::ExecutorOptions::log_arguments).
+    /// Accepted for compatibility; has no effect. CallPact never logs call
+    /// arguments or output, so there is no payload to include or suppress.
+    /// See [`ExecutorOptions::log_arguments`](crate::module::ExecutorOptions::log_arguments).
     pub fn log_arguments(mut self, enabled: bool) -> Self {
         self.log_arguments = enabled;
         self
@@ -256,13 +269,15 @@ impl McpServerBuilder {
         self
     }
 
-    /// Enable or disable CircuitBreakerMiddleware (default: enabled).
+    /// Enable or disable the Step 8 `HealthOnlyCircuitBreaker` admission
+    /// guard (default: enabled).
     pub fn enable_circuit_breaker(mut self, enabled: bool) -> Self {
         self.enable_circuit_breaker = enabled;
         self
     }
 
-    /// Enable or disable RetryMiddleware (default: enabled).
+    /// Accepted for compatibility; has no effect. Automatic re-dispatch is
+    /// retired and no retry driver is installed.
     pub fn enable_retry(mut self, enabled: bool) -> Self {
         self.enable_retry = enabled;
         self
@@ -277,11 +292,30 @@ impl McpServerBuilder {
     }
 
     /// Set a pluggable approval store, switching approvals to the
-    /// non-blocking `StorageBackedApprovalHandler` and registering the
-    /// `__apcore_approval_check` meta-tool. Library-only; see
+    /// non-blocking `GovernedStorageBackedApprovalHandler` and registering the
+    /// `__apcore_approval_check` meta-tool on stdio and Streamable HTTP. See
     /// [`ExecutorOptions::approval_store`](crate::module::ExecutorOptions::approval_store).
     pub fn approval_store(mut self, store: Arc<dyn ApprovalStore>) -> Self {
         self.approval_store = Some(store);
+        self
+    }
+
+    /// Install a host-supplied governed approval handler.
+    ///
+    /// This is the 0.3 approval path: the host owns the review channel and
+    /// delivers the opaque resume credential, while Core verifies and consumes
+    /// it against the final invocation binding.
+    pub fn governed_approval_handler(mut self, handler: Arc<dyn ApprovalHandler>) -> Self {
+        self.governed_approval_handler = Some(handler);
+        self
+    }
+
+    /// Install a host-supplied pending-approval audit coordinator.
+    pub fn approval_audit_coordinator(
+        mut self,
+        coordinator: Arc<dyn apcore_kit::core::ApprovalAuditCoordinator>,
+    ) -> Self {
+        self.approval_audit_coordinator = Some(coordinator);
         self
     }
 
@@ -293,8 +327,10 @@ impl McpServerBuilder {
     #[allow(clippy::result_large_err)]
     pub fn build(self) -> Result<APCoreMCP, ModuleError> {
         let transport = self.resolve_transport()?;
-        let executor =
-            build_executor_with_approval(&self.executor_options(), self.approval_wiring())?;
+        let executor = build_executor_with_approval(
+            &self.executor_options(),
+            self.approval_wiring(transport),
+        )?;
         self.build_mcp_server(executor, transport)
     }
 
@@ -308,17 +344,33 @@ impl McpServerBuilder {
         let executor = build_openapi_executor_with_approval(
             &self.executor_options(),
             openapi,
-            self.approval_wiring(),
+            self.approval_wiring(transport),
         )
         .await?;
         self.build_mcp_server(executor, transport)
     }
 
-    fn approval_wiring(&self) -> ApprovalWiring {
-        if Self::effective_approval_store(self.enable_approval, &self.approval_store).is_some() {
+    fn approval_wiring(&self, transport: &str) -> ApprovalWiring {
+        // A host-supplied handler always takes precedence over a store-derived
+        // one. The store is still threaded to Kit when present so its status
+        // tool and polling state remain available; Kit installs the store-backed
+        // handler only when no host handler is configured.
+        if self.governed_approval_handler.is_some() {
+            return ApprovalWiring::Host;
+        }
+        if self.surface_approval_store(transport).is_some() {
             ApprovalWiring::Surface
         } else {
             ApprovalWiring::Host
+        }
+    }
+
+    fn surface_approval_store(&self, transport: &str) -> Option<Arc<dyn ApprovalStore>> {
+        match transport {
+            "stdio" | "streamable-http" => {
+                Self::effective_approval_store(self.enable_approval, &self.approval_store)
+            }
+            _ => None,
         }
     }
 
@@ -347,6 +399,9 @@ impl McpServerBuilder {
             enable_circuit_breaker: self.enable_circuit_breaker,
             enable_retry: self.enable_retry,
             approval_store: self.approval_store.clone(),
+            governed_approval_handler: self.governed_approval_handler.clone(),
+            approval_audit_coordinator: self.approval_audit_coordinator.clone(),
+            network_surface: self.transport != "stdio",
             // MCP reports `[ACLDenied] …` faithfully; nothing to relay.
         }
     }
@@ -395,7 +450,7 @@ impl McpServerBuilder {
     #[allow(clippy::result_large_err)] // ModuleError is the crate-wide domain error
     fn build_mcp_server(
         self,
-        executor: Arc<Executor>,
+        executor: SurfaceExecutor,
         transport: &str,
     ) -> Result<APCoreMCP, ModuleError> {
         if self.explorer && transport == "stdio" {
@@ -420,8 +475,21 @@ impl McpServerBuilder {
         )?;
         Self::announce_auth(&auth, &self.host, self.port, &mut std::io::stderr());
 
+        let backend = if transport == "stdio" {
+            BackendSource::Executor(executor.executor)
+        } else {
+            if !auth.require_auth() {
+                return Err(ModuleError::new(
+                    ErrorCode::GeneralInvalidInput,
+                    "MCP network serving requires authentication",
+                ));
+            }
+            BackendSource::BoundEntry(
+                executor.bind_remote("callpact.mcp", self.surface_approval_store(transport))?,
+            )
+        };
         let builder = APCoreMCP::builder()
-            .backend(BackendSource::Executor(executor))
+            .backend(backend)
             .name(&self.name)
             .version(&self.version)
             .transport(transport)
@@ -455,6 +523,7 @@ impl McpServerBuilder {
         auth: &ResolvedAuth,
         transport: &str,
     ) -> apcore_kit::mcp::APCoreMCPBuilder {
+        let approval_store = self.surface_approval_store(transport);
         if let Some(authenticator) = auth.authenticator() {
             builder = builder.authenticator_arc(authenticator);
         }
@@ -471,10 +540,9 @@ impl McpServerBuilder {
         if let Some(ref prefix) = self.prefix {
             builder = builder.prefix(prefix);
         }
-        // APCore Kit installs the scoped handler and status tool on the same executor.
-        if let Some(store) =
-            Self::effective_approval_store(self.enable_approval, &self.approval_store)
-        {
+        // APCore Kit installs both the scoped handler and its status tool
+        // from the same approval store on the supported transports.
+        if let Some(store) = approval_store {
             builder = builder.approval_store(store);
         }
         builder
@@ -626,8 +694,7 @@ impl McpServerBuilder {
         format!(
             "Bearer token authentication enabled. Connect to http://{host}:{port} with header:\n\
              \x20   Authorization: Bearer {token}\n\
-             Pass --auth-token or set CALLPACT_AUTH_TOKEN to pin your own value, or --auth none to \
-             disable.{caveat}"
+             Pass --auth-token or set CALLPACT_AUTH_TOKEN to pin your own value.{caveat}"
         )
     }
 
@@ -687,6 +754,23 @@ mod tests {
     use apcore_kit::toolkit::ScannedModule;
     use serde_json::json;
     use tempfile::TempDir;
+
+    /// Minimal ACL + audit destination for exercising a network build.
+    ///
+    /// APCore Kit 0.3 refuses a network executor without a non-permissive
+    /// authorizer and a fail-closed sink, so builder-level tests that are about
+    /// something else still need both.
+    fn network_fixture() -> (TempDir, std::path::PathBuf, std::path::PathBuf) {
+        let dir = TempDir::new().unwrap();
+        let acl = dir.path().join("acl.yaml");
+        std::fs::write(
+            &acl,
+            "rules:\n- callers: ['*']\n  targets: ['*']\n  effect: allow\ndefault_effect: deny\n",
+        )
+        .unwrap();
+        let audit = dir.path().join("audit.jsonl");
+        (dir, acl, audit)
+    }
 
     #[test]
     fn test_mcp_server_builder_defaults() {
@@ -893,16 +977,22 @@ mod tests {
             "rules:\n- callers: ['*']\n  targets: ['*']\n  effect: allow\n  approval: required\ndefault_effect: deny\n",
         )
         .unwrap();
-        let server = McpServerBuilder::new()
-            .acl_path(acl)
-            .enable_approval(true)
-            .approval_store(Arc::new(InMemoryApprovalStore::new()))
-            .build()
-            .unwrap_or_else(|error| panic!("scoped approvals should start: {error}"));
-        let executor = server.executor();
-        let handler = executor.approval_handler.as_ref().unwrap();
-        assert!(handler.supports_final_scope());
-        assert!(executor.governance_state().builtin_approval_gate_wired);
+        for transport in ["stdio", "http"] {
+            let server = McpServerBuilder::new()
+                .transport(transport)
+                .acl_path(acl.clone())
+                .audit_path(dir.path().join("audit.jsonl"))
+                .enable_approval(true)
+                .approval_store(Arc::new(InMemoryApprovalStore::new()))
+                .build()
+                .unwrap_or_else(|error| {
+                    panic!("scoped approvals should start on {transport}: {error}")
+                });
+            let executor = server.executor();
+            let governance = executor.governed_config().unwrap();
+            assert!(governance.approval_handler.is_some());
+            assert!(executor.governance_state().builtin_approval_gate_wired);
+        }
     }
 
     #[test]
@@ -911,7 +1001,12 @@ mod tests {
         // responses to another (#27). apcore-mcp 0.18 scopes a session per
         // connection, so the refusal — and the flag that opted out of it — no
         // longer have a defect to guard.
-        let result = McpServerBuilder::new().transport("sse").build();
+        let (_dir, acl, audit) = network_fixture();
+        let result = McpServerBuilder::new()
+            .transport("sse")
+            .acl_path(acl)
+            .audit_path(audit)
+            .build();
         assert!(
             result.is_ok(),
             "sse must build without an acknowledgement: {:?}",
@@ -923,9 +1018,12 @@ mod tests {
     fn test_mcp_server_builder_still_accepts_the_retired_sse_acknowledgement() {
         // The setter shipped, so an existing call must keep compiling and
         // building; it simply decides nothing now.
+        let (_dir, acl, audit) = network_fixture();
         let result = McpServerBuilder::new()
             .transport("sse")
             .allow_deprecated_sse(true)
+            .acl_path(acl)
+            .audit_path(audit)
             .build();
         assert!(result.is_ok(), "{:?}", result.err());
     }
@@ -980,25 +1078,33 @@ mod tests {
     }
 
     #[test]
-    fn test_mcp_server_builder_allows_unauthenticated_explorer_when_acknowledged() {
-        use crate::auth::AuthOptions;
+    fn test_mcp_server_builder_refuses_unauthenticated_explorer_even_when_acknowledged() {
+        use crate::auth::{AuthMode, AuthOptions};
+        let (_dir, acl, audit) = network_fixture();
         let result = McpServerBuilder::new()
             .transport("http")
             .host("0.0.0.0")
             .explorer(true)
+            .acl_path(acl)
+            .audit_path(audit)
             .auth(AuthOptions {
+                mode: Some(AuthMode::None),
                 allow_unauthenticated_bind: true,
                 ..AuthOptions::default()
             })
             .build();
-        assert!(result.is_ok(), "{:?}", result.err());
+        let err = result.err().expect("network auth none must be refused");
+        assert!(err.message.contains("requires caller authentication"));
     }
 
     #[test]
     fn test_mcp_server_builder_allows_explorer_on_loopback_without_acknowledgement() {
+        let (_dir, acl, audit) = network_fixture();
         let result = McpServerBuilder::new()
             .transport("http")
             .explorer(true)
+            .acl_path(acl)
+            .audit_path(audit)
             .build();
         assert!(result.is_ok(), "{:?}", result.err());
     }
@@ -1203,6 +1309,69 @@ mod tests {
         assert!(
             notice.contains("Authorization: Bearer deadbeef"),
             "{notice}"
+        );
+    }
+
+    #[test]
+    fn test_mcp_http_refuses_to_start_without_acl_or_audit_sink() {
+        let (_dir, acl, audit) = network_fixture();
+
+        let no_acl = McpServerBuilder::new()
+            .transport("http")
+            .audit_path(audit)
+            .auth(AuthOptions {
+                token: Some("network-test-token".into()),
+                ..AuthOptions::default()
+            })
+            .build()
+            .err()
+            .expect("network MCP without an ACL must refuse to start");
+        assert_eq!(no_acl.code, ErrorCode::GeneralInvalidInput);
+        assert!(
+            no_acl.message.contains("without an ACL"),
+            "{}",
+            no_acl.message
+        );
+
+        let no_audit = McpServerBuilder::new()
+            .transport("http")
+            .acl_path(acl)
+            .auth(AuthOptions {
+                token: Some("network-test-token".into()),
+                ..AuthOptions::default()
+            })
+            .build()
+            .err()
+            .expect("network MCP without an audit sink must refuse to start");
+        assert_eq!(no_audit.code, ErrorCode::GeneralInvalidInput);
+        assert!(
+            no_audit.message.contains("without an audit sink"),
+            "{}",
+            no_audit.message
+        );
+    }
+
+    #[test]
+    fn test_host_approval_handler_takes_precedence_over_approval_store_wiring() {
+        use apcore_kit::core::InMemoryApprovalHandler;
+        use apcore_kit::mcp::InMemoryApprovalStore;
+
+        let host: Arc<dyn ApprovalHandler> = Arc::new(InMemoryApprovalHandler::new("approved"));
+        let store: Arc<dyn ApprovalStore> = Arc::new(InMemoryApprovalStore::new());
+        let builder = McpServerBuilder::new()
+            .enable_approval(true)
+            .approval_store(store)
+            .governed_approval_handler(host);
+        assert!(
+            matches!(
+                builder.approval_wiring("streamable-http"),
+                ApprovalWiring::Host
+            ),
+            "host handler must own the approval decision"
+        );
+        assert!(
+            builder.surface_approval_store("streamable-http").is_some(),
+            "the store must remain available for status polling"
         );
     }
 }

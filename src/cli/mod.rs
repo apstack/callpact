@@ -845,8 +845,8 @@ pub struct ServeArgs {
     #[arg(long, env = crate::environment::JWT_SECRET.selected_name(), hide_env_values = true)]
     pub jwt_secret: Option<String>,
 
-    /// Acknowledge serving with `--auth none` on a non-loopback bind, which
-    /// exposes every wrapped binary to the network with no credential.
+    /// Deprecated and ignored: APCore Kit 0.3 requires authentication on every
+    /// network surface, so `--auth none` is refused.
     #[arg(long)]
     pub allow_unauthenticated_bind: bool,
 
@@ -856,16 +856,12 @@ pub struct ServeArgs {
     #[arg(long, hide = true)]
     pub allow_deprecated_sse: bool,
 
-    /// Disable structured logging middleware
+    /// Disable the governed audit sink's payload-free ERROR record
     #[arg(long)]
     pub no_logging: bool,
 
-    /// Drop call arguments and output from every log event, error records
-    /// included. Credentials passed as tool arguments are otherwise logged at
-    /// INFO unless the scanner recognized the option as sensitive, and the
-    /// schema-driven redaction cannot cover a `--data` body or a key in a URL.
-    /// A failed call still produces one ERROR record naming the module, caller,
-    /// error code and duration -- it just carries nothing the caller sent.
+    /// Accepted for compatibility; has no effect (CallPact never logs call
+    /// arguments or output)
     #[arg(long)]
     pub no_log_arguments: bool,
 
@@ -873,7 +869,8 @@ pub struct ServeArgs {
     #[arg(long)]
     pub no_circuit_breaker: bool,
 
-    /// Disable retry (only ever retries idempotent commands after a timeout)
+    /// Accepted for compatibility; has no effect (automatic re-dispatch is
+    /// retired)
     #[arg(long)]
     pub no_retry: bool,
 
@@ -1134,16 +1131,12 @@ pub struct A2aArgs {
     // approval store, so `A2aServerBuilder::serve` fails fast on it. Approval on
     // A2A is a library-only feature (construct the builder with an approval
     // store directly). See ExecutorOptions::approval_store.
-    /// Disable structured logging middleware
+    /// Disable the governed audit sink's payload-free ERROR record
     #[arg(long)]
     pub no_logging: bool,
 
-    /// Drop call arguments and output from every log event, error records
-    /// included. Credentials passed as tool arguments are otherwise logged at
-    /// INFO unless the scanner recognized the option as sensitive, and the
-    /// schema-driven redaction cannot cover a `--data` body or a key in a URL.
-    /// A failed call still produces one ERROR record naming the module, caller,
-    /// error code and duration -- it just carries nothing the caller sent.
+    /// Accepted for compatibility; has no effect (CallPact never logs call
+    /// arguments or output)
     #[arg(long)]
     pub no_log_arguments: bool,
 
@@ -1151,7 +1144,8 @@ pub struct A2aArgs {
     #[arg(long)]
     pub no_circuit_breaker: bool,
 
-    /// Disable retry (only ever retries idempotent commands after a timeout)
+    /// Accepted for compatibility; has no effect (automatic re-dispatch is
+    /// retired)
     #[arg(long)]
     pub no_retry: bool,
 
@@ -1175,7 +1169,8 @@ pub struct A2aArgs {
     #[arg(long)]
     pub cors_origin: Vec<String>,
 
-    /// Acknowledge --auth none on a non-loopback A2A address.
+    /// Deprecated and ignored: APCore Kit 0.3 requires authentication on every
+    /// network surface, so `--auth none` is refused.
     #[arg(long)]
     pub allow_unauthenticated_bind: bool,
 }
@@ -2395,7 +2390,22 @@ mod tests {
 
     #[tokio::test]
     async fn test_a2a_cli_auth_flags_reach_the_live_authenticator() {
-        let cli = Cli::try_parse_from(["apexe", "a2a", "--auth-token", "cli-auth-test"]).unwrap();
+        let dir = tempfile::TempDir::new().unwrap();
+        let acl = dir.path().join("acl.yaml");
+        std::fs::write(
+            &acl,
+            "rules:\n- callers: ['*']\n  targets: ['*']\n  effect: allow\ndefault_effect: deny\n",
+        )
+        .unwrap();
+        let cli = Cli::try_parse_from([
+            "apexe",
+            "a2a",
+            "--auth-token",
+            "cli-auth-test",
+            "--acl",
+            acl.to_str().unwrap(),
+        ])
+        .unwrap();
         let Commands::A2a(args) = cli.command else {
             panic!("expected A2A command");
         };

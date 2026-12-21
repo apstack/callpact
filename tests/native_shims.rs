@@ -2220,8 +2220,13 @@ fn test_shim_timeout_kills_the_direct_child_and_audits_error() {
     // SAFETY: kill with signal zero probes existence and does not signal the process.
     assert_eq!(unsafe { libc::kill(pid, 0) }, -1);
     let audit = std::fs::read_to_string(fixture.home.path().join(".callpact/audit.jsonl")).unwrap();
-    let entry: Value = serde_json::from_str(audit.lines().last().unwrap()).unwrap();
-    assert_eq!(entry["event"], "execution");
+    // The module's execution row and the governed outcome record are distinct
+    // events; the governed one is written last.
+    let entry = audit
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .find(|entry| entry["event"] == "execution")
+        .expect("the module must record its own execution row");
     assert_eq!(entry["status"], "error");
     assert_eq!(entry["exit_code"], -1);
     assert_eq!(entry["caller_id"], "local");

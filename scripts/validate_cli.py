@@ -1094,6 +1094,15 @@ def validate_authentication(session, fixture):
                 credential=credential,
                 auth=auth,
             ):
+                if auth == "none":
+                    result = session.execute(args)
+                    equal(result.returncode, 1)
+                    require(
+                        "requires caller authentication" in result.stderr,
+                        result.stderr,
+                    )
+                    entry["refused"] = True
+                    return
                 with session.process(args) as p:
                     session.ready(url, p)
                     if surface == "serve":
@@ -1140,13 +1149,19 @@ def validate_authentication(session, fixture):
                         )
                         equal(http(url + "/metrics", token=credential)[0], 200)
                         equal(http(url + "/usage", token=credential)[0], 200)
-                        equal(http(url + "/explorer")[0], 200)
+                        # APCore Kit 0.3 requires authentication for the
+                        # explorer as well as the MCP protocol endpoint. Only
+                        # /health stays exempt by default.
+                        equal(http(url + "/explorer")[0], 401)
                         # The Explorer canonicalises to the path without a
                         # trailing slash. Clients that follow redirects (a
                         # browser, and urllib from Python 3.11 on) land on the
                         # same page, so assert the redirect itself rather than
                         # the followed 200.
-                        equal(http(url + "/explorer/", follow=False)[0], 308)
+                        equal(
+                            http(url + "/explorer/", token=credential, follow=False)[0],
+                            308,
+                        )
                     else:
                         card = json.loads(http(url + "/.well-known/agent-card.json")[1])
                         equal(card["name"], "validation-network")
@@ -1205,6 +1220,8 @@ def validate_public_bind(session, fixture):
             surface,
             "--bindings-dir",
             fixture.bindings,
+            "--acl",
+            fixture.acl,
             "--auth",
             "none",
             "--allow-unauthenticated-bind",
@@ -1217,11 +1234,15 @@ def validate_public_bind(session, fixture):
         )
 
         def body(entry, args=args, url=url):
-            with session.process(args) as process:
-                session.ready(url, process)
-                entry["health"] = 200
+            result = session.execute(args)
+            equal(result.returncode, 1)
+            require(
+                "requires caller authentication" in result.stderr,
+                result.stderr,
+            )
+            entry["refused"] = True
 
-        session.record("acknowledged public " + surface, args, body)
+        session.record("unauthenticated public " + surface + " refused", args, body)
 
 
 def validate_openapi(session, fixture):
@@ -1229,9 +1250,14 @@ def validate_openapi(session, fixture):
         (session.repository / "examples/openapi_import/openapi.json").read_text()
     )
     with session.demo.api_server(source) as api:
+        acl = session.root / "openapi-network-acl.yaml"
+        acl.write_text(
+            "rules:\n- callers: ['*']\n  targets: ['pets.*']\n  effect: allow\ndefault_effect: deny\n"
+        )
         for surface in ["serve", "a2a"]:
             port = free_port()
             url = f"http://127.0.0.1:{port}"
+            token = "openapi-network-token"
             args = [
                 surface,
                 "--bindings-dir",
@@ -1248,8 +1274,12 @@ def validate_openapi(session, fixture):
                 "X-Reviewed: true",
                 "--openapi-token",
                 api["api_token"],
+                "--acl",
+                acl,
                 "--auth",
-                "none",
+                "token",
+                "--auth-token",
+                token,
             ]
             args += (
                 ["--transport", "http", "--port", port]
@@ -1257,7 +1287,7 @@ def validate_openapi(session, fixture):
                 else ["--url", url]
             )
 
-            def body(entry, args=args, url=url, surface=surface):
+            def body(entry, args=args, url=url, surface=surface, token=token):
                 with session.process(args) as process:
                     session.ready(url, process)
                     if surface == "serve":
@@ -1268,11 +1298,12 @@ def validate_openapi(session, fixture):
                                 "name": "pets.get_pet",
                                 "arguments": {"id": "42", "q": "matrix"},
                             },
+                            token,
                         )
                         require("matrix" in json.dumps(result), result)
                     else:
                         result = session.demo.a2a_request(
-                            url, "unused", "pets.get_pet", {"id": "42", "q": "matrix"}
+                            url, token, "pets.get_pet", {"id": "42", "q": "matrix"}
                         )
                         equal(
                             result["result"]["status"]["state"], "TASK_STATE_COMPLETED"
@@ -1283,6 +1314,9 @@ def validate_openapi(session, fixture):
 
 
 def validate_sse(session, fixture):
+    (session.root / "sse-network-acl.yaml").write_text(
+        "rules:\n- callers: ['*']\n  targets: ['cli.*']\n  effect: allow\ndefault_effect: deny\n"
+    )
     port = free_port()
     url = f"http://127.0.0.1:{port}"
     args = [
@@ -1300,6 +1334,8 @@ def validate_sse(session, fixture):
         "token",
         "--auth-token",
         "sse-token",
+        "--acl",
+        session.root / "sse-network-acl.yaml",
     ]
 
     def sse_body(entry):

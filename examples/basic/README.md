@@ -40,7 +40,10 @@ cannot prompt for it. The ACL still denies `cli.curl`.
 
 ## Using the Explorer UI
 
-1. Open **http://127.0.0.1:8000/explorer** in your browser
+1. Open **http://127.0.0.1:8000/explorer** with a browser configured to send
+   `Authorization: Bearer <token>` on requests to the local server. Use the
+   token printed at startup or the value supplied through `CALLPACT_AUTH_TOKEN`.
+   The HTML page, its API requests, and MCP calls all require the header.
 
 2. Click **`cli.ls`** → type `{}` → click **Call**:
 ```json

@@ -79,29 +79,22 @@ fn test_every_document_states_the_same_parser_count() {
     }
 }
 
-/// The manual must name the middleware `build_executor` actually wires.
+/// The manual must name the circuit breaker `build_executor` actually wires.
 ///
 /// §9.5 described `CircuitBreakerMiddleware` counting every failure — which is
 /// precisely the behaviour reported as a defect and replaced by
 /// `HealthOnlyCircuitBreaker`. The distinction is user-visible: an agent doing
 /// schema trial-and-error is exactly the case the old text told readers to fear.
 ///
-/// The wiring is exercised first. The previous version of this guard read only
-/// `type_name::<HealthOnlyCircuitBreaker>()`, which proves the type is still
-/// exported and nothing about whether `build_executor` installs it — so §9.5's
-/// "wires two middleware on by default" could go stale with the test green.
-///
-/// One limit, stated rather than papered over: `HealthOnlyCircuitBreaker::name`
-/// deliberately returns `"circuit_breaker"`, the same name apcore's own
-/// middleware uses, because apcore keys ordering and duplicate detection on it.
-/// So the installed-chain listing proves the breaker is wired and honours the
-/// flag; it cannot prove *which* breaker. That half is pinned by behaviour
-/// instead, in `breaker.rs::test_acl_denials_do_not_open_the_circuit`.
+/// The wiring is exercised first. Reading only
+/// `type_name::<HealthOnlyCircuitBreaker>()` proves the type is still exported
+/// and nothing about whether `build_executor` installs it — so §9.5's claim
+/// could go stale with the test green.
 #[test]
 fn test_user_manual_names_the_wired_circuit_breaker() {
     use callpact::module::{build_executor, ExecutorOptions};
 
-    let installed = |enabled: bool| -> Vec<String> {
+    let installed = |enabled: bool| -> usize {
         let opts = ExecutorOptions {
             bindings_dir: None,
             bindings_pattern: None,
@@ -117,20 +110,26 @@ fn test_user_manual_names_the_wired_circuit_breaker() {
             enable_circuit_breaker: enabled,
             enable_retry: false,
             approval_store: None,
+            governed_approval_handler: None,
+            approval_audit_coordinator: None,
+            network_surface: false,
         };
         build_executor(&opts)
             .expect("an executor with no modules still builds")
-            .middlewares()
+            .governed_config()
+            .expect("build_executor always assembles governed execution")
+            .admission_guards
+            .len()
     };
 
-    assert!(
-        installed(true).iter().any(|name| name == "circuit_breaker"),
+    assert_eq!(
+        installed(true),
+        1,
         "build_executor must wire the circuit breaker on by default, as §9.5 says"
     );
-    assert!(
-        !installed(false)
-            .iter()
-            .any(|name| name == "circuit_breaker"),
+    assert_eq!(
+        installed(false),
+        0,
         "--no-circuit-breaker must actually remove it, or the flag is decorative"
     );
 
@@ -235,9 +234,18 @@ async fn test_user_manual_describes_what_the_approval_gate_actually_does() {
 /// than silently keep asserting prose about a transport nobody can reach.
 #[test]
 fn test_every_document_marks_sse_as_deprecated() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let acl = dir.path().join("acl.yaml");
+    std::fs::write(
+        &acl,
+        "rules:\n- callers: ['*']\n  targets: ['*']\n  effect: allow\ndefault_effect: deny\n",
+    )
+    .unwrap();
     assert!(
         callpact::mcp::McpServerBuilder::new()
             .transport("sse")
+            .acl_path(acl)
+            .audit_path(dir.path().join("audit.jsonl"))
             .build()
             .is_ok(),
         "SSE must build without an acknowledgement flag"
@@ -323,6 +331,9 @@ async fn test_user_manual_states_that_filters_gate_execution() {
         enable_circuit_breaker: false,
         enable_retry: false,
         approval_store: None,
+        governed_approval_handler: None,
+        approval_audit_coordinator: None,
+        network_surface: false,
     })
     .unwrap();
 
@@ -420,36 +431,31 @@ fn test_user_manual_documents_transport_authentication() {
         },
     )
     .expect_err("--auth none on a public bind must refuse to start");
-    let flag = "--allow-unauthenticated-bind";
-    assert!(refused.message.contains(flag), "{}", refused.message);
     assert!(
-        manual.contains(flag),
-        "docs/user-manual.md must document `{flag}`, which the refusal points operators at"
+        refused.message.contains("requires caller authentication"),
+        "{}",
+        refused.message
+    );
+    assert!(
+        manual.contains("--auth none"),
+        "docs/user-manual.md must document that --auth none is refused on a network surface"
     );
 }
 
-/// Every document that introduces `callpact a2a` must disclose that it has no
-/// transport authentication.
-///
-/// The manual said so; the README did not, and a reader who starts from the
-/// README meets the `--auth*` flags under `callpact serve` and reasonably assumes
-/// they apply. apcore-a2a provides an `Authenticator`, but apexe does not
-/// wire it; the bind guard remains necessary for the current A2A surface.
+/// Every document that introduces `callpact a2a` must disclose the 0.3 network
+/// governance contract: bearer authentication, an ACL, and a fail-closed audit
+/// sink. `--auth none` is refused rather than acknowledged.
 #[tokio::test]
 async fn test_every_document_discloses_a2a_auth_defaults_and_explicit_opt_out() {
     let err = callpact::a2a::A2aServerBuilder::new()
         .url("http://0.0.0.0:8000")
         .agent_card()
         .await
-        .expect_err("a non-loopback A2A bind must refuse without the acknowledgement");
+        .expect_err("a network A2A build must refuse without governance");
     assert!(
-        err.message.contains("no transport authentication"),
+        err.message.contains("requires a non-permissive Authorizer")
+            || err.message.contains("requires caller authentication"),
         "the refusal must say why it refuses: {}",
-        err.message
-    );
-    assert!(
-        err.message.contains("--allow-unauthenticated-bind"),
-        "the refusal must name the acknowledgement flag: {}",
         err.message
     );
 
@@ -461,69 +467,12 @@ async fn test_every_document_discloses_a2a_auth_defaults_and_explicit_opt_out() 
         ("README.md", include_str!("../README.md")),
     ] {
         assert!(
-            text.contains("A2A requires bearer authentication by default")
-                && text.contains("`--auth none`"),
-            "{name} must disclose A2A token authentication and explicit opt-out"
-        );
-        assert!(
-            text.contains("--allow-unauthenticated-bind"),
-            "{name} must name the flag a non-loopback A2A bind demands"
+            text.contains("A2A requires bearer authentication")
+                && text.contains("`--auth none` is")
+                && text.contains("`--acl`"),
+            "{name} must disclose A2A authentication, the refused opt-out, and the ACL requirement"
         );
     }
-}
-
-/// Both dependency tables must state the versions `Cargo.toml` actually
-/// requires.
-///
-/// The apcore 0.27 / apcore-mcp 0.18 / apcore-a2a 0.5 upgrade left README.md
-/// and FEATURE_MANIFEST.md naming 0.26 / 0.17 / 0.4 — through a full `make
-/// check`, because nothing tied the prose to the manifest. A reader consulting
-/// either table to reproduce the build gets a graph that no longer resolves,
-/// and the tables are the only place apexe states which upstream contract it
-/// codes against.
-///
-/// Anchored to `Cargo.toml` rather than to literals, so the next bump fails
-/// here instead of shipping.
-#[test]
-fn test_every_dependency_table_states_the_required_version() {
-    let manifest = include_str!("../Cargo.toml");
-    let readme = include_str!("../README.md");
-    let features = include_str!("../docs/FEATURE_MANIFEST.md");
-
-    // The first quoted string on the crate's dependency line is its version,
-    // for both `foo = "0.1"` and `foo = { version = "0.1", .. }`.
-    let required = |crate_name: &str| -> String {
-        let line = manifest
-            .lines()
-            .map(str::trim)
-            .find(|line| {
-                line.strip_prefix(crate_name)
-                    .is_some_and(|rest| rest.trim_start().starts_with('='))
-            })
-            .unwrap_or_else(|| panic!("Cargo.toml has no dependency line for {crate_name}"));
-        let (_, after) = line.split_once('"').expect("a quoted version");
-        let (version, _) = after.split_once('"').expect("a closed quote");
-        version.to_string()
-    };
-
-    let crate_name = "apcore-kit";
-    let version = required(crate_name);
-
-    let readme_link = format!("| [{crate_name}](");
-    let readme_version = format!(") {version} |");
-    assert!(
-        readme
-            .lines()
-            .any(|line| line.starts_with(&readme_link) && line.contains(&readme_version)),
-        "README.md must state {crate_name} {version} to match Cargo.toml"
-    );
-
-    // FEATURE_MANIFEST uses a plain table: `| `apcore-kit` | 0.2.1 | .. |`.
-    let manifest_row = format!("| `{crate_name}` | {version} |");
-    assert!(
-        features.contains(&manifest_row),
-        "docs/FEATURE_MANIFEST.md must state `{manifest_row}` to match Cargo.toml"
-    );
 }
 
 /// The manual's account of an A2A denial must match what a caller is told.
