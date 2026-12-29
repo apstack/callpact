@@ -12,7 +12,7 @@ const MISSING_SHIMS_MESSAGE: &str = "apexe shims are not installed for this envi
 /// Translate a host hook event into a governed execution request.
 #[derive(Debug, clap::Args)]
 #[command(
-    after_help = "Reads one JSON event from stdin and writes the host's hook response to stdout.\n\nClaude Code: configure `callpact hook claude` as a PreToolUse hook for Bash.\nAntigravity: configure `callpact hook antigravity` as a PreToolUse hook for run_command.\nSimple external commands are rewritten to `callpact sh -c '<command>'`; shell builtins, pipelines, redirections and compound commands are left unchanged and rely on the installed PATH shims."
+    after_help = "Reads one JSON event from stdin and writes the host's hook response to stdout.\n\nClaude Code: configure `callpact hook claude` as a PreToolUse hook for Bash.\nAntigravity: configure `callpact hook antigravity` as a PreToolUse hook for run_command.\nSimple external commands are rewritten to `callpact sh -c '<command>'`; shell builtins, pipelines, redirections and compound commands are left unchanged and rely on the installed PATH shims.\n\nNote: hook rewrites are best-effort pre-dispatch routing only. They do not prove ACL admission or execution, do not issue permissionOverrides, and do not replace native host permissions or sandboxes."
 )]
 pub struct HookArgs {
     /// Hook protocol to serve.

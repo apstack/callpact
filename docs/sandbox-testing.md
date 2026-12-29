@@ -130,10 +130,10 @@ $ sandbox-exec -p '(version 1)(allow default)(deny file-write* (subpath "/privat
 /bin/sh: /private/tmp/sbtest/f2: Operation not permitted
 exit=1
 
-# a real home path: blocked
-$ sandbox-exec -p '(version 1)(allow default)(deny file-write* (subpath "/Users/tercel/sbtest"))' \
-    /bin/sh -c 'echo x > /Users/tercel/sbtest/f3'
-/bin/sh: /Users/tercel/sbtest/f3: Operation not permitted
+# canonical home path (username anonymized): blocked
+$ sandbox-exec -p '(version 1)(allow default)(deny file-write* (subpath "/Users/example/sbtest"))' \
+    /bin/sh -c 'echo x > /Users/example/sbtest/f3'
+/bin/sh: /Users/example/sbtest/f3: Operation not permitted
 exit=1
 
 # deny every write: blocked

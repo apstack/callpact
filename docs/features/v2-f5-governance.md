@@ -176,12 +176,10 @@ pub fn generate_default(modules: &[ScannedModule]) -> ACL {
 
 ## 4. AuditManager
 
-**This section describes CallPact's own hand-rolled JSONL writer, not a wrapper
-around `apcore_cli::AuditLogger` — that design was superseded during
-implementation. Deliberately absent from the record: no `input` and no
-`output`, hashed or otherwise. See `docs/user-manual.md` §9.2 for the
-rationale (a governance trail that captured call arguments would itself
-become a sensitive-data store).**
+CallPact's JSONL writer removes raw inputs and outputs from Core records.
+Core retains `canonical_args_digest` for approval correlation. Execution
+companions never copy child stderr into launcher reasons. See the
+[audit trail](../user-manual.md#92-audit-trail) for recovery and status semantics.
 
 ### 4.1 Type Definition
 

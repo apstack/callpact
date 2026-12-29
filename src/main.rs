@@ -83,7 +83,7 @@ fn render_module_error(
         let context: Vec<String> = context.iter().map(|cause| cause.to_string()).collect();
         format!("Error: {}: {}", context.join(": "), module_err.message)
     };
-    if let Some(ref guidance) = module_err.ai_guidance {
+    if let Some(guidance) = CliErrorEnvelope::guidance(module_err) {
         rendered.push_str(&format!("\nSuggestion: {guidance}"));
     }
     rendered

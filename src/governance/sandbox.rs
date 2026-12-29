@@ -218,7 +218,7 @@ fn lexical_normalize(path: &Path) -> PathBuf {
     out
 }
 
-/// The result of the dry-run plan, and the audit record of an applied plan.
+/// The translated plan or the launcher result observable by CallPact.
 #[derive(Debug, Clone, Serialize)]
 pub struct SandboxOutcome {
     pub backend: String,
@@ -255,11 +255,31 @@ impl SandboxPlan {
 
     pub fn planned_outcome(&self) -> SandboxOutcome {
         SandboxOutcome {
-            backend: self.backend.as_str().to_string(),
-            enforcement: self.enforcement.clone(),
             outcome: "planned".to_string(),
-            policy_digest: self.policy_digest.clone(),
-            reason: None,
+            ..self.outcome()
+        }
+    }
+
+    pub(crate) fn spawn_failed(&self) -> SandboxOutcome {
+        SandboxOutcome {
+            outcome: "failed".to_string(),
+            reason: Some("backend_spawn_failed".to_string()),
+            ..self.outcome()
+        }
+    }
+
+    /// The launcher shares exit status and stderr with the target. Neither a
+    /// nonzero status nor text from that stream identifies which one failed.
+    pub(crate) fn observed_outcome(&self, exit_code: Option<i32>) -> SandboxOutcome {
+        let reason = match exit_code {
+            Some(0) => return self.outcome(),
+            Some(_) => "ambiguous_exit",
+            None => "status_unavailable",
+        };
+        SandboxOutcome {
+            outcome: "unknown".to_string(),
+            reason: Some(reason.to_string()),
+            ..self.outcome()
         }
     }
 }
@@ -1267,5 +1287,38 @@ mod tests {
         assert!(args.contains(&"--read-only".to_string()));
         assert!(args.contains(&"--cap-drop".to_string()));
         assert!(args.contains(&"--security-opt".to_string()));
+    }
+
+    fn dummy_plan(backend: ResolvedBackend) -> SandboxPlan {
+        SandboxPlan {
+            backend,
+            enforcement: "enforcing".to_string(),
+            program: backend.as_str().to_string(),
+            args: Vec::new(),
+            policy_digest: "sha256:test".to_string(),
+            _profile: None,
+        }
+    }
+
+    #[test]
+    fn test_launcher_outcomes_depend_only_on_observed_process_status() {
+        for backend in [
+            ResolvedBackend::SandboxExec,
+            ResolvedBackend::Bwrap,
+            ResolvedBackend::SystemdRun,
+            ResolvedBackend::Docker,
+        ] {
+            let plan = dummy_plan(backend);
+            assert_eq!(plan.planned_outcome().outcome, "planned");
+            assert_eq!(plan.spawn_failed().outcome, "failed");
+            assert_eq!(plan.observed_outcome(Some(0)).outcome, "applied");
+            for status in [None, Some(-1), Some(1), Some(71), Some(125)] {
+                let outcome = plan.observed_outcome(status);
+                assert_eq!(outcome.outcome, "unknown");
+                assert!(outcome.reason.is_some());
+                assert_eq!(outcome.backend, backend.as_str());
+                assert_eq!(outcome.policy_digest, plan.policy_digest);
+            }
+        }
     }
 }

@@ -1,9 +1,11 @@
 # CallPact Quick Start
 
-Run existing tools through schemas, access rules and audit records. The standard
-terminal-agent setup connects a [shell or hook](agent-shell.md) so covered
-commands enter CallPact with their ordinary syntax. Use the [Agent Skill](agent-skill.md)
-for explicit `exec` routing when the host cannot use that integration. Use
+Run existing tools through schemas, access rules and audit records. CallPact is
+designed for explicitly invoked CLI and HTTP operations (`callpact exec`, MCP,
+and A2A). Optional [shell or hook](agent-shell.md) integrations provide
+best-effort routing for reached external commands without replacing native host
+permissions or sandboxes. Use the [Agent Skill](agent-skill.md) for explicit
+`exec` routing when the host cannot use that integration. Use
 [OpenAPI import](openapi.md) to expose HTTP operations over MCP or A2A.
 
 ## 1. Install

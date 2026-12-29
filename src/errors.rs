@@ -41,6 +41,26 @@ pub struct CliFailure {
 }
 
 impl CliErrorEnvelope {
+    /// Core reports dispatch state, which cannot establish process or effect completion.
+    /// Use the same recovery advice for text, shim and JSON diagnostics.
+    pub fn guidance(error: &ModuleError) -> Option<&str> {
+        let status = error
+            .details
+            .get("audit_status")
+            .and_then(serde_json::Value::as_str);
+        if status != Some("post_commit_failed") {
+            return error.ai_guidance.as_deref();
+        }
+        match error.details.get("execution_state").and_then(serde_json::Value::as_str) {
+            Some("executed") => Some(
+                "The module was dispatched. The target may have run. Check actual side effects and do not retry automatically.",
+            ),
+            _ => Some(
+                "Execution state is unknown. Check actual side effects and do not retry automatically.",
+            ),
+        }
+    }
+
     pub fn from_error(error: anyhow::Error) -> Self {
         let domain = match error.downcast::<ModuleError>() {
             Ok(domain) => domain,
@@ -55,6 +75,7 @@ impl CliErrorEnvelope {
 
 impl From<ModuleError> for CliErrorEnvelope {
     fn from(error: ModuleError) -> Self {
+        let ai_guidance = Self::guidance(&error).map(str::to_owned);
         Self {
             schema_version: 1,
             error: CliFailure {
@@ -62,7 +83,7 @@ impl From<ModuleError> for CliErrorEnvelope {
                 message: error.message,
                 details: error.details,
                 retryable: error.retryable,
-                ai_guidance: error.ai_guidance,
+                ai_guidance,
                 trace_id: error.trace_id,
             },
         }

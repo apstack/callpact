@@ -8,6 +8,32 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follo
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-29
+
+### Fixed
+
+- A sandbox launcher that cannot spawn now records `sandbox_outcome: "failed"`.
+  A nonzero or missing launcher status records `"unknown"`. The target and
+  launcher share their exit channel. CallPact preserves observed exit codes
+  and never copies stderr into sandbox audit reasons.
+- On Unix, local `exec` and shims can finish auditing a child interrupted by
+  SIGINT. Server and library modules leave SIGINT handling to the host.
+- Text, shim and JSON diagnostics for final audit failures warn against
+  automatic retries, including when execution state is unknown.
+
+### Changed
+
+- Clarified the limits of shims, `--locked`, host hooks and audit records.
+  Keep native permissions and sandboxes enabled.
+- Excluded local planning and experiment files from the Cargo package.
+
+### Compatibility
+
+- Audit readers should accept `failed` and `unknown` in `sandbox_outcome`.
+  Core `outcome: "ok"` means the module returned a result. Check the
+  matching `execution` row for the exit code. A missing final record leaves
+  the effects uncertain.
+
 ## [0.19.0] - 2026-12-21
 
 ### Breaking

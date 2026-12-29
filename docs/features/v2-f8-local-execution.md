@@ -4,7 +4,7 @@
 |---|---|
 | **Feature ID** | F8 |
 | **Priority** | P1 (Surface) |
-| **Status** | Stages 1 and 2 implemented. Module JSON, native `exec`, governance preflight and PATH shims share the executor. The bounded BSD pilot covers cat/head/ls; broader overlay eligibility requires explicit verification. |
+| **Status** | Stages 1 and 2 implemented. Module JSON, native `exec`, governance preflight and optional PATH shims share the executor. The v0.20.0 feasibility review ruled out mandatory cross-harness shell governance and replacement of native approvals. F8 covers explicitly invoked structured operations and optional best-effort shims. |
 | **Dependencies** | F2 (Module Executor), F5 (Governance) |
 | **Depended On By** | None yet |
 | **New Files** | `src/cli/exec.rs`, `src/cli/exec/native.rs`, `src/cli/local.rs`, `src/cli/env.rs`, `src/cli/shim.rs`, `src/adapter/argv.rs`, `src/module/io.rs`, `src/runtime_path.rs` |

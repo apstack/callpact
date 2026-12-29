@@ -8,7 +8,7 @@ locally, and serves CLI and imported OpenAPI operations through MCP and A2A.
 Configured access controls, approval checks and audit records accompany the
 execution path.
 
-**Version:** 0.19.0
+**Version:** 0.20.0
 
 **Status:** CLI discovery, initialization, binding/Skill generation, local
 module execution, reviewed native argv and PATH shims, MCP/A2A serving, OpenAPI
@@ -30,9 +30,9 @@ git/docker scan tests and the macOS native example are opt-in.
 | Policy authorship | `governance::acl`; `acl` | `acl init` writes a starter policy once (`--profile developer\|strict`), `acl sync` refreshes only the destructive and open-world denials, `acl explain` names the rule that decided a module. `scan` writes bindings and never policy |
 | Discovery and policy inspection | `list --verbose`, `paths` | Module schemas, annotations, ACL context, validated evidence and filesystem boundary checks |
 | Local execution | `cli::exec`, `module`, `cli::child_exec`; `exec` | Module JSON and reviewed native argv; preflight dry-run, child status and native streams; embedded child commands (`find -exec`) default to refusal, with `analyze` and per-match `delegate` policies |
-| Shell integration | `cli::env`, `shim`, `shell_init`; `env` | Eligible external-command PATH shims, startup activation, refresh, removal and diagnostics; `--scanned` routes execute the original argv after schema validation |
-| Agent shell launcher | `cli::sh`; `sh` | Executes a real shell with the installed shim environment; readiness diagnostics and host config snippets. Not a full-governance boundary |
-| Host hook translation | `cli::hook`; `hook` | Rewrites simple Claude Code (`Bash`) and Antigravity (`run_command`) calls to `callpact sh -c` through `updatedInput` / `overwrite`; stateful and compound commands rely on PATH shims |
+| Shell integration | `cli::env`, `shim`, `shell_init`; `env` | Optional, best-effort external-command PATH shims, startup activation, refresh, removal and diagnostics; `--scanned` routes execute the original argv after schema validation; does not prevent absolute paths or PATH overrides |
+| Agent shell launcher | `cli::sh`; `sh` | Executes a real shell with the installed shim environment; readiness diagnostics and host config snippets. `--locked` narrows initial PATH only; not a mandatory governance boundary or sandbox |
+| Host hook translation | `cli::hook`; `hook` | Best-effort pre-dispatch rewrite of simple Claude Code (`Bash`) and Antigravity (`run_command`) calls to `callpact sh -c` through `updatedInput` / `overwrite`; does not prove admission/execution, does not issue `permissionOverrides`, and does not replace native host permissions |
 | Host configuration helper | `cli::agent`; `agent` | Prints OpenCode/pi/Codex/Claude Code/Antigravity setup, checks launcher/host readiness, and merges configuration only with `--write`; OpenCode/pi `--write` refuses when the launcher is not installed |
 | MCP serving | `mcp`; `serve` | stdio, streamable HTTP, legacy SSE, structured results, Explorer, client snippets and optional metrics |
 | A2A serving | `a2a`; `a2a` | Authenticated agent server and agent card over the shared executor |
@@ -237,7 +237,7 @@ Additional: ParserPipeline, SubcommandDiscovery, ScanCache, ToolResolver, progra
 
 ### Governance (v0.1.0 rewritten, extended through v0.7.0)
 - `AclManager`: wraps the Kit ACL, generates default rules from annotations, and feeds Core's governed `ACLAuthorizer`; fails closed when a configured ACL is missing/malformed. **Network serving requires `--acl`** — omitting it refuses to start.
-- `AuditManager`: CallPact's own append-only JSONL trail (log `0o600`); records `execution` rows, shim route-resolution `refusal` rows, ACL allow/deny decisions, and Core's governed intent/outcome records as `event: "governed_audit"` (fail-closed; approval/schema/argv/timeout refusals appear here). No input or output values, hashed or otherwise — see user-manual §9.2
+- `AuditManager`: CallPact's own append-only JSONL trail (log `0o600`); records `execution` rows, shim route-resolution `refusal` rows, ACL allow/deny decisions, and Core's governed intent/outcome records as `event: "governed_audit"` (fail-closed; approval/schema/argv/timeout refusals appear here). Raw input and output are omitted. Core retains `canonical_args_digest` for correlation. See user-manual §9.2
 - `PathGuard` (v0.7.0): resolves every argument the schema types `x-apexe-path` and checks it against two compiled-in baselines — system paths bind writers, credential paths bind readers and writers alike. **Always-on, no flag.** `config.yaml` extends it with `additional_denied_paths` and relaxes it with `allowed_paths`; `callpact paths` reports the installed boundary
 - `ApprovalGate`: weighs actual escalating inputs and rewrites refusal reasons; it implements Core's three-method `ApprovalHandler` directly. Approval refusals are recorded once by Core's governed audit sink as `governed_audit` (`APPROVAL_DENIED`); store-backed approvals use Kit's governed verify/consume path. Local execution installs it automatically. MCP interactive approval is opt-in via `--enable-approval`; approval stores can be supplied through the MCP/A2A library builders
 - CLI process controls: always-on in `module/executor.rs` and `module/io.rs` — env scrubbing, direct argv, captured output cap, timeout + `kill_on_drop`, plus option-injection, control-character and `x-apexe-exec` guards. Captured execution is bounded by `default_timeout`; local passthrough is unbounded by default (`local_timeout: 0`) because the caller owns a terminal. Native streams are inherited. Normal execution is unsandboxed by default; `governance::sandbox` adds opt-in per-module confinement in 0.15.0 (see below and [`sandbox.md`](sandbox.md)).

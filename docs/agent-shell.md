@@ -25,9 +25,17 @@ tree. It prepares the environment and replaces itself with the real shell.
 Shell builtins, functions, pipelines and redirections keep their normal
 semantics.
 
-Only commands with an installed shim are governed. Absolute paths, builtins,
-functions, `sudo`, interpreter-internal execution and commands without a shim
-are not. This is not a sandbox.
+Only commands with an installed shim are governed. Absolute paths, `PATH`
+overrides, builtins, functions, aliases, `sudo`, interpreter-internal execution,
+and commands without a shim are not. This is not a sandbox, not a mandatory
+shell boundary, and **not** a replacement for native host permissions or
+approval systems. `callpact sh --locked` narrows initial `PATH` lookup only; it
+does not prevent later `PATH` changes or absolute launches. Host `PreToolUse`
+hooks are pre-dispatch routing helpers only: a hook rewrite does not prove ACL
+admission or execution, does not issue `permissionOverrides`, and does not
+guarantee fewer native approval prompts (for example, Codex evaluates native
+approvals upstream before shell and shim dispatch). Keep native host Deny, Ask,
+`force_ask`, and OS sandbox protections intact.
 
 ## One-time setup
 
@@ -240,8 +248,10 @@ to `~/.callpact/bin/ls` and recorded both ACL `allow` and `execution` entries in
 passed through unchanged; a missing shim manifest denied `run_command` with the
 hook's remedy text. Note that Antigravity's Terminal Sandbox blocks
 `run_command` from reading or writing `~/.callpact` outside the workspace (`os
-error 1`), so disable Terminal Sandbox for the project or allow access to
-`~/.callpact` when using the local hook integration.
+error 1`). Do **not** disable Terminal Sandbox or grant blanket access to
+`~/.callpact` to work around this; keep native Terminal Sandbox and native
+Deny/Ask/`force_ask` protections intact. The hook does not issue
+`permissionOverrides` and has no demonstrated approval-prompt reduction.
 
 `callpact setup` and `callpact agent --check antigravity` detect Antigravity through
 `agy`/`antigravity` on `PATH` or an existing `~/.gemini/antigravity*`

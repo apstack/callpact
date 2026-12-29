@@ -1,9 +1,11 @@
 [package]
 name = "callpact"
-version = "0.19.0"
+version = "0.20.0"
 edition = "2021"
 # Compile integration tests together instead of linking one binary per file.
 autotests = false
+# Keep local research and coverage databases out of source packages.
+exclude = ["/planning/", "/.coverage", "/.coverage.*"]
 description = "Governed CLI execution and OpenAPI tools for humans and AI agents"
 license = "Apache-2.0"
 readme = "README.md"

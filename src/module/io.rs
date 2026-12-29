@@ -19,6 +19,38 @@ pub enum ExecutionIo {
     },
 }
 
+/// I/O mode alone cannot distinguish a one-shot CLI from an embedded executor.
+/// Only a local CLI can own the process-wide SIGINT disposition.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum ExecutionSurface {
+    Hosted(ExecutionIo),
+    Local(ExecutionIo),
+}
+
+impl Default for ExecutionSurface {
+    fn default() -> Self {
+        Self::Hosted(ExecutionIo::Captured)
+    }
+}
+
+impl ExecutionSurface {
+    pub(super) fn io(self) -> ExecutionIo {
+        match self {
+            Self::Hosted(io) | Self::Local(io) => io,
+        }
+    }
+
+    #[cfg(unix)]
+    fn listen_for_interrupt(self) -> Option<tokio::signal::unix::Signal> {
+        match self {
+            Self::Hosted(_) => None,
+            Self::Local(_) => {
+                tokio::signal::unix::signal(tokio::signal::unix::SignalKind::interrupt()).ok()
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PassthroughOutput {
     pub exit_code: i32,
@@ -58,26 +90,16 @@ pub(crate) fn exit_code(status: std::process::ExitStatus) -> i32 {
 pub(super) async fn execute(
     binary: &str,
     args: &[String],
-    json_flag: Option<&str>,
     timeout_ms: u64,
     max_output_bytes: usize,
-    io: ExecutionIo,
+    surface: ExecutionSurface,
     sandbox: Option<&crate::governance::SandboxRuntime>,
     module_id: &str,
     environment: LocalEnvironment<'_>,
     sandbox_outcome: &mut Option<crate::governance::SandboxOutcome>,
 ) -> Result<ExecutionOutput, ModuleError> {
-    // The sandbox plan sees the exact child argv. The JSON flag is appended by
-    // `execute_subprocess` for captured calls, so include it before translating;
-    // the non-sandbox path keeps passing the flag to that function unchanged.
-    let mut child_args = args.to_vec();
-    if io == ExecutionIo::Captured {
-        if let Some(flag) = json_flag {
-            child_args.extend(shell_words::split(flag).unwrap_or_default());
-        }
-    }
     let plan = match sandbox
-        .map(|runtime| runtime.plan(module_id, binary, &child_args))
+        .map(|runtime| runtime.plan(module_id, binary, args))
         .transpose()
     {
         Ok(plan) => plan.flatten(),
@@ -86,60 +108,132 @@ pub(super) async fn execute(
             return Err(error.into_module_error());
         }
     };
-    *sandbox_outcome = plan.as_ref().map(|plan| plan.outcome());
 
-    if io == ExecutionIo::Captured {
-        let (program, program_args, json_flag) = match &plan {
-            Some(plan) => (plan.program.as_str(), plan.args.as_slice(), None),
-            None => (binary, args, json_flag),
-        };
-        let output = super::executor::execute_subprocess(
-            program,
-            program_args,
-            json_flag,
-            timeout_ms,
-            max_output_bytes,
-        )
-        .await?;
-        let sandbox_outcome = plan.as_ref().map(|plan| plan.outcome());
-        return Ok(ExecutionOutput::Captured(output, sandbox_outcome));
-    }
-
-    let (program, program_args) = match &plan {
+    let (program, argv) = match &plan {
         Some(plan) => (plan.program.as_str(), plan.args.as_slice()),
         None => (binary, args),
     };
     let run = async {
-        let mut child = super::executor::spawn_with_io(program, program_args, io, environment)?;
-        let status = child.wait().await.map_err(|error| {
-            ModuleError::new(
-                ErrorCode::ModuleExecuteError,
-                format!("Failed to wait on '{program}': {error}"),
-            )
-        })?;
-        Ok(ExecutionOutput::Passthrough(
-            PassthroughOutput {
-                exit_code: exit_code(status),
-            },
-            plan.as_ref().map(|plan| plan.outcome()),
-        ))
-    };
-    // `0` means the local surface configured no bound. A passthrough call is
-    // the caller's own command, and the caller's terminal is a better stop
-    // signal than a wall clock: an editor, a pager, `ssh`, `npm run dev` or an
-    // agent's own TUI outlives any fixed number, and killing them mid-flight
-    // truncates inherited output into torn escape sequences.
-    if timeout_ms == 0 {
-        return run.await;
-    }
-    tokio::time::timeout(std::time::Duration::from_millis(timeout_ms), run)
+        #[cfg(unix)]
+        let interrupt = surface.listen_for_interrupt();
+        let mut child = super::executor::spawn_with_io(program, argv, surface.io(), environment)
+            .inspect_err(|_| {
+                *sandbox_outcome = plan.as_ref().map(|plan| plan.spawn_failed());
+            })?;
+        wait_for_output(
+            &mut child,
+            program,
+            surface.io(),
+            max_output_bytes,
+            plan.as_ref(),
+            #[cfg(unix)]
+            interrupt,
+        )
         .await
-        .map_err(|_| {
-            ModuleError::new(
-                ErrorCode::ModuleTimeout,
-                format!("Command '{binary}' timed out after {timeout_ms}ms"),
-            )
-        })?
+    };
+    let result = super::executor::with_timeout(run, binary, timeout_ms).await;
+    if result.is_err() && sandbox_outcome.is_none() {
+        *sandbox_outcome = plan.as_ref().map(|plan| plan.observed_outcome(None));
+    }
+    result
+}
+
+#[allow(clippy::result_large_err)] // Preserve the crate-wide ModuleError boundary.
+async fn wait_for_output(
+    child: &mut tokio::process::Child,
+    program: &str,
+    io: ExecutionIo,
+    max_output_bytes: usize,
+    plan: Option<&crate::governance::SandboxPlan>,
+    #[cfg(unix)] interrupt: Option<tokio::signal::unix::Signal>,
+) -> Result<ExecutionOutput, ModuleError> {
+    let observed = |code| plan.map(|plan| plan.observed_outcome(Some(code)));
+    if io == ExecutionIo::Captured {
+        let collect = super::executor::collect_output(child, program, max_output_bytes);
+        #[cfg(unix)]
+        let output = collect_until_interrupt(collect, interrupt).await?;
+        #[cfg(not(unix))]
+        let output = collect.await?;
+        let outcome = observed(output.exit_code);
+        return Ok(ExecutionOutput::Captured(output, outcome));
+    }
+    let status = wait_passthrough_child(
+        child,
+        #[cfg(unix)]
+        interrupt,
+    )
+    .await
+    .map_err(|error| {
+        ModuleError::new(
+            ErrorCode::ModuleExecuteError,
+            format!("Failed to wait on '{program}': {error}"),
+        )
+    })?;
+    let code = exit_code(status);
+    Ok(ExecutionOutput::Passthrough(
+        PassthroughOutput { exit_code: code },
+        observed(code),
+    ))
+}
+
+#[cfg(unix)]
+fn is_foreground_tty() -> bool {
+    // SAFETY: POSIX `tcgetpgrp` and `getpgrp` read process group state only.
+    unsafe {
+        let pgrp = libc::getpgrp();
+        libc::tcgetpgrp(libc::STDIN_FILENO) == pgrp || libc::tcgetpgrp(libc::STDERR_FILENO) == pgrp
+    }
+}
+
+/// Interactive programs may handle Ctrl-C themselves. Preserve their actual
+/// exit status and avoid sending a second copy of a foreground terminal signal.
+async fn wait_passthrough_child(
+    child: &mut tokio::process::Child,
+    #[cfg(unix)] interrupt: Option<tokio::signal::unix::Signal>,
+) -> std::io::Result<std::process::ExitStatus> {
+    #[cfg(unix)]
+    if let Some(mut interrupt) = interrupt {
+        loop {
+            tokio::select! {
+                biased;
+                status = child.wait() => return status,
+                Some(()) = interrupt.recv() => {
+                    if !is_foreground_tty() {
+                        if let Some(pid) = child.id() {
+                            // SAFETY: wait is cancel-safe and this direct child is unreaped.
+                            unsafe { libc::kill(pid as libc::pid_t, libc::SIGINT); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    child.wait().await
+}
+
+#[cfg(unix)]
+#[allow(clippy::result_large_err)] // Preserve the crate-wide ModuleError boundary.
+async fn collect_until_interrupt(
+    collect: impl std::future::Future<Output = Result<super::executor::SubprocessOutput, ModuleError>>,
+    interrupt: Option<tokio::signal::unix::Signal>,
+) -> Result<super::executor::SubprocessOutput, ModuleError> {
+    let Some(mut interrupt) = interrupt else {
+        return collect.await;
+    };
+    let mut collect = std::pin::pin!(collect);
+    tokio::select! {
+        biased;
+        result = &mut collect => result,
+        Some(()) = interrupt.recv() => {
+            // A PTY interrupt may already have stopped the child. Briefly drain
+            // its streams before kill_on_drop stops a still-running process.
+            tokio::time::timeout(std::time::Duration::from_millis(200), collect)
+                .await
+                .unwrap_or_else(|_| Err(ModuleError::new(
+                    ErrorCode::ModuleExecuteError, "Command interrupted by SIGINT",
+                ).with_retryable(false)))
+        }
+    }
 }
 
 #[cfg(test)]
@@ -160,10 +254,9 @@ mod tests {
         let output = execute(
             "sleep",
             &["1".to_string()],
-            None,
             0,
             1024,
-            passthrough(),
+            ExecutionSurface::Hosted(passthrough()),
             None,
             "cli.test",
             LocalEnvironment::default(),
@@ -183,10 +276,9 @@ mod tests {
         let error = execute(
             "sleep",
             &["10".to_string()],
-            None,
             50,
             1024,
-            passthrough(),
+            ExecutionSurface::Hosted(passthrough()),
             None,
             "cli.test",
             LocalEnvironment::default(),

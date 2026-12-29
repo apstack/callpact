@@ -39,6 +39,16 @@ For terminal-capable AI agents, configure the host as described in
 as a fallback. MCP/A2A clients use CLI modules and OpenAPI operations through
 the same executor for schema validation, configured ACLs and auditing.
 
+**Scope and boundaries:** CallPact is designed for explicitly invoked,
+structured CLI and HTTP operations (via `callpact exec`, MCP, or A2A) where the
+caller or host routes work through CallPact. Optional PATH shims, `callpact sh`,
+`--locked`, and host `PreToolUse` hooks provide best-effort routing and auditing
+for reached external commands — they are **not** a mandatory shell sandbox, do
+not guarantee that every shell command enters CallPact, and do **not** replace
+native host permission systems or reduce native approval prompts. Keep native
+host Deny/Ask rules and OS sandboxes intact. See the
+[Threat Model](docs/threat-model.md) for the full boundary.
+
 ### Choose your entry point
 
 | Goal | Entry point | What you get |

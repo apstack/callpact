@@ -1,11 +1,7 @@
 # Sandbox delegation
 
-**Status: 0.15.0 implements the contract and the four built-in backends
-(`systemd-run`, `bwrap`, `sandbox-exec`, `docker`). Optional `nono`, Apple
-container, microVM and remote adapters are later; the out-of-process adapter
-protocol is 0.16.**
-It exists so that the implementation, the tests and the operator-facing
-documentation are written against one definition instead of three.
+The built-in backends are `systemd-run`, `bwrap`, `sandbox-exec` and `docker`.
+This contract covers selected local launches. See §9.2 for the limits of the evidence available from a launcher.
 
 ---
 
@@ -15,7 +11,7 @@ documentation are written against one definition instead of three.
 |---|---|
 | A **policy** layer: who may call what (`acl.yaml`), what a call may touch (`paths:` in `config.yaml`) | A **security executor**: it does not implement syscall filtering, kernel sandboxes or containers |
 | An **interpreter**: it translates a policy into the arguments of a mature enforcement backend | A **container runtime**: it does not build images, manage networks or map users |
-| An **auditor**: it records every decision *and* how the call was actually confined | The **sandbox** itself |
+| An **auditor**: it records the selected plan and observed launcher status | The **sandbox** itself |
 
 The boundary in one sentence: **CallPact decides and delegates; the kernel and the
 backend enforce.**
@@ -48,16 +44,13 @@ no translation bugs.
 
 ## 3. Assurance levels
 
-Every installation is in exactly one of two states, and the operator must be
-able to see which:
+The level describes the selected backend's capabilities. A static check or a
+translated plan cannot establish that a particular call ran under confinement.
 
-| Level | Meaning | What it promises |
-|---|---|---|
-| `enforcing` | A backend refuses out-of-policy filesystem operations at the kernel boundary | The policy holds regardless of what the command does internally |
-| `advisory` | Only argument-declared paths are checked | A command that computes its own paths can escape the policy |
-
-`enforcing` follows SELinux's vocabulary for the state in which policy is
-actually applied, rather than merely reported.
+| Level | Meaning |
+|---|---|
+| `enforcing` | The selected backend can enforce the translated policy when it starts and applies that policy. |
+| `advisory` | Only argument-declared paths are checked. Computed paths can escape the policy. |
 
 Rules:
 
@@ -73,7 +66,7 @@ Rules:
    no call is silently downgraded from `enforcing` to `advisory`.
 
 Where the level is surfaced: `callpact sandbox check`, `callpact exec --dry-run`, and
-every audit record. `callpact paths` reports the argument-level boundary and
+the execution companion for a selected launch. `callpact paths` reports the argument-level boundary and
 `callpact list --diagnostics` reports scan/policy coverage; neither reports the
 sandbox enforcement level.
 
@@ -148,8 +141,8 @@ execute/wait/kill/cleanup, stdout/stderr/stdin streaming, timeout, exit status
 The adapter declares `capabilities`; if the effective policy needs a capability
 it does not have, it refuses rather than dropping an entry. The adapter is a
 **trusted** component: it can run commands, so installation is signed/allowlisted
-and the operator selects it. A probe is evidence, not proof; `sandbox check` and
-the audit record say which backend actually ran. Built-ins do not pay the
+and the operator selects it. The static probe identifies the selected backend. An execution record
+adds the observed outcome. Built-ins do not pay the
 out-of-process hop; the protocol exists for languages and distributions CallPact
 does not compile in.
 
@@ -287,11 +280,8 @@ Rules:
    confined exactly like `sed -i`, because CallPact cannot read the script. That
    trade-off is the operator's to accept, and the audit record (§9) shows which
    calls paid it.
-5. `external:` overrides `modules:` for callers that are not `local`: an
-   unauthenticated client runs code we did not choose, so it is confined even
-   when the module is not listed. **0.15.0 parses and reports `external` but
-   does not apply it**; selected local modules only. MCP/A2A external routing is
-   0.16.
+5. `external:` is reserved. The CLI parses and reports it. MCP and A2A servers
+   do not apply the local sandbox configuration.
 
 ### 6.1 Default backends by platform
 
@@ -403,14 +393,13 @@ which is exactly the case where "a path in argv" is a meaningless guarantee.
 
 ## 9. Audit
 
-Two records, both in the existing `audit.jsonl`, so a reader can answer "what was
-in force when this ran" without correlating files.
+The audit log can contain a static check and an execution record. A static
+check does not establish what happened during a later invocation.
 
-### 8.1 Startup record (`event: "sandbox_probe"`)
+### 9.1 Static check (`event: "sandbox_probe"`)
 
-In 0.15.0 `callpact sandbox check` writes this record. A `serve`/`a2a` startup
-probe lands with the external routing in 0.16; each local execution still
-records the five fields below.
+`callpact sandbox check` attempts to write this record. The check does not
+launch a target. Server startup does not apply the local sandbox settings.
 
 ```json
 {
@@ -427,19 +416,31 @@ records the five fields below.
 }
 ```
 
-### 8.2 Execution record (fields added to the existing `event: "execution"`)
+### 9.2 Execution record (fields added to the existing `event: "execution"`)
 
 | Field | Meaning |
 |---|---|
-| `sandbox_backend` | `systemd-run` \| `bwrap` \| `sandbox-exec` \| `nono` \| `container` \| `microvm` \| `remote` \| `none` |
-| `sandbox_enforcement` | `enforcing` \| `advisory` |
-| `sandbox_outcome` | `applied` \| `unavailable` \| `refused` \| `degraded` |
-| `sandbox_policy_digest` | Hash of the translated invocation, so the policy in force is provable without logging the policy per call |
-| `sandbox_reason` | Required when the outcome is not `applied`; names the capability or probe fact |
+| `sandbox_backend` | Selected backend (`systemd-run`, `bwrap`, `sandbox-exec` or `docker`), or the requested selection on refusal |
+| `sandbox_enforcement` | Capability of the plan (`enforcing` or `advisory`) |
+| `sandbox_outcome` | `applied`, `failed`, `unknown`, `unavailable` or `refused` |
+| `sandbox_policy_digest` | Digest of the translated invocation when available |
+| `sandbox_reason` | Refusal diagnostic or a fixed launcher status reason when applicable |
 
-`policy_digest` is over the *translated invocation*, not the YAML: a whitespace
-change to `config.yaml` must not look like a policy change in the audit, while a
-changed mount or rule surface must.
+A dry run reports `planned`. An unavailable backend or untranslatable policy
+stops the call before launch. CallPact never retries outside the sandbox.
+
+| Observation | Sandbox outcome | Interpretation |
+|---|---|---|
+| OS rejects spawning the launcher | `failed` | `backend_spawn_failed`. Core reports an error. |
+| Launcher returns zero | `applied` | The launcher reported success. This does not independently attest confinement. |
+| Nonzero exit or signal status | `unknown` | `ambiguous_exit`. The launcher and target share one status. Check the execution row for the observed exit code. |
+| No result due to timeout, interruption or I/O error | `unknown` | `status_unavailable`. The target may already have run. |
+
+A nested `sandbox-exec` refusal and a target exiting 71 can look identical.
+The same ambiguity applies to `bwrap`, Docker and systemd. A completed
+dispatch can return Core `ok` with a nonzero status. CallPact neither infers
+launch failure from shared stderr nor runs a second probe. Reconcile effects
+before retrying. Consumers should handle new outcome strings conservatively.
 
 ---
 

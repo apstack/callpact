@@ -30,10 +30,11 @@ pub struct ShArgs {
     /// Output format for --check.
     #[arg(long, value_enum, default_value = "text", requires = "check")]
     pub format: CheckFormat,
-    /// Restrict PATH to the shim directory plus explicit allow paths.
+    /// Restrict initial PATH to the shim directory plus explicit allow paths.
     ///
-    /// This reduces accidental discovery of ungoverned binaries. It is not a
-    /// sandbox: absolute paths, builtins and interpreters can still run.
+    /// Reduces accidental discovery of ungoverned binaries at startup. Not a
+    /// sandbox or mandatory boundary: absolute paths, later PATH changes,
+    /// builtins and interpreters can still run outside shims.
     #[arg(long)]
     pub locked: bool,
     /// Extra directory kept on PATH when --locked is used. Repeatable.

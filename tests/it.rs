@@ -17,6 +17,7 @@ mod documentation_consistency;
 mod documentation_publish;
 mod env_check;
 mod examples_smoke;
+mod execution_audit_consistency;
 mod execution_guard;
 mod initialization;
 mod local_execution;

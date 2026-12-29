@@ -333,7 +333,7 @@ The above is the pre-fix comparison; **Codex is not marked as passing custom-she
 - New regression coverage: non-interactive login shells hitting real shims after a PATH reset, `ZDOTDIR`, repeated install and text restoration, preserving the ACL when upgrading an older installation, and refusing uninstall while a `.zprofile` managed block remains and keeping the shims.
 - Conclusion: **automatic hits on the existing eligible shims now pass**, with no per-command wrapping by the agent; Codex still uses the real shell it accepts. This does not change the boundaries for builtins, absolute paths or uncovered commands.
 
-Experiment material lives under `/private/tmp/apexe-codex-shell-probe/`: `host_probe.py`, `host-events.jsonl` (first round keeping startup files), `host-events-default.jsonl`, `host-events-explicit.jsonl`, `host-events-launcher.jsonl`; after the fix, `host_probe_auto.py` with `host-events-auto-snapshot.jsonl`, `host-events-auto-no-snapshot.jsonl`, `host-events-auto-exit.jsonl`, `host-events-auto-stdout.jsonl`, and the audit under `home/.callpact/audit.jsonl`. This is a temporary evidence directory, not a repository deliverable.
+The local Codex experiment used these temporary files — `host_probe.py`, `host-events.jsonl` (first round keeping startup files), `host-events-default.jsonl`, `host-events-explicit.jsonl`, `host-events-launcher.jsonl`; after the fix, `host_probe_auto.py` with `host-events-auto-snapshot.jsonl`, `host-events-auto-no-snapshot.jsonl`, `host-events-auto-exit.jsonl`, `host-events-auto-stdout.jsonl`, and the audit under `home/.callpact/audit.jsonl`. These files remain outside the repository.
 
 Pre-fix full regression `cargo test --all-features --locked`: **1496 passed, 0 failed, 3 ignored**. The first restricted-environment round failed the local HTTP Explorer case; after allowing a local service to listen, the full run passed.
 
@@ -356,7 +356,7 @@ Post-fix `make check` passed every gate: formatting, Clippy, character validatio
 | PreToolUse hook JSON `allow` + `updatedInput` | Debug logs parse the rewritten command and the probe prints `HOOK_ROUTED`; it runs under non-interactive `-p` without an extra allow rule | `updatedInput` works and can be used for routing |
 
 - The snapshot mechanism was confirmed through debug logs: `Creating shell snapshot for zsh (/bin/zsh)`, `Looking for shell config file: <home>/.zshrc`, `Spawn-env probe captured 65 keys`; the final snapshot's `export PATH` is the launch environment's value, not the rc-modified one.
-- Evidence material lives under `/private/tmp/apexe-claude-shell-probe/` (a temporary directory, not a repository deliverable): `env1.json`, `int4-tty.log`, `keep/snapshot.sh`, `dbg2.log`, `hook-{deny,warn,missing}.json`, with the audit in `home/.callpact/audit.jsonl`.
+- The local Claude experiment used these temporary files — `env1.json`, `int4-tty.log`, `keep/snapshot.sh`, `dbg2.log`, `hook-{deny,warn,missing}.json`, with the audit in `home/.callpact/audit.jsonl`.
 - The same conclusion as Codex: the host must inherit the governed PATH at launch; do not rely on the host rebuilding PATH before every command.
 
 ### Stage 1: minimal MVP

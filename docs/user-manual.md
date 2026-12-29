@@ -8,8 +8,8 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.19.0 |
-| **Date** | 2026-11-15 |
+| **Version** | 0.20.0 |
+| **Date** | 2026-12-29 |
 | **Platform** | macOS / Linux |
 
 ---
@@ -2225,8 +2225,8 @@ saw — the response now agrees with it instead of pointing elsewhere.
 shapes share the file; discriminate on `event`. `trace_id` joins a record to the
 corresponding `tracing` line and to ACL records where both carry one.
 
-A call that reached the wrapped binary — `event: "execution"`, written by
-`CliModule`:
+A best-effort `execution` companion records a subprocess attempt. A row can
+also describe a failed spawn. Here is a successful example.
 
 ```json
 {
@@ -2261,12 +2261,10 @@ below.
 }
 ```
 
-Every governed execution writes Core's audit record — `event:
-"governed_audit"`. A call that reaches dispatch records an `intent` phase row
-before the subprocess starts and an `outcome` row when it settles; a refusal
-before dispatch (ACL denial, approval denial, input validation, admission guard,
-spawn failure, timeout) writes an `outcome` row with `outcome: "error"` or
-`"denied"` and the framework `error_code`. The record carries `audit_id`,
+With governed auditing enabled, Core records `intent` before dispatch and
+`outcome` when the call settles. Pre-dispatch refusals such as ACL or approval
+denials can have an outcome alone. A spawn failure or timeout can follow an
+acknowledged intent. The record carries `audit_id`,
 `attempt_id`, `phase`, `trace_id`, `module_id`, `module_version`,
 `version_slot`, `registration_generation`, `caller_id`, `identity`,
 `canonical_args_digest`, `auth_verdict`, `auth_rule_id`, `approval_status`,
@@ -2317,6 +2315,28 @@ rather than `Z`:
   silences the governed sink's payload-free `ERROR` tracing record; turning the
   operational log down does not turn the audit trail off. A caller probing the
   argv guards produces a `governed_audit` outcome row per attempt.
+- **Core and subprocess status.** Core `outcome: "ok"` means the module returned
+  a result. Check the paired `execution` row for `status` and `exit_code`.
+  A launcher spawn failure gives `sandbox_outcome: "failed"` and Core `error`.
+  A nonzero launcher exit can mean either a backend error or a target exit.
+  It retains its status with `sandbox_outcome: "unknown"` and can accompany
+  Core `ok`. See [sandbox execution records](sandbox.md) §9.2.
+- **Final audit failure.** The CLI keeps `error.code: "MODULE_EXECUTE_ERROR"`
+  for Core's `AUDIT_POST_COMMIT_FAILED` wire error. Check
+  `error.details.audit_status: "post_commit_failed"` and `retryable: false`.
+  Core's `executed: true` describes dispatch of the module. Process start and
+  business effects require separate evidence. For `execution_state: "unknown"`
+  the executed flag can be null or absent. Reconcile effects before any retry.
+- **Interrupts.** During a local Unix child wait, `exec` and shims handle
+  SIGINT so auditing can finish. Interactive children may handle Ctrl-C and
+  keep running. Passthrough preserves their eventual status. When the terminal
+  owns the foreground group, CallPact avoids forwarding Ctrl-C a second time.
+  A signal sent only to the parent PID may then leave the child running.
+  A captured call briefly drains output before dropping an interrupted wait. Servers and
+  embedded executors retain their own signal handling. A hard kill, crash,
+  outer cancellation or failed write may still leave only intent. Missing
+  outcomes cannot establish that no work took place.
+
 - **`caller_id` is the authenticated principal**, or `@external` for an
   unauthenticated inbound request (apcore's canonical name for one). It is
   omitted entirely rather than guessed when the call names nobody at all.
@@ -2331,31 +2351,18 @@ rather than `Z`:
   from every unauthenticated `execution` row while apcore's own ACL entries for
   the same call kept recording `@external` — two record kinds in one file
   disagreeing about one caller.
-- **No input values, hashed or otherwise.** Earlier versions wrote an
-  `input_hash`; it was salted with random bytes that were then discarded, so
-  nothing could ever be checked against it. A field that cannot be verified is
-  not a privacy control, so it was dropped rather than kept for appearance.
-- **Resilience differs by writer.** The legacy `execution` and shim `refusal`
-  rows are best-effort: write errors are reported via tracing and the call
-  proceeds. The governed audit sink is fail-closed — Core does not dispatch a
-  call until the audit record is acknowledged, and a write failure denies the
-  call (`AUDIT_RESERVATION_FAILED` / audit-failure policy).
+- **Payloads.** The old `input_hash` field is gone. Core retains
+  `canonical_args_digest` for approval correlation. Treat it as sensitive.
+- **Resilience differs by writer.** Execution and shim refusal rows are
+  best-effort. A failed required intent write blocks dispatch. A failed final
+  write cannot undo any work already performed.
 - **Permissions**: the file is created `0600` — the mode is set through `OpenOptions::mode`, so it never exists world-readable even briefly, and an operator's own later `chmod` is left alone.
 
-A call that reached the wrapped binary and then failed — a timeout, a spawn
-failure, an output overflow — writes an `event: "execution"` row with
-`status: "error"` and `exit_code: -1`, alongside its `governed_audit` outcome
-record. A consumer counting refuse-before-dispatch outcomes should look at
-`governed_audit` rows (`outcome` `"error"`/`"denied"` with `error_code`), plus
-legacy `refusal` rows for shim route resolution and `decision: "deny"` ACL
-entries where present.
-
-> **Breaking change (unreleased).** The `user` and `input_hash` fields are gone,
-> and `event`, `trace_id` and `caller_id` are new. `user` came from `getlogin()`,
-> which returns the owner of the controlling terminal — under a service manager
-> that is the terminal's owner or `root`, not whoever made the call, so it
-> attributed every request to the wrong principal. Consumers keying on either
-> removed field need updating.
+The execution companion uses `status: "error"` and `exit_code: -1` when no
+ordinary exit code is available, including spawn failure, timeout or captured
+signal death. Use Core's `execution_state`, `auth_verdict` and `error_code`
+to identify pre-dispatch refusals. Join related records by trace before
+counting attempts.
 
 ### 9.3 Subprocess Isolation (always-on)
 

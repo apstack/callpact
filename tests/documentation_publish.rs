@@ -61,3 +61,34 @@ fn check_internal_links(docs: &Path) -> usize {
     }
     checked
 }
+
+#[test]
+fn test_release_package_includes_execution_tests_without_local_data() {
+    let output = std::process::Command::new(env!("CARGO"))
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args([
+            "package",
+            "--offline",
+            "--locked",
+            "--allow-dirty",
+            "--list",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let files = String::from_utf8(output.stdout).unwrap();
+    assert!(files
+        .lines()
+        .any(|file| file == "tests/execution_audit_consistency.rs"));
+    for file in files.lines() {
+        assert!(!Path::new(file).starts_with("planning"), "{file}");
+        assert!(
+            file != ".coverage" && !file.starts_with(".coverage."),
+            "{file}"
+        );
+    }
+}

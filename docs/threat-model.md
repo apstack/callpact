@@ -220,11 +220,30 @@ something that cannot be interrupted by hand.
 
 Records carry `caller_id` (the authenticated principal) and `trace_id` where
 available, so an allow decision can be joined to the execution it permitted.
-Governed audit writes are fail-closed; legacy execution/refusal rows remain
+Governed audit writes are fail-closed; execution companion and ACL rows remain
 best-effort.
 
-It deliberately holds **no argument values**, hashed or otherwise. See §5.5 for
-what that costs.
+CallPact deliberately holds **no raw argument or output values**
+(`redacted_inputs` and `redacted_output` are stripped before writing). Core
+`governed_audit` records still carry `canonical_args_digest` (a SHA-256 digest
+of canonicalized arguments used for approval-binding correlation, not raw
+values). Note what the audit trail can and cannot prove:
+
+- **Core `outcome: "ok"` vs child exit status:** Core records `outcome: "ok"`
+  when governed dispatch completed and returned a result; a non-zero child exit
+  code is recorded in the companion `execution` row (`status: "error"`,
+  `exit_code: N`).
+- **Post-dispatch audit failure.** A failed required intent write prevents
+  dispatch. If the final write fails after dispatch, Core can report
+  `executed` or `unknown`. Neither proves the target started or completed.
+  Check [the CLI audit fields](user-manual.md#92-audit-trail) and reconcile
+  effects before retrying. A shared launcher exit or stderr cannot prove
+  that a sandbox applied. See [sandbox outcomes](sandbox.md) §9.2.
+- **Not an independent OS forensic log:** Audit records are written by CallPact
+  itself; they cannot independently prove OS-level process creation, short-lived
+  descendants, immutable executable bytes, or unmediated shell activity, and a
+  hard kill (`SIGKILL`) can leave an `intent` row without a final `outcome`.
+  See §5.5 for what argument omission costs.
 
 ### 4.8 Path guard on path-valued arguments
 
@@ -449,6 +468,23 @@ agent chose to make politely. Deploy it together with host-level restriction of
 raw shell access, or inside a sandbox where raw execution is unavailable.
 
 This is the single most important limitation on this page.
+
+The same boundary applies to optional local shell integrations:
+
+- **PATH shims and `--locked`:** Shims only govern bare external commands that
+  resolve through the shim directory on `PATH`. Absolute paths, inline or
+  exported `PATH` changes, aliases, shell builtins, functions, scripts,
+  interpreters, and arbitrary child processes bypass shims. `--locked` narrows
+  initial `PATH` directories at shell startup; it does not enforce mandatory
+  mediation of later shell lookups.
+- **Host `PreToolUse` hooks:** A hook rewrite is a pre-dispatch routing helper,
+  not proof of ACL admission, execution, or host approval suppression. Hook
+  failures fall back to native host handling. CallPact does not issue host
+  `permissionOverrides` and does not replace native host Deny/Ask/`force_ask`
+  rules or OS sandboxes.
+- **Complex shells and opaque descendants:** A governed invocation covers only
+  the direct command argv it validates, not arbitrary scripts, interpreter
+  bodies, package lifecycle hooks, or unmediated subprocess trees.
 
 ### 5.2 Annotations are name-based heuristics, and can be wrong
 

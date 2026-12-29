@@ -1550,3 +1550,78 @@ async fn test_mcp_tool_output_and_audit_never_echo_approval_token() {
     assert_eq!(denial_rows.len(), 1, "{rows:#?}");
     assert!(denial_rows[0].get("approval_id").is_none(), "{rows:#?}");
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn test_mcp_sigint_still_stops_stdio_after_cli_execution() {
+    use std::os::unix::process::ExitStatusExt;
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    use tokio::time::{timeout, Duration};
+
+    let home = TempDir::new().unwrap();
+    write_echo_binding(home.path());
+    let (acl, _) = network_paths(home.path());
+    for execute in [false, true] {
+        let mut child = start_interrupt_fixture(home.path(), &acl);
+        let mut input = child.stdin.take().unwrap();
+        let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+        let requests = [
+            json!({"id":0,"jsonrpc":"2.0","method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}),
+            json!({"id":1,"jsonrpc":"2.0","method":"tools/call","params":{"name":"cli.echo","arguments":{}}}),
+        ];
+        for request in requests.iter().take(if execute { 2 } else { 1 }) {
+            input
+                .write_all(format!("{request}\n").as_bytes())
+                .await
+                .unwrap();
+            let line = timeout(Duration::from_secs(5), lines.next_line())
+                .await
+                .unwrap()
+                .unwrap()
+                .unwrap();
+            let reply: serde_json::Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(reply["id"], request["id"]);
+            assert!(reply["result"].is_object(), "{reply}");
+            if request["id"] == 1 {
+                assert_eq!(reply["result"]["isError"], false, "{reply}");
+            }
+        }
+        // SAFETY: This child has not been reaped and stdin remains open.
+        assert_eq!(
+            unsafe { libc::kill(child.id().unwrap() as i32, libc::SIGINT) },
+            0
+        );
+        let status = timeout(Duration::from_secs(3), child.wait())
+            .await
+            .expect("SIGINT ignored")
+            .unwrap();
+        assert_eq!(status.signal(), Some(libc::SIGINT));
+    }
+}
+
+#[cfg(unix)]
+fn start_interrupt_fixture(home: &Path, acl: &Path) -> tokio::process::Child {
+    use std::process::Stdio;
+    let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_callpact"));
+    command
+        .env_clear()
+        .env("HOME", home)
+        .env("CALLPACT_OFFLINE", "1")
+        .current_dir(home)
+        .args(["serve", "--transport", "stdio", "--bindings-dir"])
+        .arg(home)
+        .arg("--acl")
+        .arg(acl)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true);
+    // SAFETY: Reset only our test child's inherited signal disposition before exec.
+    unsafe {
+        command.pre_exec(|| {
+            libc::signal(libc::SIGINT, libc::SIG_DFL);
+            Ok(())
+        });
+    }
+    command.spawn().unwrap()
+}

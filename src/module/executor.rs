@@ -18,13 +18,9 @@ const BINDING_INJECTION_CHARS: &[char] = &[
 
 /// Characters rejected in *any* argument value, whatever its source.
 ///
-/// This is deliberately tiny. Every argument reaches the child through
-/// [`execute_subprocess`], which builds a `Command` and passes argv straight to
-/// `execve` — no shell is spawned anywhere on the execution path (the one
-/// `sh`/`zsh` invocation in the crate, in `scanner::completion`, runs a
-/// hardcoded constant script with no interpolation). Shell metacharacters are
-/// therefore ordinary bytes in argv: `;`, `|`, `&`, `$`, backtick and quotes
-/// cannot start a command, open a pipe, or expand a variable. Rejecting them
+/// [`spawn_with_io`] passes argv directly to `Command`. The executor does
+/// not interpolate arguments into shell source. A target may still interpret
+/// its own arguments as code. Rejecting metacharacters across all tools
 /// bought no safety and cost the tool's core use cases — `curl` could not send
 /// a JSON body (`{"a":1}`) or a form (`a=1&b=2`), and no `jq` filter containing
 /// `|`, `(`, `)` or `$` could be passed at all.
@@ -883,10 +879,8 @@ const READ_CHUNK_SIZE: usize = 8 * 1024;
 
 /// Read up to `max_len` bytes from `reader`, stopping early at EOF.
 ///
-/// Deliberately does *not* drain the reader to EOF: a runaway process (e.g.
-/// one that never stops writing) would otherwise buffer unboundedly. Once
-/// the cap is hit, the pipe is left unread; the writer sees backpressure and
-/// blocks, which is resolved by the outer timeout killing the child.
+/// Keep draining after the cap to let a still-writing child finish. Only
+/// the first `max_len` bytes are retained.
 ///
 /// Grows the output buffer incrementally as bytes actually arrive instead of
 /// pre-allocating `max_len` upfront — `max_len` is a 64 MiB+ cap per stream,
@@ -898,7 +892,8 @@ async fn read_up_to<R: tokio::io::AsyncRead + Unpin>(
     max_len: usize,
 ) -> std::io::Result<Vec<u8>> {
     let mut buf = Vec::new();
-    let mut chunk = [0u8; READ_CHUNK_SIZE];
+    // Keep both concurrent pipe buffers off the Tokio worker stack.
+    let mut chunk = vec![0u8; READ_CHUNK_SIZE];
     while buf.len() < max_len {
         let to_read = READ_CHUNK_SIZE.min(max_len - buf.len());
         let n = reader.read(&mut chunk[..to_read]).await?;
@@ -912,9 +907,8 @@ async fn read_up_to<R: tokio::io::AsyncRead + Unpin>(
         // so a child with more output than the pipe buffer blocked in write()
         // forever; `join!` then waited on `child.wait()` until the outer
         // timeout fired and the captured (truncated) output was thrown away.
-        let mut scratch = [0u8; READ_CHUNK_SIZE];
         loop {
-            let n = reader.read(&mut scratch).await?;
+            let n = reader.read(&mut chunk).await?;
             if n == 0 {
                 break;
             }
@@ -1080,14 +1074,14 @@ fn restore_sigpipe(_command: &mut Command) {}
 /// are driven concurrently because reading one stream to completion while the
 /// other stays unread deadlocks the child once its pipe buffer fills.
 #[allow(clippy::result_large_err)] // ModuleError is 184 bytes; acceptable at crate boundary
-async fn collect_output(
+pub(super) async fn collect_output(
     child: &mut tokio::process::Child,
     binary_path: &str,
     max_output_bytes: usize,
 ) -> Result<SubprocessOutput, ModuleError> {
     let read_cap = max_output_bytes.saturating_add(1);
     // INVARIANT: stdout/stderr were configured Stdio::piped() in
-    // `spawn_isolated`, so take() is Some.
+    // `spawn_with_io` in captured mode, so take() is Some.
     let mut stdout_pipe = child.stdout.take().expect("stdout was piped");
     let mut stderr_pipe = child.stderr.take().expect("stderr was piped");
     let (stdout_bytes, stderr_bytes, status) = tokio::join!(
@@ -1135,6 +1129,16 @@ pub async fn execute_subprocess(
         collect_output(&mut child, binary_path, max_output_bytes).await
     };
 
+    with_timeout(run, binary_path, timeout_ms).await
+}
+
+/// Keep the deadline around both spawn and output collection on every surface.
+#[allow(clippy::result_large_err)] // Keep the subprocess ModuleError boundary.
+pub(super) async fn with_timeout<T>(
+    run: impl std::future::Future<Output = Result<T, ModuleError>>,
+    binary_path: &str,
+    timeout_ms: u64,
+) -> Result<T, ModuleError> {
     // `0` means "no timeout", the same reading apcore gives a zero
     // `executor.default_timeout` (`resolve_effective_timeout_ms`). Arming a
     // zero-duration timer instead would fail every call before it started.

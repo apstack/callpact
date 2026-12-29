@@ -1,3 +1,4 @@
+import json
 import os
 import pty
 import select
@@ -164,6 +165,26 @@ bindings:
             input_delay=0.6,
         )
         self.assertNotIn("DONE", output)
+
+    def test_foreground_sigint_audits_the_observed_exit(self):
+        self.script.write_text("#!/bin/sh\necho CHILD_READY\nexec sleep 10\n")
+        binding = self.binding_yaml(self.script).replace(
+            "requires_approval: true", "requires_approval: false"
+        )
+        self.bindings.joinpath("cli.approval.binding.yaml").write_text(binding)
+        audit = self.home / ".callpact/audit.jsonl"
+        for args in (["exec", "--", str(self.script)], ["sh", "-c", "approval"]):
+            with self.subTest(args=args):
+                start = audit.stat().st_size if audit.exists() else 0
+                output = self.run_pty(args, input_bytes=b"\x03", wait_for=b"CHILD_READY")
+                self.assertIn("CHILD_READY", output)
+                rows = [json.loads(line) for line in audit.read_bytes()[start:].splitlines()]
+                execution, = [r for r in rows if r.get("event") == "execution"]
+                outcome, = [r for r in rows if r.get("phase") == "outcome"]
+                self.assertEqual(execution["exit_code"], 130)
+                self.assertEqual(execution["status"], "error")
+                self.assertEqual(outcome["outcome"], "ok")
+                self.assertEqual(execution["trace_id"], outcome["trace_id"])
 
     def test_interactive_shell_runs_a_background_job_and_waits(self):
         output = self.run_pty(

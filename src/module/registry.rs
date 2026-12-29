@@ -21,6 +21,7 @@ use apcore_kit::core::{
 use apcore_kit::mcp::{ApprovalStore, GovernedStorageBackedApprovalHandler};
 use apcore_kit::toolkit::ScannedModule;
 
+use super::io::ExecutionSurface;
 use crate::module::{ApprovalGate, CliModule, HealthOnlyCircuitBreaker};
 use crate::output::load_modules_from_dir;
 
@@ -266,7 +267,7 @@ pub(crate) fn build_executor_with_approval(
     approval: ApprovalWiring,
 ) -> Result<SurfaceExecutor, ModuleError> {
     let modules = load_scanned_modules(opts.bindings_dir, opts.bindings_pattern)?;
-    assemble_from_modules(opts, modules, super::ExecutionIo::Captured, approval)
+    assemble_from_modules(opts, modules, ExecutionSurface::default(), approval)
 }
 
 /// Assemble a local executor and preflight from a single binding snapshot.
@@ -284,14 +285,20 @@ pub(crate) fn build_executor_from_modules_with_io(
     modules: Vec<ScannedModule>,
     io: super::ExecutionIo,
 ) -> Result<Arc<Executor>, ModuleError> {
-    assemble_from_modules(opts, modules, io, ApprovalWiring::Host).map(|surface| surface.executor)
+    assemble_from_modules(
+        opts,
+        modules,
+        ExecutionSurface::Local(io),
+        ApprovalWiring::Host,
+    )
+    .map(|surface| surface.executor)
 }
 
 #[allow(clippy::result_large_err)] // Match the public Executor builder.
 fn assemble_from_modules(
     opts: &ExecutorOptions<'_>,
     modules: Vec<ScannedModule>,
-    io: super::ExecutionIo,
+    surface: ExecutionSurface,
     approval: ApprovalWiring,
 ) -> Result<SurfaceExecutor, ModuleError> {
     // Governance audit sink (F5 §4.3): shared across all modules and the ACL.
@@ -303,13 +310,13 @@ fn assemble_from_modules(
     let available = filter_available(admitted);
 
     let registry = Arc::new(Registry::new());
-    let local_io = matches!(io, super::ExecutionIo::Passthrough { .. });
+    let local_io = matches!(surface.io(), super::ExecutionIo::Passthrough { .. });
     register_modules_with_io(
         &available,
         &registry,
         opts.timeout_ms,
         audit.clone(),
-        io,
+        surface,
         opts.sandbox.clone(),
     );
     tracing::info!(count = registry.count(), "Registered CLI modules");
@@ -359,6 +366,7 @@ fn build_bound_invocation(
         .map(|path| Arc::new(crate::governance::AuditManager::new(path)));
     let registry = Arc::new(Registry::new());
     let module = module
+        .for_local_cli()
         .with_audit(audit.clone())
         .with_sandbox(opts.sandbox.clone());
     let mut descriptor = build_descriptor(scanned);
@@ -459,7 +467,7 @@ pub(crate) fn build_executor_for_replay(
         .or(incoming_approval);
     let mut module = CliModule::from_scanned(scanned, opts.timeout_ms)?
         .with_fixed_argv(argv)?
-        .with_execution_io(io)
+        .with_surface(ExecutionSurface::Local(io))
         .with_audit(audit.clone())
         .with_sandbox(opts.sandbox.clone())
         .with_prepared_children(children);
@@ -1090,7 +1098,7 @@ fn register_modules(
         registry,
         timeout_ms,
         audit,
-        super::ExecutionIo::Captured,
+        ExecutionSurface::default(),
         sandbox,
     );
 }
@@ -1100,7 +1108,7 @@ fn register_modules_with_io(
     registry: &Registry,
     timeout_ms: u64,
     audit: Option<Arc<crate::governance::AuditManager>>,
-    io: super::ExecutionIo,
+    surface: ExecutionSurface,
     sandbox: Option<Arc<crate::governance::SandboxRuntime>>,
 ) {
     for scanned in modules {
@@ -1111,7 +1119,7 @@ fn register_modules_with_io(
         let cli_module = match CliModule::from_scanned(scanned, timeout_ms) {
             Ok(cli_module) => cli_module
                 .with_audit(audit.clone())
-                .with_execution_io(io)
+                .with_surface(surface)
                 .with_sandbox(sandbox.clone()),
             Err(e) => {
                 tracing::warn!(

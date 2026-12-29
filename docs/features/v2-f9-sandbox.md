@@ -17,7 +17,7 @@
 Give selected CLI calls a real operating-system sandbox **without** writing a
 new sandbox runtime. CallPact translates its existing `paths:` policy into the
 arguments of an existing backend, executes the call through one spawn point,
-and records which backend actually ran.
+and records the selected backend and observed launcher status.
 
 The policy layers stay where they are:
 
@@ -42,7 +42,7 @@ operator selects.
 | Modes | `off`, `required`, `auto`; **no `advisory` execution mode** |
 | Fail-closed | unavailable backend, inexpressible policy, missing Docker image, translation error → refuse before spawn under `required`/`auto` |
 | Dry-run | `callpact exec --dry-run` reports the backend, enforcement, launch argv/spec, policy digest and refusal reason |
-| Actual execution | `callpact exec` and PATH shims run through the selected backend. MCP/A2A external routing is reserved for 0.16. |
+| Actual execution | `callpact exec` and PATH shims run through the selected backend. MCP/A2A servers do not use the local sandbox configuration. |
 | Audit | `sandbox_backend`, `sandbox_enforcement`, `sandbox_outcome`, `sandbox_policy_digest`, `sandbox_reason`; `sandbox_probe` governance event |
 | Diagnostics | `callpact sandbox check` (table/JSON), static probe |
 | Contract | `PathPolicy` → `PathSpelling` → `MountPlan` → `LaunchSpec` → `SandboxChild`; one executor spawn |
@@ -181,7 +181,7 @@ becomes `off`.
 
 ## 7. Audit
 
-Every sandboxed execution carries:
+The best-effort execution companion carries the following fields when applicable. See [sandbox outcomes](../sandbox.md) §9.2 for ambiguous exits and spawn failures.
 
 ```text
 sandbox_backend, sandbox_enforcement, sandbox_outcome,

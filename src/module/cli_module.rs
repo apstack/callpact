@@ -7,6 +7,7 @@ use async_trait::async_trait;
 use serde_json::{Map, Value};
 
 use super::executor;
+use super::io::ExecutionSurface;
 use crate::adapter::annotations::WRITES_WITH_KEY;
 use crate::adapter::argv::OpaqueTail;
 use crate::governance::path_guard::AccessMode;
@@ -35,7 +36,7 @@ pub struct CliModuleConfig {
 /// structured output.
 #[derive(Debug)]
 pub struct CliModule {
-    execution_io: super::ExecutionIo,
+    surface: ExecutionSurface,
     fixed_argv: Option<Vec<String>>,
     opaque_tail: Option<OpaqueTail>,
     module_id: String,
@@ -70,7 +71,7 @@ pub(crate) struct PreparedChildren {
 impl CliModule {
     pub fn new(config: CliModuleConfig) -> Self {
         Self {
-            execution_io: super::ExecutionIo::Captured,
+            surface: ExecutionSurface::default(),
             fixed_argv: None,
             opaque_tail: None,
             module_id: config.module_id,
@@ -128,8 +129,17 @@ impl CliModule {
         self
     }
 
-    pub fn with_execution_io(mut self, io: super::ExecutionIo) -> Self {
-        self.execution_io = io;
+    pub fn with_execution_io(self, io: super::ExecutionIo) -> Self {
+        self.with_surface(ExecutionSurface::Hosted(io))
+    }
+
+    pub(super) fn for_local_cli(self) -> Self {
+        let io = self.surface.io();
+        self.with_surface(ExecutionSurface::Local(io))
+    }
+
+    pub(super) fn with_surface(mut self, surface: ExecutionSurface) -> Self {
+        self.surface = surface;
         self
     }
 
@@ -336,7 +346,7 @@ impl CliModule {
     }
 
     fn apply_json_default(&self, inputs: &mut Map<String, Value>) {
-        if self.execution_io != super::ExecutionIo::Captured {
+        if self.surface.io() != super::ExecutionIo::Captured {
             return;
         }
         let Some((name, value)) = self.json_flag.as_deref().and_then(|flag| {
@@ -370,7 +380,7 @@ impl CliModule {
     #[allow(clippy::result_large_err)] // Match the crate-wide ModuleError boundary.
     pub(crate) fn planned_argv(&self, inputs: &Value) -> Result<Vec<String>, ModuleError> {
         let mut args = self.execution_argv(inputs)?;
-        if self.execution_io == super::ExecutionIo::Captured {
+        if self.surface.io() == super::ExecutionIo::Captured {
             if let Some(flag) = self.legacy_json_flag() {
                 args.extend(shell_words::split(flag).unwrap_or_default());
             }
@@ -397,6 +407,19 @@ impl CliModule {
         args.extend(self.command_parts.iter().cloned());
         args.extend(rendered.after_subcommand);
         args
+    }
+
+    #[allow(clippy::result_large_err)] // Preserve the crate-wide ModuleError boundary.
+    fn activate_delegation(
+        &self,
+        ctx: &Context<Value>,
+    ) -> Result<Option<crate::governance::delegation::DelegationHandle>, ModuleError> {
+        let plan = self
+            .children
+            .as_ref()
+            .and_then(|child| child.delegation.as_ref());
+        plan.map(|plan| plan.activate(&self.module_id, &ctx.trace_id, self.audit.as_deref()))
+            .transpose()
     }
 
     /// Record one completed or abandoned run in the governance audit trail.
@@ -644,7 +667,7 @@ impl Module for CliModule {
     }
 
     fn output_schema(&self) -> Value {
-        if self.execution_io != super::ExecutionIo::Captured {
+        if self.surface.io() != super::ExecutionIo::Captured {
             return serde_json::json!({"type":"object","properties":{"io":{"const":"passthrough"},"exit_code":{"type":"integer"},"trace_id":{"type":"string"},"duration_ms":{"type":"integer"}},"required":["io","exit_code"]});
         }
         self.output_schema.clone()
@@ -735,28 +758,18 @@ impl Module for CliModule {
         );
 
         let start = std::time::Instant::now();
-        let args = self.execution_argv(&inputs)?;
+        let args = self.planned_argv(&inputs)?;
         // The SDK's approval gate and the live argv/path checks have run.
         // Keep the activated scope alive only for this execution future.
-        let grant = match self
-            .children
-            .as_ref()
-            .and_then(|children| children.delegation.as_ref())
-        {
-            Some(plan) => {
-                Some(plan.activate(&self.module_id, &ctx.trace_id, self.audit.as_deref())?)
-            }
-            None => None,
-        };
+        let grant = self.activate_delegation(ctx)?;
         let mut sandbox_outcome = None;
 
-        let output = match super::io::execute(
+        let result = super::io::execute(
             &self.binary_path,
             &args,
-            self.legacy_json_flag(),
             self.timeout_ms,
             self.max_output_bytes,
-            self.execution_io,
+            self.surface,
             self.sandbox.as_deref(),
             &self.module_id,
             super::io::LocalEnvironment {
@@ -768,19 +781,14 @@ impl Module for CliModule {
             },
             &mut sandbox_outcome,
         )
-        .await
-        {
-            Ok(output) => output,
-            Err(e) => {
-                let elapsed_ms = start.elapsed().as_millis() as u64;
-                return Err(self
-                    .abandon_run(e, ctx, elapsed_ms, sandbox_outcome.as_ref())
-                    .await);
-            }
-        };
-
+        .await;
         let duration_ms = start.elapsed().as_millis() as u64;
-        Ok(self.finish_execution(output, ctx, duration_ms).await)
+        match result {
+            Ok(output) => Ok(self.finish_execution(output, ctx, duration_ms).await),
+            Err(error) => Err(self
+                .abandon_run(error, ctx, duration_ms, sandbox_outcome.as_ref())
+                .await),
+        }
     }
 }
 
