@@ -74,7 +74,12 @@ jobs:
       - name: Build
         run: make build
 
+      - name: Prepare Docker sandbox integration test
+        run: docker pull alpine:3.20
+
       - name: Run tests
+        env:
+          CALLPACT_TEST_REQUIRE_DOCKER: "1"
         # The compiled-interface CLI gate runs without an external corpus.
         # Corpus-dependent coverage is mandatory in the matrix job below.
         run: make test test-scripts

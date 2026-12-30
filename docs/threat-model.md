@@ -757,9 +757,10 @@ describes the shipped stdin and shim boundaries:
   consulting `PATH`, so no shim can sit in front of them and nothing at the
   point of use distinguishes a governed command from an ungoverned one.
 - **A shim is bypassable by absolute path.** `/bin/ls` is not a `PATH`
-  lookup. This is §5.1 applied locally: against a human the shim is an audit
-  trail, not enforcement; it is a real boundary only where `PATH` and the
-  filesystem are controlled externally (a container, a CI runner image).
+  lookup. Even in a container or CI runner, controlling the initial `PATH`
+  does not establish exclusive dispatch. Verify that independent host or OS
+  controls prevent the caller from accessing the protected resource directly.
+  See the [F8 feasibility decision](features/v2-f8-local-execution.md#24-feasibility-decision).
 - **A host pre-tool hook is fail-open and rewrites only simple commands.**
   `callpact hook claude` can deny a `Bash` call and rewrite a simple external
   command to `callpact sh -c '<command>'`, but Claude Code treats a hook that

@@ -405,7 +405,7 @@ fn test_governed_exec_audit_unavailable_after_execution_warns_against_blind_retr
         let fixture = Fixture::allowed(&format!("{BREAK_AUDIT}\n{end}"));
         let output = fixture
             .exec(false)
-            .env("CALLPACT_TIMEOUT", "1")
+            .env("CALLPACT_TIMEOUT", if timed_out { "3" } else { "30" })
             .args(["--error-format", "json"])
             .output()
             .unwrap();
@@ -587,7 +587,7 @@ fn test_sandbox_timeout_does_not_claim_confinement() {
         fixture.sandbox("sandbox-exec", launch);
         fixture
             .exec(false)
-            .env("CALLPACT_TIMEOUT", "1")
+            .env("CALLPACT_TIMEOUT", "3")
             .assert()
             .failure();
         assert_eq!(

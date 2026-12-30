@@ -107,6 +107,11 @@ shims) is implemented with explicit native grammar and stdin capabilities, PATH 
 propagation. The current verified BSD pilot covers cat/head/ls; other overlays
 need an order-independence review before admission.
 
+The [v0.20.0 feasibility review](v2-f8-local-execution.md#24-feasibility-decision)
+closed without a live pilot. The decision rules out replacing host permissions
+or relying on shims to reduce approval prompts. Both local execution stages
+remain available.
+
 ### Phase 6: Sandbox delegation (F9)
 Opt-in per-module confinement for the modules named in `sandbox.modules`.
 `docs/sandbox.md` owns the contract; `callpact sandbox check` reports the selected

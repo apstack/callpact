@@ -11,3 +11,8 @@
 [env]
 NO_PROXY = "127.0.0.1,localhost,::1"
 no_proxy = "127.0.0.1,localhost,::1"
+
+# Concurrent CLI fixtures compete for process startup time on many-core hosts.
+# Keep the default consistent across cargo test, hooks and CI. Callers can
+# override it with RUST_TEST_THREADS or --test-threads for stress runs.
+RUST_TEST_THREADS = "4"

@@ -6,7 +6,7 @@
 | **Priority** | P1 (Surface) |
 | **Status** | Stages 1 and 2 implemented. Module JSON, native `exec`, governance preflight and optional PATH shims share the executor. The v0.20.0 feasibility review ruled out mandatory cross-harness shell governance and replacement of native approvals. F8 covers explicitly invoked structured operations and optional best-effort shims. |
 | **Dependencies** | F2 (Module Executor), F5 (Governance) |
-| **Depended On By** | None yet |
+| **Depended On By** | [F9 (Sandbox Delegation)](v2-f9-sandbox.md) |
 | **New Files** | `src/cli/exec.rs`, `src/cli/exec/native.rs`, `src/cli/local.rs`, `src/cli/env.rs`, `src/cli/shim.rs`, `src/adapter/argv.rs`, `src/module/io.rs`, `src/runtime_path.rs` |
 | **Modified Files** | `src/cli/mod.rs`, `src/module/executor.rs`, `src/module/cli_module.rs`, `src/module/registry.rs` |
 
@@ -88,14 +88,32 @@ false.
 shims; plain `command cat` still searches the active PATH. `builtin` selects a
 shell builtin, whose execution is already outside shim coverage.
 
-The honest reading:
+Shims can catch mistakes and record calls that reach them. In CI or a
+container, any guarantee that a caller cannot invoke the underlying program
+directly must come from independently enforced access controls. Verify those
+controls with the caller's actual privileges.
 
-- Against a **human**, the shim provides an audit trail, a consistent policy
-  view, and protection against mistakes -- not enforcement.
-- Against an **agent or CI job whose `PATH` and filesystem are controlled
-  externally** (a container, a runner image, a sandbox profile), the shim is a
-  real boundary for external commands, because bypassing it requires naming an
-  absolute path the environment does not provide.
+### 2.4 Feasibility decision
+
+The v0.20.0 review closed on 2026-12-29 with a **No-Go** for replacing daily
+host permissions or starting a prompt-reduction pilot. Keep host Deny and Ask
+rules and OS sandboxes enabled. Use explicit, reviewed operations on controlled
+installations and treat PATH shims as optional.
+
+- **Approval timing.** On the tested Codex path, native review preceded shim
+  dispatch. Antigravity could rewrite a command before review, but the study
+  could not establish which command the host ultimately reviewed or whether
+  all mandatory decisions survived the rewrite.
+- **Coverage.** None of the 51 Antigravity requests that waited for approval
+  passed the four-command preflight screen. In separate synthetic tests,
+  10 of 18 commands ran outside shim governance despite a configured denial.
+  These controls do not estimate a real-world bypass rate.
+- **Adoption.** Eight tasks finished and ten were skipped. No live trial ran.
+  Cross-host policy portability, sustained use and time savings remain unproven.
+
+Reopen the pilot only with evidence of recurring eligible requests and an
+independently protected route that preserves host decisions and records
+complete outcomes.
 
 ---
 
@@ -414,8 +432,7 @@ without the assertion cannot request inherited stdin through the I/O API.
 ### 8.2 Shell coverage
 
 Builtins, aliases, functions and absolute paths can bypass PATH lookup.
-For a human this is an audit and mistake guard. Enforcement requires externally
-controlled PATH and filesystem access. The [threat model §5.11](../threat-model.md#511-local-execution-and-the-remaining-stage-2-boundaries)
+A controlled PATH alone cannot enforce exclusive access. The [threat model §5.11](../threat-model.md#511-local-execution-and-the-remaining-stage-2-boundaries)
 documents these permanent limits with the shipped feature.
 
 ### 8.3 Embedded child commands
@@ -519,6 +536,19 @@ published synthetic corpus, not a general refusal rate or corpus-wide equivalenc
 never benchmarks destructive operations. The approximate 15 ms overhead is
 acceptable for this bounded pilot; larger binding sets and frequent short calls
 need their own measurements.
+
+### Cancellation evidence
+
+The feasibility study used CallPact 0.19.0. A foreground terminal interrupt
+stopped both parent and child in three native argv and three module JSON
+trials. All six logs contained only intent, even though the child had started.
+These trials covered a FIFO read in a private terminal on arm64 macOS.
+
+Starting with 0.20.0, local Unix child waits handle SIGINT so final auditing
+can finish. The regression test in
+`tests/execution_audit_consistency.rs` signals the parent directly.
+It does not reproduce the foreground group experiment or establish GUI cancellation behavior. See the
+[audit trail guidance](../user-manual.md#92-audit-trail) for incomplete records.
 
 ## 11. Deferred work
 

@@ -3446,17 +3446,42 @@ fn test_exec_runs_selected_unmanaged_module_through_bwrap() {
     assert!(audit.contains("\"sandbox_outcome\":\"applied\""), "{audit}");
 }
 
+// Docker Desktop resolves the daemon through the caller's context. Keep
+// CallPact's HOME isolated without changing that context between the image
+// check and the actual sandbox launch.
+fn docker_config_dir() -> PathBuf {
+    let config = std::env::var_os("DOCKER_CONFIG")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").expect("HOME")).join(".docker"));
+    std::path::absolute(config).expect("absolute Docker config directory")
+}
+
+fn docker_image_available(fixture: &Fixture, config: &Path) -> bool {
+    let probe = std::process::Command::new("docker")
+        .env("HOME", fixture.home.path())
+        .env("PATH", without_shim_dir())
+        .env("DOCKER_CONFIG", config)
+        .current_dir(fixture.home.path())
+        .args(["image", "inspect", "--format", "{{.Id}}", "alpine:3.20"])
+        .output();
+    if !probe.as_ref().is_ok_and(|output| output.status.success()) {
+        assert!(
+            std::env::var_os("CALLPACT_TEST_REQUIRE_DOCKER").is_none(),
+            "Docker with alpine:3.20 is required: {probe:?}"
+        );
+        return false;
+    }
+    true
+}
+
 #[test]
 fn test_exec_runs_docker_no_access_when_available() {
-    if which::which("docker").is_err()
-        || !std::process::Command::new("docker")
-            .args(["image", "inspect", "--format", "{{.Id}}", "alpine:3.20"])
-            .status()
-            .is_ok_and(|status| status.success())
-    {
+    let fixture = Fixture::new();
+    let config = docker_config_dir();
+    if !docker_image_available(&fixture, &config) {
         return;
     }
-    let fixture = Fixture::new();
     let apexe_dir = fixture.home.path().join(".callpact");
     std::fs::create_dir_all(&apexe_dir).unwrap();
     let secret = fixture.home.path().join("secret");
@@ -3471,6 +3496,7 @@ fn test_exec_runs_docker_no_access_when_available() {
     .unwrap();
     let output = fixture
         .command()
+        .env("DOCKER_CONFIG", config)
         .args([
             "exec",
             "--unmanaged",
@@ -3482,6 +3508,7 @@ fn test_exec_runs_docker_no_access_when_available() {
         ])
         .output()
         .expect("docker sandbox");
+    assert!(output.status.success(), "Docker sandbox failed: {output:?}");
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(!stdout.contains("secret-content"), "{stdout}");
     let audit = std::fs::read_to_string(fixture.home.path().join(".callpact/audit.jsonl"))

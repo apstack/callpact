@@ -43,11 +43,12 @@ the same executor for schema validation, configured ACLs and auditing.
 structured CLI and HTTP operations (via `callpact exec`, MCP, or A2A) where the
 caller or host routes work through CallPact. Optional PATH shims, `callpact sh`,
 `--locked`, and host `PreToolUse` hooks provide best-effort routing and auditing
-for reached external commands — they are **not** a mandatory shell sandbox, do
-not guarantee that every shell command enters CallPact, and do **not** replace
-native host permission systems or reduce native approval prompts. Keep native
-host Deny/Ask rules and OS sandboxes intact. See the
-[Threat Model](docs/threat-model.md) for the full boundary.
+for external commands that reach CallPact. They cannot guarantee coverage of
+every shell command or enforce a mandatory sandbox. Keep native host
+Deny/Ask rules and OS sandboxes intact. The
+[F8 feasibility review](docs/features/v2-f8-local-execution.md#24-feasibility-decision)
+found no basis for replacing host permissions or promising fewer approval
+prompts. See the [Threat Model](docs/threat-model.md) for the full boundary.
 
 ### Choose your entry point
 

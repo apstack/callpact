@@ -2334,8 +2334,9 @@ rather than `Z`:
   A signal sent only to the parent PID may then leave the child running.
   A captured call briefly drains output before dropping an interrupted wait. Servers and
   embedded executors retain their own signal handling. A hard kill, crash,
-  outer cancellation or failed write may still leave only intent. Missing
-  outcomes cannot establish that no work took place.
+  outer cancellation or failed write may still leave only intent. If an
+  `audit_id` has only an `intent` record, the child may already have started.
+  Check the target system for effects before retrying the operation.
 
 - **`caller_id` is the authenticated principal**, or `@external` for an
   unauthenticated inbound request (apcore's canonical name for one). It is

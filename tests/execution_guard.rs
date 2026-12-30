@@ -12,7 +12,10 @@ use tempfile::TempDir;
 
 fn write_slow_binding(dir: &Path, script: &Path) -> PathBuf {
     let marker = dir.join("dispatches.log");
-    let body = format!("echo started >> {}\nexec sleep 5", marker.to_str().unwrap());
+    let body = format!(
+        "echo started >> {}\nexec sleep 15",
+        marker.to_str().unwrap()
+    );
     std::fs::write(script, format!("#!/bin/sh\n{body}\n")).unwrap();
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(script, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -45,7 +48,8 @@ fn options<'a>(dir: &'a Path, audit: Option<&'a Path>) -> ExecutorOptions<'a> {
     ExecutorOptions {
         bindings_dir: Some(dir),
         bindings_pattern: None,
-        timeout_ms: 1500,
+        // Allow the shell to write its dispatch marker before the deadline.
+        timeout_ms: 3_000,
         acl_path: None,
         filter: ModuleFilter::default(),
         audit_path: audit,
@@ -113,7 +117,6 @@ async fn test_no_retry_driver_and_timeout_attempt_is_never_redispatched() {
     let marker = write_slow_binding(dir.path(), &script);
     let audit = dir.path().join("audit.jsonl");
     let mut opts = options(dir.path(), Some(&audit));
-    opts.timeout_ms = 2_500;
     opts.enable_retry = true;
     opts.enable_circuit_breaker = false;
     let executor = build_executor(&opts).expect("executor should build");
@@ -198,6 +201,8 @@ async fn test_enable_retry_flag_is_inert_and_dispatch_count_is_identical() {
             .write(&[module], dir.path(), false)
             .unwrap();
         let mut opts = options(dir.path(), None);
+        // This case tests a normal exit, so only guard against a hung child.
+        opts.timeout_ms = 30_000;
         opts.enable_retry = retry_enabled;
         opts.enable_circuit_breaker = false;
         let executor = build_executor(&opts).expect("executor should build");
