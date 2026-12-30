@@ -3502,7 +3502,9 @@ fn test_exec_runs_docker_no_access_when_available() {
             "--unmanaged",
             "allow",
             "--",
-            "sh",
+            // Docker uses the resolved host path as its entrypoint. Alpine
+            // provides /bin/sh even when the host finds sh in /usr/bin.
+            "/bin/sh",
             "-c",
             "cat secret",
         ])
