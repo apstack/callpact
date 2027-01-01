@@ -8,7 +8,7 @@ locally, and serves CLI and imported OpenAPI operations through MCP and A2A.
 Configured access controls, approval checks and audit records accompany the
 execution path.
 
-**Version:** 0.20.0
+**Version:** 0.21.0
 
 **Status:** CLI discovery, initialization, binding/Skill generation, local
 module execution, reviewed native argv and PATH shims, MCP/A2A serving, OpenAPI
@@ -49,8 +49,12 @@ modules use shared schema validation, configured ACLs and auditing, but not CLI
 filesystem checks. HTTP import is unavailable to local exec/shims. Normal
 execution is not OS-sandboxed unless the module is selected in
 [`docs/sandbox.md`](sandbox.md); 0.15.0 implements opt-in delegation for the
-selected modules. The current native BSD
-pilot covers cat/head/ls; builtins and absolute paths can bypass PATH shims.
+selected modules. Native routes include BSD cat/head/ls, BSD and GNU
+find/grep/sed and selected macOS builds of rg, fd, git, gh, cargo, npm,
+docker, kubectl and curl. Coverage depends on the installed corpus.
+`find` parses expressions and scopes approval to actions. The default ACL
+still denies destructive and open-world routes. Builtins and absolute paths
+can bypass PATH shims.
 
 A command that embeds another program's argv (`find . -exec rm {} \;`) is
 refused by default. `child_exec.mode: analyze` resolves the child to its own
@@ -245,7 +249,7 @@ Additional: ParserPipeline, SubcommandDiscovery, ScanCache, ToolResolver, progra
 ## Tool Overlays & Variant Detection (v0.4.0, extended in v0.5.0)
 
 - **Variant detection**: every scan probes the binary (`<binary> --version`) and classifies it as `bsd`, `gnu`, `apple`, `busybox` or `unknown`, surfaced as `ScannedCLITool.variant`. Same command name, different implementation (macOS `/bin/ls` vs. Homebrew GNU `ls`) now yields different, correct results instead of one overwriting the other in cache.
-- **Curated overlays**: a reviewed description of one `(command, variant, version_range)`, matched by `probe` > `platform` + `binary_globs` > `platform` alone. `mode: authoritative` replaces the scan surface; `mode: merge` overrides matching flags on top of the scan. **CallPact ships none**: the corpus is the [cli-permissions](https://github.com/aiperceivable/cli-permissions) repository, read through `overlay_dirs`, `~/.callpact/overlays/*.{json,yaml}`, `callpact scan --overlay <PATH>`, or one of the packaged locations searched by default. Format defined by [`tool-overlay.schema.json`](https://github.com/aiperceivable/cli-permissions/blob/main/schemas/tool-overlay.schema.json), which lives with the corpus. That schema still pins `1.0`/`1.1`; `commands[]` and `global_flags` at `schema_version: "2.0"` are a preview this build accepts ahead of the schema. See [`docs/overlays.md`](overlays.md) for the authoring/verification procedure.
+- **Curated overlays**: a reviewed description of one `(command, variant, version_range)`, matched by `probe` > `platform` + `binary_globs` > `platform` alone. `mode: authoritative` replaces the scan surface; `mode: merge` overrides matching flags on top of the scan. **CallPact ships none**: the corpus is the [cli-permissions](https://github.com/aiperceivable/cli-permissions) repository, read through `overlay_dirs`, `~/.callpact/overlays/*.{json,yaml}`, `callpact scan --overlay <PATH>`, or one of the packaged locations searched by default. Format defined by [`tool-overlay.schema.json`](https://github.com/aiperceivable/cli-permissions/blob/main/schemas/tool-overlay.schema.json), which lives with the corpus. Format 2.0 adds explicit `commands[]` and `global_flags` alongside flat 1.x files. See [`docs/overlays.md`](overlays.md) for the authoring/verification procedure.
 - **Per-route grammar trust** (v0.10.0): `metadata.grammar` is stamped on every binding, `reviewed` only when every flag the route can emit, globals included, came from a curated overlay and `scanned` otherwise. Native `callpact exec` and `Verified` shims admit reviewed routes only; bindings written before the stamp fall back to `shim_contract.authoritative`. See the [threat model](threat-model.md).
 - **Provenance requirement**: an overlay at `confidence: verified` must record how it was checked (platform, version, source document, date); the schema rejects a `verified` overlay without it.
 - **Per-flag confidence/sources**: every `ScannedFlag` records source evidence capped at `high`; runtime `verified` module confidence is earned by explicit cases with matching digests. `callpact verify --record` persists case evidence and invalidates stale binding, binary and case-file fingerprints. Dry-run and private-CLI cases require OS isolation; see [verification](verification.md).
@@ -277,8 +281,8 @@ existing policy and custom/edited bindings, and reports fallback coverage.
 ## Scope and remaining work
 
 - **Broader native command coverage** — Requires matching reviewed grammar and
-  explicit stdin/bundling capabilities. Scanner coverage alone does not make a
-  command eligible for native argv or PATH shims.
+  explicit support for short bundles. Managed native calls inherit stdin.
+  Scanner coverage alone does not qualify a route for reviewed execution.
 - **Session daemon** — Deferred F8 stage; current shims invoke the CallPact process
   for each command. See [F8](features/v2-f8-local-execution.md) for measurements.
 - **Normal execution sandboxing** — 0.15.0 implements opt-in delegation for

@@ -4,7 +4,7 @@ use apcore_kit::core::{ErrorCode, ModuleError};
 use apcore_kit::toolkit::{ScannedModule, Verifier, WriteResult, YAMLVerifier, YAMLWriter};
 
 /// Version of CallPact's argv and governance schema contract.
-pub(crate) const SCAN_FORMAT_VERSION: u64 = 3;
+pub(crate) const SCAN_FORMAT_VERSION: u64 = 4;
 
 pub(crate) fn has_current_scan_format(module: &ScannedModule) -> bool {
     module

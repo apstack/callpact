@@ -77,7 +77,7 @@ bindings:
     extra: {{}}
   examples: []
   metadata:
-    apexe_scan_format: 3
+    apexe_scan_format: 4
     # A current binding carries the per-route grammar stamp; without it the
     # route is `legacy` (admitted like a scanned one, never reviewed -- #47).
     grammar: reviewed

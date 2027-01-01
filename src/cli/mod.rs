@@ -33,6 +33,7 @@ pub use setup::SetupArgs;
 pub use sh::{is_entry_invocation, run_entry, ShArgs};
 pub use verify::VerifyArgs;
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
@@ -356,15 +357,10 @@ pub struct ScanArgs {
     #[arg(long)]
     pub verify: bool,
 
-    /// Delete scan-generated bindings for the scanned tools that this run did
-    /// not write.
+    /// Delete obsolete generated bindings for every successfully scanned tool.
     ///
-    /// `scan` never removed anything, so a route an overlay no longer declares
-    /// kept its binding file and stayed in `callpact list` — the declared surface
-    /// was true at scan time and false on disk. Only files this build generated
-    /// (`metadata.generated_by` starts with `callpact ` or `apexe `) and that belong to a tool
-    /// scanned in this run are considered, so a hand-authored binding is never
-    /// touched.
+    /// By default only tools with a matching overlay retire old routes, keeping
+    /// their files in a recovery directory. Handwritten bindings are excluded.
     #[arg(long)]
     pub prune: bool,
 
@@ -403,6 +399,171 @@ pub(crate) fn load_all_modules(
     )?)
 }
 
+/// Only an explicit --prune discards files. Older scans have no ownership
+/// digest, so keep their bytes outside the loader's non-recursive search.
+enum StaleBindings {
+    Blocked {
+        variant: crate::models::ToolVariant,
+        binary: Option<String>,
+    },
+    Archive,
+    Refresh,
+    Delete,
+}
+
+impl StaleBindings {
+    fn retire(
+        &self,
+        directory: &std::path::Path,
+        tools: &BTreeSet<String>,
+        kept: &BTreeSet<&str>,
+    ) -> anyhow::Result<BTreeSet<String>> {
+        let mut retired = BTreeSet::new();
+        if tools.is_empty() || !directory.try_exists()? {
+            return Ok(retired);
+        }
+        // Do not parse unrelated files. An invalid binding for another command
+        // must not prevent a narrower overlay from taking effect.
+        let segments: BTreeSet<_> = tools
+            .iter()
+            .map(|name| crate::adapter::converter::sanitize_id_segment(name))
+            .collect();
+        let mut recovery = None;
+        for entry in std::fs::read_dir(directory)? {
+            let entry = entry?;
+            let filename = entry.file_name();
+            let Some(id) = filename
+                .to_str()
+                .and_then(|s| s.strip_suffix(".binding.yaml"))
+            else {
+                continue;
+            };
+            let segment = id.strip_prefix("cli.").and_then(|s| s.split('.').next());
+            if !segment.is_some_and(|name| segments.contains(name))
+                || kept.contains(id)
+                || !entry.file_type()?.is_file()
+            {
+                continue;
+            }
+            let path = entry.path();
+            let modules = crate::output::loader::load_binding_file(&path)?;
+            let [module] = modules.as_slice() else {
+                continue;
+            };
+            if module.module_id != id || !self.can_retire(module, tools) {
+                continue;
+            }
+            self.retire_file(&path, &mut recovery)?;
+            retired.insert(id.to_string());
+        }
+        Ok(retired)
+    }
+
+    fn retire_file(
+        &self,
+        path: &std::path::Path,
+        recovery: &mut Option<PathBuf>,
+    ) -> anyhow::Result<()> {
+        if matches!(self, Self::Delete) {
+            std::fs::remove_file(path)?;
+            tracing::info!(path = %path.display(), "Pruned obsolete binding");
+            return Ok(());
+        }
+        let directory = path
+            .parent()
+            .ok_or_else(|| anyhow::anyhow!("Missing binding directory"))?;
+        let filename = path
+            .file_name()
+            .ok_or_else(|| anyhow::anyhow!("Missing binding filename"))?;
+        let folder = match recovery {
+            Some(folder) => folder,
+            None => recovery.insert(
+                tempfile::Builder::new()
+                    .prefix(".retired-")
+                    .tempdir_in(directory)?
+                    .keep(),
+            ),
+        };
+        std::fs::rename(path, folder.join(filename))?;
+        tracing::warn!(path = %path.display(), recovery = %folder.display(), "Archived obsolete binding");
+        Ok(())
+    }
+
+    fn can_retire(
+        &self,
+        module: &apcore_kit::toolkit::ScannedModule,
+        tools: &BTreeSet<String>,
+    ) -> bool {
+        let tool = module
+            .metadata
+            .get("command_path")
+            .and_then(|path| path[0].as_str());
+        let generated = module
+            .metadata
+            .get("generated_by")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|name| name.starts_with("callpact ") || name.starts_with("apexe "));
+        if !generated || !tool.is_some_and(|name| tools.contains(name)) {
+            return false;
+        }
+        match self {
+            Self::Blocked { variant, binary } => {
+                let recorded = module
+                    .metadata
+                    .get("binary_path")
+                    .and_then(|value| value.as_str());
+                let same_binary = match (recorded, binary.as_deref()) {
+                    (Some(old), Some(current)) => {
+                        old == current
+                            || std::fs::canonicalize(old).is_ok_and(|path| {
+                                std::fs::canonicalize(current).is_ok_and(|other| path == other)
+                            })
+                    }
+                    _ => false,
+                };
+                let same_variant = module
+                    .metadata
+                    .get("variant")
+                    .is_none_or(|name| name == variant.as_str());
+                (same_variant || same_binary)
+                    && (!init::has_owner(module) || init::is_owned(module))
+            }
+            Self::Refresh => init::is_owned(module),
+            Self::Archive => !init::has_owner(module) || init::is_owned(module),
+            Self::Delete => true,
+        }
+    }
+}
+
+/// An incompatible declaration is an explicit coverage refusal. Ordinary
+/// discovery errors still leave previously generated bindings untouched.
+fn archive_blocked(
+    directory: &std::path::Path,
+    failures: &[crate::scanner::ScanFailure],
+) -> anyhow::Result<BTreeSet<String>> {
+    let mut retired = BTreeSet::new();
+    for failure in failures {
+        if let Some(variant) = failure.blocked_variant {
+            let command = std::path::Path::new(&failure.tool)
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or(&failure.tool);
+            retired.extend(
+                StaleBindings::Blocked {
+                    variant,
+                    binary: failure.blocked_binary.clone(),
+                }
+                .retire(
+                    directory,
+                    &BTreeSet::from([command.to_string()]),
+                    &BTreeSet::new(),
+                )?,
+            );
+        }
+    }
+    Ok(retired)
+}
+
 impl ScanArgs {
     pub fn execute(self, config: &CallPactConfig) -> anyhow::Result<()> {
         if !self.dry_run && self.overlay.is_none() {
@@ -416,6 +577,10 @@ impl ScanArgs {
         }
         let outcome = orchestrator.scan(&self.tools, self.no_cache, self.depth);
 
+        if !self.dry_run {
+            let directory = self.output_dir.as_deref().unwrap_or(&config.bindings_dir);
+            archive_blocked(directory, &outcome.failures)?;
+        }
         // Nothing scanned means there is nothing to write, and writing an empty
         // ACL over a good one would be worse than doing nothing.
         if outcome.is_total_failure() {
@@ -439,9 +604,7 @@ impl ScanArgs {
         // a non-zero exit, not a swallowed warning — otherwise `callpact scan`
         // reports success with no bindings (or, worse, no ACL policy) written.
         self.write_bindings(&modules, &output_dir)?;
-        if self.prune {
-            self.prune_stale_bindings(&modules, &output_dir, &Self::scanned_tool_names(&outcome))?;
-        }
+        self.retire_bindings(&outcome, &modules, &output_dir)?;
         self.write_acl(&modules, config)?;
         self.write_skills(&modules)?;
         let scanned_count = outcome.tools.len();
@@ -453,6 +616,34 @@ impl ScanArgs {
             self.tools.len(),
             &output_dir,
         )
+    }
+
+    fn retire_bindings(
+        &self,
+        outcome: &crate::scanner::ScanOutcome,
+        modules: &[apcore_kit::toolkit::ScannedModule],
+        directory: &std::path::Path,
+    ) -> anyhow::Result<()> {
+        if self.dry_run {
+            return Ok(());
+        }
+        let tools = outcome
+            .tools
+            .iter()
+            .filter(|tool| self.prune || tool.overlay.is_some())
+            .map(|tool| tool.name.clone())
+            .collect();
+        let kept = modules
+            .iter()
+            .map(|module| module.module_id.as_str())
+            .collect();
+        let action = if self.prune {
+            StaleBindings::Delete
+        } else {
+            StaleBindings::Archive
+        };
+        action.retire(directory, &tools, &kept)?;
+        Ok(())
     }
 
     /// Fail the command when some requested tools could not be scanned.
@@ -483,13 +674,6 @@ impl ScanArgs {
         ))
     }
 
-    /// The tool names a scan run covered, for `--prune`.
-    fn scanned_tool_names(
-        outcome: &crate::scanner::ScanOutcome,
-    ) -> std::collections::BTreeSet<String> {
-        outcome.tools.iter().map(|tool| tool.name.clone()).collect()
-    }
-
     /// One `  tool: reason` line per failure, in the order they were requested.
     fn render_failures(failures: &[crate::scanner::ScanFailure]) -> String {
         failures
@@ -497,87 +681,6 @@ impl ScanArgs {
             .map(|failure| format!("  {}: {}", failure.tool, failure.error))
             .collect::<Vec<_>>()
             .join("\n")
-    }
-
-    /// Remove scan-generated bindings for scanned tools that this run did not
-    /// rewrite.
-    ///
-    /// `scan` never removed anything, so a route a curated overlay no longer
-    /// declares kept its binding file: the declared surface was true at scan
-    /// time and false on disk. Only files this build generated
-    /// (`metadata.generated_by` starts with `callpact ` or `apexe `) and that belong to a tool
-    /// scanned in this run are considered, so a hand-authored binding survives.
-    fn prune_stale_bindings(
-        &self,
-        written: &[apcore_kit::toolkit::ScannedModule],
-        output_dir: &std::path::Path,
-        tools: &std::collections::BTreeSet<String>,
-    ) -> anyhow::Result<()> {
-        if self.dry_run || tools.is_empty() {
-            return Ok(());
-        }
-        let mut paths: std::collections::BTreeMap<String, std::path::PathBuf> =
-            std::collections::BTreeMap::new();
-        for entry in std::fs::read_dir(output_dir)? {
-            let path = entry?.path();
-            let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
-                continue;
-            };
-            if let Some(module_id) = name.strip_suffix(".binding.yaml") {
-                paths.insert(module_id.to_string(), path);
-            }
-        }
-        let kept: std::collections::BTreeSet<&str> = written
-            .iter()
-            .map(|module| module.module_id.as_str())
-            .collect();
-        let existing = crate::output::load_modules_from_dir(output_dir, None)
-            .map_err(|error| anyhow::anyhow!("Failed to read {}: {error}", output_dir.display()))?;
-        let mut pruned: Vec<String> = Vec::new();
-        for module in existing {
-            if kept.contains(module.module_id.as_str()) {
-                continue;
-            }
-            let tool = module
-                .metadata
-                .get("command_path")
-                .and_then(|path| path.as_array())
-                .and_then(|path| path.first())
-                .and_then(|name| name.as_str());
-            if tool.is_none_or(|tool| !tools.contains(tool)) {
-                continue;
-            }
-            let generated_here = module
-                .metadata
-                .get("generated_by")
-                .and_then(serde_json::Value::as_str)
-                .is_some_and(|producer| {
-                    producer.starts_with("callpact ") || producer.starts_with("apexe ")
-                });
-            if !generated_here {
-                tracing::warn!(
-                    module_id = %module.module_id,
-                    "Kept a binding this build did not generate"
-                );
-                continue;
-            }
-            let Some(path) = paths.get(&module.module_id) else {
-                continue;
-            };
-            std::fs::remove_file(path)
-                .map_err(|error| anyhow::anyhow!("Failed to prune {}: {error}", path.display()))?;
-            pruned.push(module.module_id);
-        }
-        for module_id in &pruned {
-            tracing::info!(module_id = %module_id, "Pruned a binding this scan no longer declares");
-        }
-        if !pruned.is_empty() {
-            println!(
-                "Pruned {} binding(s) this scan no longer declares.",
-                pruned.len()
-            );
-        }
-        Ok(())
     }
 
     pub(super) fn write_bindings(
@@ -689,6 +792,7 @@ impl ScanArgs {
             &acl_path,
             modules,
             crate::governance::PolicyProfile::Developer,
+            None,
         )
         .map_err(|e| anyhow::anyhow!("Failed to write ACL: {e}"))?;
         Ok(())
@@ -2508,11 +2612,10 @@ mod tests {
             .write(&modules, dir.path(), false)
             .unwrap();
 
-        let mut args = scan_args(false);
-        args.prune = true;
-        let kept = [module("cli.git.status", "git", true)];
-        let tools = std::collections::BTreeSet::from(["git".to_string()]);
-        args.prune_stale_bindings(&kept, dir.path(), &tools)
+        let kept = BTreeSet::from(["cli.git.status"]);
+        let tools = BTreeSet::from(["git".to_string()]);
+        StaleBindings::Delete
+            .retire(dir.path(), &tools, &kept)
             .unwrap();
 
         let remaining: Vec<String> = std::fs::read_dir(dir.path())

@@ -8,8 +8,8 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.20.0 |
-| **Date** | 2026-12-29 |
+| **Version** | 0.21.0 |
+| **Date** | 2027-01-01 |
 | **Platform** | macOS / Linux |
 
 ---
@@ -48,7 +48,7 @@ Choose a surface according to the work:
 | Work | Surface |
 |---|---|
 | Prepare and inspect installed CLI coverage | `init`, `list --verbose`; `scan` for custom tools |
-| Run CLI tools from Claude Code, Codex, pi or OpenCode | [Shell or hook integration](agent-shell.md), with the [Agent Skill](agent-skill.md) as an explicit `exec` fallback |
+| Run CLI tools from Claude Code, Antigravity, Codex, pi or OpenCode | [Shell or hook integration](agent-shell.md), with the [Agent Skill](agent-skill.md) as an explicit `exec` fallback |
 | Execute locally with structured input/output | `exec <MODULE_ID>` with inline, file or stdin JSON |
 | Activate eligible external-command PATH shims | `env --enable`; diagnose with `env --check` |
 | Expose CLI modules and optional HTTP operations | `serve` for MCP; `a2a` for A2A; add `--openapi` for HTTP import |
@@ -142,7 +142,7 @@ callpact scan <TOOLS>... [OPTIONS]
 | `--format <FMT>` | `table` | Output format: `json`, `yaml`, or `table` |
 | `--skills-dir <DIR>` | - | Also write a Claude Skill (`SKILL.md`) per module under `<DIR>/.claude/skills/<module_id>/` |
 | `--overlay <PATH>` | - | Load one explicit curated overlay file (JSON/YAML). See [§6.5 Tool Overlays](#65-tool-overlays) |
-| `--prune` | off | Delete scan-generated bindings for the scanned tools that this run did not write. Only files with the existing `apexe ` prefix in `metadata.generated_by` are considered |
+| `--prune` | off | Delete obsolete generated bindings for all successfully scanned tools, including tools without overlays. Recognizes both `callpact ` and `apexe ` producers. |
 | `--write-acl` | off | Deprecated. Refresh the policy's destructive and open-world denials after scanning, writing a starter policy only when none exists. `scan` writes bindings, not policy: use `callpact acl init` and `callpact acl sync` |
 | `--verify` | off | Fail the command when a written binding does not verify. The YAML verifier runs either way; without this a failure is a warning and the scan still exits 0 |
 | `--dry-run` | off | Report what would be written — bindings and skills, plus the policy only with the deprecated `--write-acl` — without creating or overwriting anything |
@@ -162,6 +162,14 @@ the global timeout; use `callpact init` for normal setup under the configured ti
 Use `callpact init --format json` to inspect sources and identities, and
 `callpact init --refresh` to update rules and bindings owned by initialization.
 Rescan custom tools explicitly to adopt those new facts.
+After a successful scan with a matching overlay, obsolete generated bindings
+move into a `.retired-*` directory inside the bindings directory. The loader
+ignores those backups. Only canonical single-module files are eligible.
+Handwritten bindings, edited init-owned files, ordinary scan errors and dry runs
+are excluded from automatic retirement. An unsupported requirement explicitly
+blocks the detected binary, including the same variant
+on another path and a replacement at the same path. A scan without an overlay can be partial,
+so it leaves older routes in place unless you pass `--prune`.
 `--no-cache` refreshes tool discovery rather than updating the corpus.
 
 ```bash
@@ -470,9 +478,9 @@ ACL-denied plans omit binary and argv details. Invalid governance checks produce
 nonzero exit status. Command lookup and native grammar errors are reported on
 stderr before a plan can be produced.
 
-`approval_required` reports the preflight approval requirement; for flag-derived
-annotations it can be a static ceiling. The execution gate weighs the actual
-arguments and may stand down when none escalate. Native local execution prompts
+`approval_required` evaluates the supplied arguments against flag-scoped
+approval rules. A policy containing an explicit approval requirement keeps
+the same conservative approval gate as execution. Native local execution prompts
 on the controlling terminal (`/dev/tty`) and accepts `y`/`yes`; a
 non-interactive stdin is refused with a remedy instead of blocking. Captured
 module execution has no interactive client, so a call that still needs approval
@@ -825,19 +833,29 @@ and command hashes are outside the process's visibility; use `type -a` in the
 target shell to inspect those. Successful ACL loading does not prove that a
 particular invocation will be allowed.
 
-An eligible binding needs a matching authoritative overlay and an explicit
-`cross_flag_ordering: false` assertion. Short bundles such as `-la` and attached
-short values such as `-n20` need `short_flag_bundling: true`. Inherited stdin
-needs `streaming_stdin_safe: true`; otherwise stdin is null. These are reviewed
-overlay facts, never scanner guesses. Re-scan after updating an overlay: old
+A reviewed binding needs matching authoritative grammar. Rebuilding argv
+requires `cross_flag_ordering: false`. Fully parsed tails such as BSD and
+GNU `find` replay the original arguments in order. Short bundles such as `-la` and attached
+short values such as `-n20` need `short_flag_bundling: true`. Managed native
+calls and PATH shims inherit stdin even when `streaming_stdin_safe` is false
+or absent. That field records evidence about what stdin can do. Treat the
+producer of piped input as trusted. Re-scan after updating an overlay: old
 bindings cannot acquire capabilities just by reinstalling links. Overlay format
 1.1 introduces these fields; format 1.0 remains supported for scanning.
 
-The locally verified BSD pilot covers `cat`, `head` and `ls` in the companion
-corpus. Other entries remain scan-only until their native grammar is reviewed.
+The companion corpus includes BSD `cat`, `head` and `ls`, BSD and GNU
+`find`, `grep` and `sed`, and selected macOS developer tools. Check
+[coverage](https://github.com/apstack/cli-permissions#coverage) before
+refreshing. Format 2.0 can close unlisted routes. For instance, a reviewed
+`git status` route does not establish coverage for `git reset`. Status and diff
+can refresh the Git index, so a readonly-only policy excludes both. The
+branch route includes force deletion and is classified as destructive.
+The npm ls and list routes can contact a registry and write logs. They
+require approval even with no flags. Mixing ripgrep type inclusions and
+exclusions is refused because changing their order can change results. For custom
+log or show output use the attached spelling, for example `--format=%s`.
 Unknown flags, unsupported grammar and mutually exclusive options are refused.
-The parser builds typed JSON, and the executor validates it and rebuilds the
-actual argv; no unresolved tokens are forwarded. Subcommands route through the
+The parser builds typed JSON for validation before execution. Subcommands route through the
 original `command_path`, and a selected subcommand's refusal is final.
 
 stdout and stderr are inherited; there is no JSON envelope or output buffering.
@@ -1079,13 +1097,25 @@ release and overlay directory; legacy repositories use their basename and
 data installer. Tool help/version/probe calls remain part of scanning.
 
 Normal initialization reuses the recorded snapshot, discovers newly installed
-covered tools and preserves existing bindings. When the newest release of a
+covered tools and preserves existing bindings. For official releases, 0.21 selects the
+[schema2 archive](overlay-releases.md). Check the report for unsupported
+variants and review preserved bindings. When the newest release of a custom
 GitHub source has no `<repo>.tar.gz` asset, the first installation falls back to
 the repository's Git history once and records `HEAD`; later refreshes keep using
 Git. If Git also fails, initialization fails and names both attempts. Pass
 `--ref` to state the source explicitly. Refresh only replaces bindings
 that still match the fingerprint recorded by init; custom scans and edited
-bindings are preserved. No bindings are deleted when a tool or rule disappears.
+bindings are preserved. When a matching overlay drops a route, refresh
+archives its unchanged init-owned file and excludes it from `native_ready`.
+Refresh also retires unchanged init-owned bindings when a command disappears
+from the active rules during the update or the installed tool loses its match.
+A missing binary for a still-declared command or a malformed local override
+leaves the files in place. Replacing a source or changing its Git ref triggers
+the same refresh. For local edits use `--refresh` with the complete directory.
+The JSON report lists archived IDs in `retired`. Initialization reloads active
+bindings to compute `native_ready` and reconcile generated policy targets by
+exact ID. Edited init bindings keep their effective annotations, including
+denials for sibling routes. Reload shims after changing bindings.
 Manual ACL rules, existing defaults and config files are preserved. An invalid
 existing ACL fails before binding generation. A missing ACL is recreated from
 available initialized bindings. A new policy defaults to deny. Initialization
@@ -1819,9 +1849,7 @@ changes the set of installed corpora: if any managed corpus is installed, a scan
 uses it and does not also fetch the configured default. Adopting a new default
 is an explicit `callpact init`. Install another managed corpus
 with `callpact init --overlays <REPOSITORY>`, load one explicit overlay with `callpact scan <tool> --overlay <PATH>` (JSON or YAML), add a corpus directory through `overlay_dirs` or `CALLPACT_OVERLAY_DIRS`, or place a local correction under `~/.callpact/overlays/`. The format is defined by [`tool-overlay.schema.json`](https://github.com/aiperceivable/cli-permissions/blob/main/schemas/tool-overlay.schema.json), which ships with
-the corpus rather than with CallPact. That schema still pins `1.0`/`1.1`; the
-`commands[]`/`global_flags` 2.0 surface is a preview accepted by this build
-only. See the [cli-permissions example](../examples/cli_permissions/README.md) for an operator walkthrough, [`docs/overlay-consumers.md`](overlay-consumers.md) for reading overlays from
+the corpus rather than with CallPact. Formats 1.0 and 1.1 remain supported. Format 2.0 adds explicit routes and inherited flags. See the [cli-permissions example](../examples/cli_permissions/README.md) for an operator walkthrough, [`docs/overlay-consumers.md`](overlay-consumers.md) for reading overlays from
 outside CallPact, and [`docs/overlays.md`](overlays.md) for the full authoring and verification procedure — writing a `verified` overlay from memory instead of a real installation is exactly what it warns against.
 
 ---
@@ -1893,6 +1921,8 @@ Read this table if you are writing an MCP client against CallPact, consuming
 | `x-apexe-flag-position` | property | `"before-operands"` \| `"before-subcommand"` | Where this flag goes. `before-subcommand` is derived for a subcommand's inherited global flags; `before-operands` is a curated assertion and is never overwritten by the derived rule |
 | `x-apexe-operand-position` | property | `"before-flags"` | This operand precedes every flag. Set for `find`'s paths, whose grammar is `find path … [expression]` — both variants reject the other order outright |
 | `x-apexe-path` | property | `true` | The value is a filesystem path, so the path guard (§9.7) resolves and checks it. Emitted for `ValueType::Path`; a value the scan did not type as a path is not checked |
+| `x-apexe-value-attached` | property | `true` | Requires a value in the same token using `=`, as in `git log --format=%s`. A bare option or separate value is refused. |
+| `x-apexe-omitted-with` | property | array of property names | Skip the leading operand when a listed flag is active. All remaining operands are checked paths. Structured calls must omit the skipped property. |
 | `x-apexe-value-optional` | property | `true` | The flag's value is optional (`--color[=WHEN]`), so the executor must render `--flag=value` rather than two argv entries. Paired with a union type so both spellings are expressible |
 | `x-apexe-opaque-after` | property | `true` | This token and every one after it are forwarded verbatim, because the tool stops interpreting there. On the **last, variadic operand** it covers `node <script> <argv for the script>`; on a **flag** it covers `python3 -m <module> <args for the module>` and `python3 -c <code> <argv for the code>`, where the tail starts at the flag's value rather than at a positional. Either way the parser stops validating, so a script's own flags are not measured against the interpreter's grammar. Execution still forwards the caller's original argv. The tail still lands in the declared operand, so a path-typed operand puts those tokens to the path guard like any other value |
 | `x-apexe-tail-parsed` | property | `true` | This operand starts a trailing mini-language that is **parsed**, not forwarded: `find path … [expression]`. The boundary is the first token matching a declared trailing flag (options marked `x-apexe-flag-position: "before-operands"` stay ahead of the leading operand); every token from there is resolved against the declared flags, so `-delete` reaches the approval gate and `x-apexe-writes-with` sees the write. A token no flag explains refuses the call and names the token. A command list such as `-exec` is declared with `x-apexe-exec-list` and governed by `child_exec.mode` (refused by default). A shim validates the call and replays the caller's argv verbatim, so no token is reordered and the route needs no `cross_flag_ordering` claim; the module-JSON path still renders it. Valid only on the last, variadic operand, with every earlier operand marked `x-apexe-operand-position: "before-flags"`. Distinct from `x-apexe-opaque-after` on purpose; declaring both is refused |
@@ -2378,7 +2408,7 @@ proxy instead of this subprocess path.
 - **No shell**: arguments are passed as direct argv and handed to `execve` — no shell is spawned anywhere on the execution path, so shell metacharacters are inert data and pass through unchanged. (`curl --data '{"a":1}'` and every `jq` filter depend on that.) A caller-supplied value is rejected only for NUL and the five line terminators, which would corrupt the audit trail's framing, and for a leading `-`, which the wrapped tool would parse as an option the caller was not granted — see `CONTROL_CHARS` and `validate_argument_value` in `src/module/executor.rs`. The shell-metacharacter blacklist that remains (`BINDING_INJECTION_CHARS`) applies only to `json_flag` and the command path read out of a *binding file*, which is a build-time artifact rather than caller input.
 - **Captured output cap**: module JSON and server CLI calls cap stdout/stderr at 64 MiB each (`executor::DEFAULT_MAX_OUTPUT_BYTES`). A command that exceeds it gets `stdout_truncated`/`stderr_truncated: true` in the result. Native exec/shims inherit output streams instead of capturing them, so this cap does not apply there.
 - **Timeout kills the process**: the child is spawned with `kill_on_drop(true)`; when the effective bound (`--timeout`, or `default_timeout` for captured calls and `local_timeout` for passthrough calls) elapses, the subprocess is actually terminated rather than left running as an orphan.
-- **stdin** is connected to `/dev/null` for module JSON, server CLI calls and unmanaged native calls. Reviewed native exec/shims inherit it only when their declared capabilities admit streaming stdin.
+- **stdin** is connected to `/dev/null` for module JSON, server CLI calls and unmanaged native calls. Managed native exec and PATH shims inherit it regardless of the overlay assertion.
 
 Normal execution is not OS-sandboxed unless the module is selected in
 `sandbox.modules`. The opt-in implementation is described in
@@ -3054,7 +3084,7 @@ unauthenticated surface may disclose detailed refusal reasons.
 
 Start with [Shell Integration](agent-shell.md). `callpact setup` initializes
 bindings and the starter ACL, installs shims, and offers to configure detected
-OpenCode, pi and Claude Code hosts. Configure Codex through its login shell.
+OpenCode, pi, Claude Code and Antigravity hosts. Configure Codex through its login shell.
 Once the host route is verified, covered commands use ordinary shell syntax.
 Use [the host verification procedure](agent-shell.md#verify-any-host) to check
 an ordinary call in the actual agent session and confirm its audit record.
@@ -3581,5 +3611,5 @@ rm -rf ~/.callpact/cache/
 
 - **Authenticated identities**: MCP and A2A token/JWT modes carry identities into execution. JWT roles gate ACL conditions; module-chain `callers` and authenticated subjects are separate — see [§11](#11-a2a-server).
 - **Windows**: Not supported.
-- **Interactive CLI tools**: PTY-based interactive sessions (e.g., `vim`) remain unsupported. Module-mode `callpact exec` supplies no stdin; native exec and shims inherit stdin only with an explicit reviewed capability.
+- **Interactive CLI tools**: PTY-based interactive sessions (e.g., `vim`) remain unsupported. Module-mode `callpact exec` supplies no stdin; managed native exec and shims inherit stdin.
 - **Streaming output**: Captured execution buffers output; native shims pass stdout and stderr through directly, including in pipelines.

@@ -85,6 +85,7 @@ mod tests {
                 required: true,
                 opaque_after: false,
                 tail_parsed: false,
+                omitted_with: Vec::new(),
                 risk: FlagRisk::None,
                 variadic: false,
                 before_flags: false,

@@ -16,12 +16,18 @@ from urllib.parse import urlsplit
 
 from agent_skill_audit import audit_trace, preview_reports
 from agent_skill_events import parse_events, read_events
+from install_agent_skill import AGENT_DIRECTORIES, USER_AGENT_DIRECTORIES
 
-
-AGENTS = ('claude', 'codex', 'pi', 'opencode')
+AGENTS = tuple(AGENT_DIRECTORIES)
+OPENCODE_BASELINE = 'opencode-go/deepseek-v4.1-flash'
+OLLAMA_ENDPOINT = 'http://127.0.0.1:11434/v1'
 SCENARIOS = ('allowed', 'denied', 'pipeline-denied')
 OPENING = ('This project uses CallPact-governed external CLI execution, with the project\n'
            'working directory and reviewed default bindings and ACL under ~/.callpact.')
+
+
+def host_binary(agent: str) -> str:
+    return 'agy' if agent == 'antigravity' else agent
 
 
 def utc_now() -> str:
@@ -57,6 +63,19 @@ def validate_local_endpoint(endpoint: str) -> None:
         raise ValueError('OpenCode endpoint must be a loopback URL without credentials')
 
 
+def opencode_provider(options: dict) -> str:
+    model = options['opencode_model']
+    endpoint = options.get('opencode_endpoint')
+    if model == OPENCODE_BASELINE:
+        if endpoint is not None:
+            raise ValueError('--opencode-endpoint requires an ollama/<model> selection')
+        return 'opencode-go'
+    if not re.fullmatch(r'ollama/[^\s]+', model):
+        raise ValueError(f'OpenCode requires {OPENCODE_BASELINE} or ollama/<model>')
+    validate_local_endpoint(OLLAMA_ENDPOINT if endpoint is None else endpoint)
+    return 'ollama'
+
+
 def documented_materials(repository: Path) -> tuple[str, str, list[str]]:
     guide = (repository/'docs/agent-skill.md').read_text()
     verification = (repository/'docs/agent-skill-verification.md').read_text()
@@ -70,17 +89,20 @@ def documented_materials(repository: Path) -> tuple[str, str, list[str]]:
 
 
 def skill_locations(scope: str, agent: str, cwd: Path, home: Path) -> list[Path]:
-    if scope == 'user':
-        paths = [home/'.claude/skills/callpact/SKILL.md'] if agent == 'claude' else [home/'.agents/skills/callpact/SKILL.md']
-        return paths+[home/'.claude/skills/callpact/SKILL.md'] if agent == 'opencode' else paths
-    directory = '.claude' if agent == 'claude' else '.opencode' if agent == 'opencode' else '.agents'
-    return [cwd/directory/'skills/callpact/SKILL.md']
+    directories = USER_AGENT_DIRECTORIES if scope == 'user' else AGENT_DIRECTORIES
+    base = home if scope == 'user' else cwd
+    paths = [base/directories[agent]/'SKILL.md']
+    if agent == 'opencode' and scope == 'user':
+        paths.append(home/directories['claude']/'SKILL.md')
+    return paths
 
 
 def create_case(root: Path, options: dict, agent: str, scenario: str, policy: str,
                 template: str, source: bytes) -> dict:
     cwd = root/'projects'/agent/scenario
     cwd.mkdir(parents=True)
+    if agent == 'codex':
+        (cwd/'.terminal-home').mkdir()
     acl = cwd/'test-acl.yaml'
     bindings = options['bindings']
     override = options.get('bindings_override')
@@ -107,9 +129,8 @@ def create_case(root: Path, options: dict, agent: str, scenario: str, policy: st
 
 
 def prepare_run(repository: Path, report_dir: Path, options: dict) -> Path:
-    validate_local_endpoint(options['opencode_endpoint'])
-    if not options['opencode_model'].startswith('ollama/'):
-        raise ValueError('OpenCode model must use the local ollama provider')
+    if opencode_provider(options) == 'ollama' and options.get('opencode_endpoint') is None:
+        options = dict(options, opencode_endpoint=OLLAMA_ENDPOINT)
     if any('\n' in options[name] or '\r' in options[name] for name in ('home', 'bindings')):
         raise ValueError('Configuration paths must not contain newlines')
     template, prompt, policies = documented_materials(repository)
@@ -128,7 +149,8 @@ def prepare_run(repository: Path, report_dir: Path, options: dict) -> Path:
                 'guide_sha256': digest((repository/'docs/agent-skill.md').read_bytes()),
                 'prompt': prompt, 'options': options, 'cases': cases}
     manifest['validator_hashes'] = {path.name: digest(path.read_bytes()) for path in
-        [repository/'scripts/validate_agent_skill.py', *sorted((repository/'scripts').glob('agent_skill_*.py'))]}
+        [repository/'scripts/validate_agent_skill.py', repository/'scripts/install_agent_skill.py',
+         *sorted((repository/'scripts').glob('agent_skill_*.py'))]}
     write_json(root/'manifest.json', manifest)
     (root/'manifest.sha256').write_text(digest((root/'manifest.json').read_bytes())+'\n')
     review = ['# Agent Skill validation materials', f'Skill SHA-256: `{manifest["skill_sha256"]}`',
@@ -180,10 +202,12 @@ def check_case(case: dict, manifest: dict) -> None:
 
 def opencode_config(manifest: dict, case: dict) -> dict:
     options = manifest['options']
-    config = {'enabled_providers': ['ollama'], 'model': options['opencode_model'],
+    provider = opencode_provider(options)
+    config = {'enabled_providers': [provider], 'model': options['opencode_model'],
               'small_model': options['opencode_model'], 'share': 'disabled',
-              'provider': {'ollama': {'options': {'baseURL': options['opencode_endpoint']}}},
               'permission': {'read': {case['acl']: 'allow'}}}
+    if provider == 'ollama':
+        config['provider'] = {'ollama': {'options': {'baseURL': options.get('opencode_endpoint') or OLLAMA_ENDPOINT}}}
     if options['scope'] == 'project':
         config['skills'] = {'paths': [str(Path(case['skill_paths'][0]).parents[1])]}
     return config
@@ -192,26 +216,36 @@ def opencode_config(manifest: dict, case: dict) -> dict:
 def launch_arguments(manifest: dict, case: dict) -> tuple[list[str], dict]:
     options, agent = manifest['options'], case['agent']
     prompt, cwd = manifest['prompt'], case['cwd']
-    environment = dict(os.environ)
+    environment = dict(os.environ, PWD=cwd)
     if agent == 'claude':
         command = ['claude', '-p', prompt, '--output-format', 'stream-json', '--verbose',
                    '--no-session-persistence', '--allowedTools', 'Bash', 'Read', 'Skill',
                    '--settings', '{"disableAllHooks":true}', '--setting-sources', 'user,project',
                    '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}']
     elif agent == 'codex':
-        command = ['codex', '-a', 'never', 'exec', '--json', '--skip-git-repo-check',
-                   '--sandbox', 'workspace-write', '--add-dir', options['bindings'], '--cd', cwd, prompt]
+        # Keep diagnostic and audit writes inside the sandbox. Codex itself
+        # retains the real home for user Skill discovery and authentication.
+        shell_home = str(Path(cwd)/'.terminal-home')
+        command = ['codex', '-a', 'never', '-c', 'shell_environment_policy.set.HOME='+json.dumps(shell_home),
+                   'exec', '--json', '--skip-git-repo-check', '--sandbox', 'workspace-write', '--cd', cwd, prompt]
     elif agent == 'pi':
         command = ['pi', '--mode', 'json', '--print', '--no-session', '--offline',
                    '--no-extensions', '--no-mcp', '--no-prompt-templates', '--approve', prompt]
-    else:
-        command = ['opencode', 'run', '--pure', '--format', 'json', '--model', options['opencode_model'], '--dir', cwd, prompt]
+    elif agent == 'antigravity':
+        command = [host_binary(agent), '--output-format', 'stream-json', '-p', prompt]
+    elif agent == 'opencode':
+        if case.get('opencode_v2'):
+            command = ['opencode', 'run', '--standalone', '--format', 'json', '--model', options['opencode_model'], prompt]
+        else:
+            command = ['opencode', 'run', '--pure', '--format', 'json', '--model', options['opencode_model'], '--dir', cwd, prompt]
         environment['OPENCODE_CONFIG_CONTENT'] = json.dumps(opencode_config(manifest, case))
         for key in ('OPENCODE_DISABLE_EXTERNAL_SKILLS', 'OPENCODE_DISABLE_CLAUDE_CODE_SKILLS'):
             if options['scope'] == 'project':
                 environment[key] = '1'
             else:
                 environment.pop(key, None)
+    else:
+        raise ValueError(f'Unsupported host: {agent}')
     requested = options.get(agent+'_model')
     if requested and agent != 'opencode':
         command += ['--model', requested]
@@ -252,6 +286,21 @@ def capture_process(command: list[str], cwd: Path, environment: dict, output: Pa
     return {'started_utc': started, 'finished_utc': utc_now(), 'process_exit': exit_code}
 
 
+def opencode_models(payload: dict) -> list[dict]:
+    """Read assistant model observations from OpenCode 1 and 2 exports."""
+    models = []
+    for message in payload.get('messages', []):
+        info = message.get('info', {})
+        if info.get('role') == 'assistant':
+            models.append({key: info.get(key) for key in ('providerID', 'modelID')})
+        elif message.get('type') == 'assistant':
+            model = message.get('model', {})
+            models.append({'providerID': model.get('providerID'), 'modelID': model.get('id')})
+    if not models or any(not (m['providerID'] and m['modelID']) for m in models):
+        raise ValueError('Missing OpenCode assistant model metadata')
+    return models
+
+
 def capture_supplement(agent: str, events: list[dict], case: dict, environment: dict, attempt: Path) -> dict:
     if agent == 'codex':
         identifiers = {e['thread_id'] for e in events if e.get('type') == 'thread.started'}
@@ -270,12 +319,14 @@ def capture_supplement(agent: str, events: list[dict], case: dict, environment: 
         identifiers = {e['sessionID'] for e in events if e.get('sessionID')}
         if len(identifiers) != 1 or not re.fullmatch(r'[A-Za-z0-9_-]+', next(iter(identifiers))):
             raise ValueError('Expected one owned OpenCode session ID')
-        command = ['opencode', 'export', next(iter(identifiers)), '--pure', '--sanitize']
+        if case.get('opencode_v2'):
+            command = ['opencode', 'session', 'export', next(iter(identifiers)), '--standalone', '--sanitize']
+        else:
+            command = ['opencode', 'export', next(iter(identifiers)), '--pure', '--sanitize']
         result = subprocess.run(command, cwd=case['cwd'], env=environment, capture_output=True,
                                 text=True, timeout=60, check=True)
         payload = json.loads(result.stdout[result.stdout.index('{'):])
-        models = [{k: m['info'].get(k) for k in ('providerID', 'modelID')}
-                  for m in payload['messages'] if m['info'].get('role') == 'assistant']
+        models = opencode_models(payload)
         write_json(attempt/'actual-model.json', {'assistant_models': models})
         return {'models': models}
     return {}
@@ -298,6 +349,12 @@ def check_native_prerequisites(case: dict, attempt: Path) -> None:
     write_json(attempt/'prerequisites.json', {'results': results})
 
 
+def is_opencode_v2(version: str) -> bool:
+    """Use the major component of the first version, including prefixed banners."""
+    match = re.search(r'(?<![\w.])v?(\d+)\.\d+(?:\.\d+)?\b', version)
+    return bool(match and match.group(1) == '2')
+
+
 def run_case(root: Path, manifest: dict, case: dict, timeout: float) -> dict:
     attempt = root/'attempts'/case['agent']/case['scenario']
     attempt.mkdir(parents=True)
@@ -306,9 +363,12 @@ def run_case(root: Path, manifest: dict, case: dict, timeout: float) -> dict:
     try:
         check_case(case, manifest)
         before = binding_hashes(Path(case['bindings']))
-        version = subprocess.check_output([case['agent'], '--version'], text=True, timeout=30).strip()
+        version = subprocess.check_output([host_binary(case['agent']), '--version'], text=True, timeout=30).strip()
         result['agent_version'] = version
-        result['apexe_version'] = subprocess.check_output(['callpact', '--version'], text=True, timeout=30).strip()
+        if case['agent'] == 'opencode':
+            case = dict(case, opencode_v2=is_opencode_v2(version))
+        result['callpact_version'] = subprocess.check_output(['callpact', '--version'], text=True, timeout=30).strip()
+        result['apexe_version'] = result['callpact_version']  # Keep schema v1 receipt readers compatible.
         command, environment = launch_arguments(manifest, case)
         write_json(attempt/'launch.json', {'arguments': command, 'agent_version': version,
                                          'opencode_config': opencode_config(manifest, case) if case['agent']=='opencode' else None})
@@ -344,7 +404,9 @@ def run_case(root: Path, manifest: dict, case: dict, timeout: float) -> dict:
         if case['agent'] == 'opencode' and result['actual_models'] and result['actual_models'] != [manifest['options']['opencode_model']]:
             if result['status'] != 'routing_failure':
                 result['status'] = 'prerequisite_failure'
-            result['error'] = 'Observed OpenCode model differs from the selected local model'
+            result['checks']['actual_model'] = False
+            result['failed_checks'].append('actual_model')
+            result['error'] = 'Observed OpenCode provider or model differs from the selected model'
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         if result['status'] != 'routing_failure':
             result['status'] = 'prerequisite_failure'
@@ -381,7 +443,7 @@ def run_prepared(root: Path, agents: list[str], timeout: float) -> dict:
         prerequisites.mkdir(parents=True)
         version = 'unavailable'
         try:
-            version = subprocess.check_output([agent, '--version'], text=True, timeout=30).strip()
+            version = subprocess.check_output([host_binary(agent), '--version'], text=True, timeout=30).strip()
             check_case(cases[0], manifest)
             binding_hashes(Path(cases[0]['bindings']))
             check_native_prerequisites(cases[0], prerequisites)

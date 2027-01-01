@@ -37,27 +37,24 @@ own invocation — so it keeps the flat spelling it always had:
   "annotations": { "readonly": true } }
 ```
 
-`schema_version` names the file format generation, not the spelling: this build
-also accepts a flat file at `"2.0"`, and there is no reason to migrate one. If
-you do bump the version, leave the flags where they are.
+Existing flat files remain valid. Use format 2.0 for `value_attached` or
+`omitted_with` even on flat tools. Published 2.0 files enumerate their
+capabilities in `requires`. Local previews may omit the key. See the
+[release contract](overlay-releases.md) for compatibility and migration.
 
-Only a tool **with subcommands** needs to say which of them are open, and that
-requires `"2.0"`:
-
-> **Status: preview, not yet a published format.** This build loads 2.0 files,
-> but `tool-overlay.schema.json` still pins `1.0`/`1.1` and — because it sets
-> `additionalProperties: false` — rejects both `commands` and `global_flags`.
-> Use 2.0 files only for local experiments (`callpact scan --overlay`,
-> `~/.callpact/overlays/`); do not add one to the corpus until the schema and
-> [overlay-consumers.md](overlay-consumers.md) describe the same surface.
+Format 2.0 also defines `commands` and `global_flags` in the corpus schema.
+Declare each path once. A routed file puts its own invocation at `path: []`
+inside `commands` and keeps flat route fields out of the file root.
+See [the consumer contract](overlay-consumers.md#1-what-you-are-holding).
 
 ```json
 { "schema_version": "2.0", "command": "git", "variant": "apple", "mode": "authoritative",
+  "requires": ["global-flags", "routes"],
   "global_flags": [ { "short": "-C", "type": "path", "value_name": "path" } ],
   "commands": [
     { "path": [], "flags": [ { "long": "--version", "type": "boolean" } ] },
     { "path": ["status"], "flags": [ { "short": "-s", "long": "--short", "type": "boolean" } ],
-      "annotations": { "readonly": true } },
+      "annotations": { "readonly": false } },
     { "path": ["stash", "push"], "mode": "merge", "flags": [ { "long": "--include-untracked" } ] }
   ] }
 ```
@@ -65,12 +62,26 @@ requires `"2.0"`:
 | Field | Meaning |
 |---|---|
 | `flags` / `positional_args` / `annotations` (flat) | The tool's own route. Equivalent to one `commands` entry with `path: []`, without the nesting — so a single-command tool never needs `commands[]`, at any version. Refused for a tool whose scan found subcommands, where one flat block would close all of them. |
-| `commands[]` | The open routes of a tool with subcommands. Optional, requires `schema_version: "2.0"` (preview; see the status note above), and meaningless for a tool that has none. |
+| `commands[]` | The admitted routes, including a root-only invocation with explicit globals. Requires `schema_version: "2.0"`. |
 | `path` | Subcommand path after the tool name; `[]` is the tool's own invocation; `["stash","push"]` may create a route the scanner missed. |
 | `mode` (file) | Default for every route: `authoritative` (replace that route's scanned grammar) or `merge` (add to it). |
 | `mode` (route) | Per-route override. |
 | `global_flags` | Tool-level options inherited by every route and rendered before the subcommand (`git -C <dir> status`). Not the same list as `path: []`. |
 | `annotations` (route) | Behavioural assertions for that route. Inside `commands[]` there is no file-level form: it leaked onto every subcommand before. |
+
+Order does not affect the declared tree. A parent opens no descendants.
+Even a lone `path: []` inherits `global_flags`. A route retaining scanned
+flags, aliases or operands through a merge stays scanned. A reviewed
+sibling cannot confer its trust on another path.
+
+Format 2.0 adds two argument rules for both flat and routed files.
+
+- Set `value_attached: true` on a long option that requires an equals sign
+  and a value, such as Git's `--format=%s`. Use `value_optional` only when
+  the bare flag is valid too.
+- Use `omitted_with: ["-e", "-f"]` on an optional leading scalar followed by
+  variadic paths. With either flag, every operand is a file. Without them,
+  the first operand is text. Include `--files` for ripgrep.
 
 Consequences worth stating plainly:
 
@@ -115,7 +126,7 @@ callpact init --overlays ../cli-permissions --ref <COMMIT>
 ```
 
 The default source is the newest GitHub release archive of the configured
-repository (`…/releases/latest/download/<repo>.tar.gz`), so `init` does not need
+repository. The official corpus uses `cli-permissions-schema2.tar.gz`. The installer does not need
 Git to read rules that are published as a release. Which source a call uses is
 decided by the reference it records:
 
@@ -130,7 +141,7 @@ release asset therefore keeps working, and one reference never means two
 different things depending on what some repository happens to publish. To pin a
 release without installing Git, pass its archive URL.
 
-A release archive is named after its repository: `<repo>.tar.gz`, under both
+Custom repository archives use the repository name, `<repo>.tar.gz`, under both
 `releases/latest/download/` and `releases/download/<tag>/`. That is the contract
 CallPact resolves, so a fork publishes under its own name without any
 configuration.
@@ -139,7 +150,8 @@ configuration.
 picks up a newer release, and one installed from a branch or commit stays on
 it.
 
-If a repository has no release asset, the first installation falls back to its
+For the official source see [archive selection](overlay-releases.md).
+If a custom repository has no release asset, the first installation falls back to its
 Git history once and records `HEAD`, so later refreshes keep using Git rather
 than asking the remote again. If Git also fails, initialization fails and names
 both attempts. Pass `--ref` to state the source explicitly instead of relying on
@@ -162,8 +174,16 @@ Automatic acquisition never changes which corpora are installed: when any
 managed corpus exists, a scan uses it and does not also fetch the configured
 default, even if the configuration names a different repository. Adding or
 replacing a corpus is an explicit `callpact init`.
-`init --refresh` regenerates unchanged init-owned bindings; custom or edited
-bindings need an explicit targeted rescan. Enabled shims then need
+When a matching overlay drops a route, a successful scan moves its old
+generated binding into a `.retired-*` recovery directory under the bindings
+directory. The loader skips those directories. `init --refresh` updates or
+archives only unchanged init-owned bindings. This includes commands removed
+from the active rules, including in-place directory edits, and installed tools
+that lose their match. A source replacement or changed Git ref also refreshes
+these bindings. An incomplete inventory cannot establish a withdrawal.
+An unsupported capability blocks the detected binary, including the same variant
+on another path and a replacement at the same path. A malformed personal overlay leaves the binding intact. Review custom and edited
+bindings separately, since they can still expose routes. Enabled shims then need
 `callpact env --reload`. The old `callpact overlays` command is removed. See the
 [init reference](user-manual.md#410-callpact-init).
 
@@ -230,6 +250,12 @@ analysis can only see arguments, so it refuses such a child instead of
 pretending the path set is complete; the module stays callable through its own
 route, where its existing write-strength policy applies.
 
+An empty `writes_with` inherits `approval_flags`. Declare `write_policy: always`
+with `readonly: false` to keep every call at write strength, independently of
+`computes_paths` and approval. For example, Git may refresh the index on any diff
+even when the user has supplied no `--output` flag. Keep `output` as the
+approval trigger and check paths at write strength on every call.
+
 A name the module does not declare is a defect, and CallPact treats it as one: the
 whole flag list is dropped and an error naming the unknown property and the real
 ones is logged. Dropping keeps the module at **write** strength — the same state
@@ -243,8 +269,8 @@ The converter writes these facts to root schema keywords:
 `x-apexe-streaming-stdin-safe`. Metadata records the overlay mode and variant;
 shim eligibility checks that both representations agree.
 
-The scanner accepts overlay formats 1.0 and 1.1. The companion corpus schema
-accepts both. Use 1.1 when adding these explicit declarations:
+The scanner and corpus schema accept formats 1.0, 1.1 and 2.0. Use 1.1
+for flat native capabilities and 2.0 for routed tools.
 
 ```json
 "short_flag_bundling": true,
@@ -256,7 +282,9 @@ accepts both. Use 1.1 when adding these explicit declarations:
 short token (`-n20`). Absent is unverified and does not enable either form.
 `streaming_stdin_safe` asserts that stdin is data, not executable code or an
 unguarded configuration/program channel. It defaults to false and must never
-be inferred from a command name. `cross_flag_ordering: false` asserts that
+be inferred from a command name. This is descriptive evidence. Managed local
+native calls and PATH shims always inherit stdin, while captured calls use
+null stdin. `cross_flag_ordering: false` asserts that
 invocations admitted by the declared conflict rules can be normalized across
 flag properties; absent or true excludes shim generation. A complete flag
 inventory alone establishes none of these facts.
@@ -287,7 +315,10 @@ Write an overlay when heuristic scanning structurally cannot produce the truth:
 - **Mutual exclusion matters.** No help or man page format states machine-readably that `ls -l` and `ls -1` conflict. An overlay is the only place `conflicts_with` can come from.
 - **The command is standardized and slow-moving.** POSIX core utilities are worth curating because the answer stays true for years.
 
-Do **not** write an overlay for a tool with rich, parseable `--help` (most Go/Rust/Python CLIs). The scanner already handles those, and an overlay would just be a second copy that drifts.
+When help already parses well, leave the inventory to the scanner. A reviewed
+permission can still declare a bounded subset of routes, argument conflicts or
+approval triggers that help cannot express. Record the exclusions, reference
+build and exact probes. Every unlisted route closes when the overlay applies.
 
 ## When not to claim `verified`
 
@@ -763,8 +794,8 @@ Three rules for setting it:
   `--max-unchanged-stats` bound one. None of them decides termination on their
   own, and marking them would dilute the signal.
 
-Set today on exactly four flags, all verified against the real binaries: BSD
-`tail -f` and `-F`, GNU `tail -f/--follow` and `-F`. `less`, `top`, `watch`,
+Examples include BSD `tail -f` and `-F`, GNU `tail -f/--follow` and `-F`,
+and `docker logs --follow`. `less`, `top`, `watch`,
 `ping` and `yes` have the same property but no overlay yet — do not guess at a
 tool you have not checked.
 
@@ -1096,8 +1127,7 @@ Three rules for setting it:
   `illegal option -- n`). If a tool has this shape, say so in the operand's
   description rather than implying the separator covers it.
 
-Set today on exactly two commands, both verified against the real binaries:
-`find@bsd` and `find@gnu`.
+The two `find` variants illustrate the placement rule for parsed expressions.
 
 ---
 

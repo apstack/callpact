@@ -206,7 +206,7 @@ impl CliToolConverter {
         );
         module.metadata.insert(
             crate::models::GRAMMAR_KEY.into(),
-            json!(Self::grammar_tier(tool, command_opt).as_str()),
+            json!(Self::grammar_tier(tool, command_opt, &path_key).as_str()),
         );
         if !tool.undeclared_paths.is_empty() {
             // Evidence lives with the declared surface, not in the registry: a
@@ -246,24 +246,16 @@ impl CliToolConverter {
         }
     }
 
-    /// Whether this route's whole argv surface is a curated assertion.
-    ///
-    /// `reviewed` means every flag the route can emit — its own and the tool's
-    /// globals — came out of an overlay, and that there is at least one such
-    /// flag. Zero flags is `scanned`, not vacuously reviewed: nothing about the
-    /// route was read, so calling it reviewed would assert the empty set.
-    ///
-    /// An `authoritative` overlay is reviewed whatever the per-flag provenance
-    /// says, because in that mode the overlay *is* the surface; the flags it
-    /// contributes are `Overlay` by construction.
+    /// Applied scopes know which aliases and operands survived a merge.
+    /// With no scope, use flag provenance alone and never promote an empty scan.
     fn grammar_tier(
         tool: &ScannedCLITool,
         command: Option<&&ScannedCommand>,
-    ) -> crate::models::GrammarTier {
-        let authoritative = tool
-            .shim_contract
-            .as_ref()
-            .is_some_and(|contract| contract.authoritative);
+        path_key: &str,
+    ) -> GrammarTier {
+        if let Some(tier) = tool.route_grammar.get(path_key) {
+            return *tier;
+        }
         let mut any_flag = false;
         let mut curated = true;
         for flag in tool
@@ -274,7 +266,7 @@ impl CliToolConverter {
             any_flag = true;
             curated &= flag.sources.contains(&crate::models::FlagSource::Overlay);
         }
-        if authoritative || (any_flag && curated) {
+        if any_flag && curated {
             crate::models::GrammarTier::Reviewed
         } else {
             crate::models::GrammarTier::Scanned
@@ -416,7 +408,7 @@ impl CliToolConverter {
                 // how most real invocations are written. Only a reviewed route
                 // rebuilds the command line, so only it keeps an undeclared
                 // answer as "not assumed".
-                None if Self::grammar_tier(tool, command_opt) == GrammarTier::Scanned => {
+                None if Self::grammar_tier(tool, command_opt, path_key) == GrammarTier::Scanned => {
                     input_schema["x-apexe-short-flag-bundling"] = json!(true);
                 }
                 None => {}
@@ -509,7 +501,7 @@ impl CliToolConverter {
             path.push(cmd.name.clone());
             // A declared parent (`git stash` next to `git stash push`) is a
             // route in its own right; the scanner only ever emits leaves.
-            if cmd.subcommands.is_empty() || declared.contains(path) {
+            if (declared.is_empty() && cmd.subcommands.is_empty()) || declared.contains(path) {
                 leaves.push((path.clone(), Some(cmd), false));
             }
             self.collect_leaves(&cmd.subcommands, path, declared, leaves);
@@ -586,24 +578,35 @@ fn apply_annotation_overrides(
     overrides: crate::models::AnnotationOverrides,
     input_schema: &serde_json::Value,
 ) -> ModuleAnnotations {
-    let overrides = &overrides;
-    // The two flag lists name *schema properties*. A name the module does not
-    // declare can never match an argument, so the trigger it describes would
-    // never fire — and for `writes_with` that means a call that writes would be
-    // checked at read strength. Dropping the whole list keeps the conservative
-    // direction (write strength, which is what a module without the key gets),
-    // and the error log names both the bad property and the real ones so the
-    // author can fix it instead of wondering why the entry does nothing.
-    let undeclared = undeclared_override_properties(overrides, input_schema);
-    if !undeclared.is_empty() {
+    // Formal documents are checked at load time. Preserve a conservative
+    // fallback for legacy overlays and scanner-dependent merge properties.
+    let mut overrides = overrides;
+    let invalid = undeclared_override_properties(&overrides, input_schema);
+    if !invalid.is_empty() {
         tracing::error!(
-            undeclared = ?undeclared,
-            declared = ?input_schema["properties"].as_object().map(|p| p.keys().cloned().collect::<Vec<_>>()),
-            "overlay names properties this module does not declare; the flag-scoped \
-             annotations are dropped so the command stays at write strength"
+            ?invalid,
+            "Unknown annotation properties, enforcing conservative defaults"
         );
-        return apply_booleans(annotations, overrides);
+        if overrides
+            .writes_with
+            .iter()
+            .any(|name| invalid.contains(name))
+            || overrides.writes_with.is_empty()
+        {
+            overrides.readonly = Some(false);
+            overrides.writes_with.clear();
+            overrides.write_policy = Some(crate::models::WritePolicy::Always);
+        }
+        if overrides
+            .approval_flags
+            .iter()
+            .any(|name| invalid.contains(name))
+        {
+            overrides.requires_approval = Some(true);
+            overrides.approval_flags.clear();
+        }
     }
+    let overrides = &overrides;
     if let Some(readonly) = overrides.readonly {
         annotations.readonly = readonly;
     }
@@ -639,13 +642,27 @@ fn apply_annotation_overrides(
             serde_json::json!(overrides.approval_flags),
         );
     }
-    // The path guard's per-call access mode. Falls back to the approval list:
-    // both answer "which arguments are the dangerous ones", and a second
-    // hand-maintained list is a second thing to drift.
-    let writes_with: &[String] = if overrides.writes_with.is_empty() {
-        &overrides.approval_flags
-    } else {
+    apply_write_scope(&mut annotations, overrides);
+    apply_computes_paths(&mut annotations, overrides);
+    annotations.cacheable = annotations.readonly && annotations.idempotent;
+    annotations
+}
+
+/// An implicit write (for example a Git index refresh) is independent
+/// of the arguments requiring approval. In that case only an explicit
+/// write list can narrow the module's write-strength path checks.
+fn apply_write_scope(
+    annotations: &mut ModuleAnnotations,
+    overrides: &crate::models::AnnotationOverrides,
+) {
+    if overrides.write_policy == Some(crate::models::WritePolicy::Always) {
+        annotations.extra.remove(annotations::WRITES_WITH_KEY);
+        return;
+    }
+    let writes_with = if !overrides.writes_with.is_empty() {
         &overrides.writes_with
+    } else {
+        &overrides.approval_flags
     };
     if !writes_with.is_empty() {
         annotations.extra.insert(
@@ -653,36 +670,6 @@ fn apply_annotation_overrides(
             serde_json::json!(writes_with),
         );
     }
-    apply_computes_paths(&mut annotations, overrides);
-    annotations.cacheable = annotations.readonly && annotations.idempotent;
-    annotations
-}
-
-/// The boolean half of [`apply_annotation_overrides`], used unchanged when a
-/// flag list is malformed: an overlay's boolean assertions are independent of
-/// its flag names and stay in force.
-fn apply_booleans(
-    mut annotations: ModuleAnnotations,
-    overrides: &crate::models::AnnotationOverrides,
-) -> ModuleAnnotations {
-    if let Some(readonly) = overrides.readonly {
-        annotations.readonly = readonly;
-    }
-    if let Some(destructive) = overrides.destructive {
-        annotations.destructive = destructive;
-    }
-    if let Some(idempotent) = overrides.idempotent {
-        annotations.idempotent = idempotent;
-    }
-    if let Some(requires_approval) = overrides.requires_approval {
-        annotations.requires_approval = requires_approval;
-    }
-    if let Some(open_world) = overrides.open_world {
-        annotations.open_world = open_world;
-    }
-    apply_computes_paths(&mut annotations, overrides);
-    annotations.cacheable = annotations.readonly && annotations.idempotent;
-    annotations
 }
 
 fn apply_computes_paths(
@@ -836,7 +823,7 @@ fn property_escalates(property: &serde_json::Value) -> bool {
 /// prefixes. Its input is authored and ours is given, so both are right for
 /// their own domain — but the function should not be written twice at all.
 /// Replacing this with the upstream one is aiperceivable/apcore-toolkit#19.
-fn sanitize_id_segment(name: &str) -> String {
+pub(crate) fn sanitize_id_segment(name: &str) -> String {
     let folded: String = name
         .chars()
         .map(|c| {
@@ -1207,6 +1194,32 @@ mod tests {
         );
     }
 
+    #[test]
+    fn test_implicit_writes_do_not_inherit_approval_triggers() {
+        let schema = json!({"properties":{"output":{"type":"string"}}});
+        for always in [false, true] {
+            let overrides = crate::models::AnnotationOverrides {
+                readonly: Some(false),
+                computes_paths: Some(true),
+                write_policy: always.then_some(crate::models::WritePolicy::Always),
+                approval_flags: vec!["output".into()],
+                ..Default::default()
+            };
+            let annotations =
+                apply_annotation_overrides(ModuleAnnotations::default(), overrides, &schema);
+            assert!(!annotations.readonly);
+            assert!(annotations.requires_approval);
+            assert_eq!(
+                annotations.extra[annotations::ESCALATING_PARAMS_KEY],
+                json!(["output"])
+            );
+            assert_eq!(
+                annotations.extra.contains_key(annotations::WRITES_WITH_KEY),
+                !always
+            );
+        }
+    }
+
     /// An explicit write list wins, for the tools where writing and needing
     /// approval genuinely differ.
     #[test]
@@ -1260,7 +1273,7 @@ mod tests {
     /// module without the key has — which is the safe direction; applying it
     /// would check a writing call at read strength.
     #[test]
-    fn test_an_undeclared_property_name_drops_the_flag_lists() {
+    fn test_unknown_approval_trigger_requires_blanket_approval() {
         let schema = serde_json::json!({
             "type": "object",
             "properties": {"delete": {"type": "boolean"}}
@@ -1282,10 +1295,28 @@ mod tests {
             !annotations.extra.contains_key("x-apexe-escalating-params"),
             "nor an approval gate that never prompts"
         );
-        assert!(
-            !annotations.requires_approval,
-            "the ceiling follows the list, so it is not raised either"
+        assert!(annotations.requires_approval);
+        assert!(!annotations.readonly);
+    }
+
+    #[test]
+    fn test_unknown_write_trigger_preserves_valid_approval_scope() {
+        let schema = serde_json::json!({"properties":{"ready":{"type":"boolean"}}});
+        let overrides = crate::models::AnnotationOverrides {
+            readonly: Some(true),
+            approval_flags: vec!["ready".into()],
+            writes_with: vec!["raedy".into()],
+            ..Default::default()
+        };
+        let annotations =
+            apply_annotation_overrides(ModuleAnnotations::default(), overrides, &schema);
+        assert!(annotations.requires_approval);
+        assert_eq!(
+            annotations.extra[annotations::ESCALATING_PARAMS_KEY],
+            serde_json::json!(["ready"])
         );
+        assert!(!annotations.readonly);
+        assert!(!annotations.extra.contains_key(annotations::WRITES_WITH_KEY));
     }
 
     /// A key the parser does not know must fail to load, not be dropped: an
@@ -1442,6 +1473,7 @@ mod tests {
             required: false,
             opaque_after: false,
             tail_parsed: false,
+            omitted_with: Vec::new(),
             risk: FlagRisk::None,
             variadic: true,
             before_flags: false,

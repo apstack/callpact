@@ -223,6 +223,7 @@ fn scanned_operand(name: String, required: bool, variadic: bool) -> ScannedArg {
         // either (see `ScannedArg::opaque_after` and `ScannedArg::tail_parsed`).
         opaque_after: false,
         tail_parsed: false,
+        omitted_with: Vec::new(),
         risk: FlagRisk::None,
         before_flags: false,
     }

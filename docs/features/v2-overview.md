@@ -103,7 +103,7 @@ Stage 1 (`callpact exec` plus a preflight that reports every governance decision
 reuses the executor for both module JSON and native argv. Native exec requires
 no activation and defaults to denying unregistered commands; explicit unmanaged
 policies retain ACL and audit with no schema-based path guard. Stage 2 (PATH
-shims) is implemented with explicit native grammar and stdin capabilities, PATH isolation, passthrough output, SIGPIPE restoration and status
+shims) is implemented with explicit native grammar and inherited stdin, PATH isolation, passthrough output, SIGPIPE restoration and status
 propagation. The current verified BSD pilot covers cat/head/ls; other overlays
 need an order-independence review before admission.
 

@@ -354,12 +354,12 @@ fn test_sh_pipeline_closes_sigpipe_without_hanging() {
 }
 
 #[test]
-fn test_sh_removes_dynamic_loader_variables() {
+fn test_sh_removes_loader_and_implicit_command_variables() {
     let fixture = Fixture::new();
     fixture.add_script(
         "cli.envprobe",
         "envprobe",
-        "printf '%s|%s' \"${LD_PRELOAD-unset}\" \"${DYLD_INSERT_LIBRARIES-unset}\"",
+        "printf '%s|%s|%s' \"${LD_PRELOAD-unset}\" \"${DYLD_INSERT_LIBRARIES-unset}\" \"${RIPGREP_CONFIG_PATH-unset}\"",
         ModuleAnnotations {
             readonly: true,
             ..Default::default()
@@ -370,12 +370,13 @@ fn test_sh_removes_dynamic_loader_variables() {
 
     fixture
         .command()
+        .env("RIPGREP_CONFIG_PATH", "implicit-options")
         .env("LD_PRELOAD", "")
         .env("DYLD_INSERT_LIBRARIES", "")
         .args(["sh", "-c", "envprobe"])
         .assert()
         .success()
-        .stdout("unset|unset");
+        .stdout("unset|unset|unset");
 }
 
 #[test]

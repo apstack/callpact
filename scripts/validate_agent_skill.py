@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""Prepare private fixtures and verify native apexe routing through four Agents."""
+"""Prepare private fixtures and verify native CallPact routing through five agents."""
 
 import argparse
 import json
 import os
 from pathlib import Path
 
-from agent_skill_validation import AGENTS, aggregate, prepare_run, run_prepared
+from agent_skill_validation import AGENTS, OPENCODE_BASELINE, aggregate, prepare_run, run_prepared
 
 
 def selected_agents(value: str) -> list[str]:
     names = list(AGENTS) if value == 'all' else value.split(',')
     if not names or len(set(names)) != len(names) or any(name not in AGENTS for name in names):
-        raise argparse.ArgumentTypeError('Use all or distinct comma-separated claude,codex,pi,opencode names')
+        raise argparse.ArgumentTypeError('Use all or distinct comma-separated names from ' + ','.join(AGENTS))
     return names
 
 
@@ -25,9 +25,12 @@ def main() -> int:
     prepare.add_argument('--agents', type=selected_agents, default=list(AGENTS))
     prepare.add_argument('--scope', choices=['project', 'user'], default='project')
     prepare.add_argument('--bindings-dir', type=Path, help='Explicit reviewed binding override; propagated on every exec')
-    prepare.add_argument('--opencode-model', default='ollama/qwen3.8-code-64k')
-    prepare.add_argument('--opencode-endpoint', default='http://127.0.0.1:11434/v1')
-    for agent in ('claude', 'codex', 'pi'):
+    prepare.add_argument('--opencode-model', default=OPENCODE_BASELINE,
+                         help=f'Default: {OPENCODE_BASELINE} (remote). Use ollama/<model> for local runs.')
+    prepare.add_argument('--opencode-endpoint', help='Loopback URL for ollama/<model> only')
+    for agent in AGENTS:
+        if agent == 'opencode':
+            continue
         prepare.add_argument('--'+agent+'-model', help='Optional requested model; actual model is taken from native events')
     run = commands.add_parser('run', help='Run selected prepared Agents once; never overwrite an attempt')
     run.add_argument('--run-dir', type=Path, required=True)

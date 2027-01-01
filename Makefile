@@ -1,4 +1,4 @@
-.PHONY: setup check check-chars fmt-check build test test-scripts test-examples lint fmt clean
+.PHONY: setup check check-protocol check-protocol-minimum check-chars fmt-check build test test-scripts test-examples lint fmt clean
 
 PYTHON ?= python3
 CALLPACT_TEST_CORPUS ?= $(APEXE_TEST_CORPUS)
@@ -19,6 +19,16 @@ setup:
 
 # Run all checks (same as pre-commit hook)
 check: fmt-check lint check-chars build test test-scripts test-examples
+
+check-protocol: export CALLPACT_MINIMUM_READER := 0
+check-protocol-minimum: export CALLPACT_MINIMUM_READER := 1
+check-protocol check-protocol-minimum: export CALLPACT_TEST_CORPUS := $(abspath $(CORPUS))
+check-protocol check-protocol-minimum: export CALLPACT_REQUIRE_CONFORMANCE := 1
+check-protocol check-protocol-minimum:
+	cargo test --all-features --locked --lib test_overlay_protocol_conformance
+	cargo test --all-features --locked --lib test_corpus_overlays_all_parse
+	cargo test --all-features --locked --test it test_unknown_required_capability
+	@if [ "$@" = check-protocol ]; then cargo test --all-features --locked --test it scanner_integration::test_reviewed; fi
 
 build:
 	cargo build --all-features --examples --locked

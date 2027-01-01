@@ -265,6 +265,9 @@ pub struct ScannedFlag {
     /// before the field existed still load.
     #[serde(default)]
     pub value_optional: bool,
+    /// A required long option value must use the `--name=value` spelling.
+    #[serde(default)]
+    pub value_attached: bool,
     /// Whether a bare `-<digits>` token carries this flag's value, as in
     /// `head -20`.
     ///
@@ -413,6 +416,9 @@ pub struct ScannedArg {
     /// bindings written before the field existed still load.
     #[serde(default)]
     pub tail_parsed: bool,
+    /// Flag spellings that remove this optional operand from the grammar.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub omitted_with: Vec<String>,
     /// Human-readable description.
     pub description: String,
     /// Inferred type.
@@ -583,6 +589,9 @@ pub struct ScannedCLITool {
     /// vanish from the registry the moment one child was declared.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub declared_paths: Vec<Vec<String>>,
+    /// Effective trust after applying each scope, including inherited globals.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub route_grammar: std::collections::BTreeMap<String, GrammarTier>,
     /// Scanned routes the overlay did not declare, recorded as evidence.
     ///
     /// They are deliberately *not* modules: an authoritative surface opens a
@@ -669,6 +678,13 @@ impl ToolVariant {
     }
 }
 
+/// Format 2.0 can require write checks independently of approval triggers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WritePolicy {
+    Always,
+}
+
 /// Behavioral annotation assertions that override heuristic inference.
 ///
 /// Every field is optional: an overlay states only what it actually knows, and
@@ -703,13 +719,11 @@ pub struct AnnotationOverrides {
     /// recognizes, written down by an author for a tool it does not.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub approval_flags: Vec<String>,
+    /// An explicit write policy takes precedence over the historical default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub write_policy: Option<WritePolicy>,
     /// Schema properties whose presence means the call may write.
-    ///
-    /// Read by the path guard to choose the access mode per call. Empty means
-    /// "inherit `approval_flags`", because the two answer one question — which
-    /// arguments are the dangerous ones — and a second hand-maintained list is a
-    /// second thing to drift. Set it explicitly only when writing and needing
-    /// approval genuinely differ.
+    /// An empty list inherits `approval_flags` unless `write_policy` is set.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub writes_with: Vec<String>,
     /// The command computes paths inside its own logic, so its argv is not the
@@ -998,6 +1012,7 @@ mod tests {
             required: true,
             opaque_after: false,
             tail_parsed: false,
+            omitted_with: Vec::new(),
             risk: FlagRisk::None,
             variadic: false,
             before_flags: false,
@@ -1019,6 +1034,7 @@ mod tests {
             required: false,
             opaque_after: false,
             tail_parsed: false,
+            omitted_with: Vec::new(),
             risk: FlagRisk::None,
             variadic: true,
             before_flags: false,

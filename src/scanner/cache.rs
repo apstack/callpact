@@ -137,7 +137,8 @@ impl ScanCache {
 ///   name, variant and version are all unchanged.
 /// - 6: custom parser chains no longer share the built-in cache. Older
 ///   results may have been produced by a custom plugin.
-const SCAN_FORMAT_VERSION: u32 = 6;
+/// - 7: per-route trust, attached values and conditional positional arguments.
+const SCAN_FORMAT_VERSION: u32 = 7;
 
 /// Build the on-disk cache file name for one scan result.
 ///

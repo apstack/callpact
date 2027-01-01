@@ -1272,8 +1272,8 @@ def validate_openapi(session, fixture):
                 "X-Spec-Key: " + api["spec_token"],
                 "--openapi-header",
                 "X-Reviewed: true",
-                "--openapi-token",
-                api["api_token"],
+                # URL-safe fixture tokens can start with a dash.
+                "--openapi-token=" + api["api_token"],
                 "--acl",
                 acl,
                 "--auth",

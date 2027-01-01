@@ -37,7 +37,7 @@ pub(super) fn read(checkout: &Path) -> Result<Option<CorpusManifest>, CorpusErro
 /// one statement of which corpus content this binary understands. Schema
 /// changes are rejected separately by the `schema_version` check above, because
 /// they break parsing rather than compatibility.
-const SUPPORTED_CORPUS_VERSIONS: &str = ">=0.1.0, <1.0.0";
+const SUPPORTED_CORPUS_VERSIONS: &str = ">=0.1.0, <2.0.0";
 
 pub(super) fn validate(manifest: &CorpusManifest) -> Result<(), CorpusError> {
     source::validate_name(&manifest.name)?;
@@ -106,14 +106,14 @@ mod tests {
 
     #[test]
     fn test_supported_corpus_versions_are_accepted() {
-        for version in ["0.1.0", "0.2.0", "0.99.99"] {
+        for version in ["0.1.0", "0.2.0", "0.99.99", "1.0.0", "1.12.3"] {
             assert!(validate(&manifest(version)).is_ok(), "version {version}");
         }
     }
 
     #[test]
     fn test_corpus_versions_outside_the_range_are_unsupported() {
-        for version in ["0.0.9", "1.0.0", "2.0.0"] {
+        for version in ["0.0.9", "2.0.0", "3.0.0"] {
             assert!(
                 matches!(
                     validate(&manifest(version)),
@@ -125,10 +125,34 @@ mod tests {
     }
 
     #[test]
+    fn test_latest_cannot_resurrect_an_older_release() {
+        let old = manifest("0.2.0");
+        let new = manifest("1.0.0");
+        assert!(super::super::check_release_progress(Some(&old), Some(&new)).is_ok());
+        assert!(super::super::check_release_progress(Some(&new), Some(&old)).is_err());
+        assert!(super::super::check_release_progress(Some(&new), None).is_err());
+    }
+
+    #[test]
     fn test_malformed_versions_are_invalid_rather_than_unsupported() {
         assert!(matches!(
             validate(&manifest("latest")),
             Err(CorpusError::InvalidCorpus(_))
         ));
+    }
+
+    #[test]
+    fn test_only_local_and_legacy_sources_accept_implicit_requirements() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("fixture.json");
+        let mut doc = serde_json::json!({"schema_version":"2.0","command":"fixture","variant":"unknown","mode":"merge","confidence":"low","commands":[{"path":[],"flags":[]}]});
+        std::fs::write(&path, doc.to_string()).unwrap();
+        let validate =
+            |version| super::super::validate_corpus(dir.path(), Some(&manifest(version)));
+        assert!(validate("0.2.0").is_ok());
+        assert!(validate("1.0.0").is_err());
+        doc["requires"] = serde_json::json!(["routes"]);
+        std::fs::write(&path, doc.to_string()).unwrap();
+        assert!(validate("1.0.0").is_ok());
     }
 }

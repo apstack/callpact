@@ -1130,9 +1130,10 @@ mod tests {
         module
             .metadata
             .insert("command_path".into(), serde_json::json!([command]));
-        module
-            .metadata
-            .insert("apexe_scan_format".into(), serde_json::json!(3));
+        module.metadata.insert(
+            "apexe_scan_format".into(),
+            serde_json::json!(crate::output::yaml::SCAN_FORMAT_VERSION),
+        );
         module
     }
 

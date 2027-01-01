@@ -228,6 +228,9 @@ pub struct OverlayFlag {
     /// See [`ScannedFlag::value_optional`].
     #[serde(default)]
     pub value_optional: bool,
+    /// A required long option value must use the `--name=value` spelling.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub value_attached: bool,
     /// Whether a bare `-<digits>` token is this flag's value, as in `head -20`.
     ///
     /// Only a probe establishes this: `usage: head [-n lines | -c bytes]` does
@@ -286,6 +289,13 @@ pub struct OverlayArg {
     /// the approval gate, and a token no flag explains refuses the call.
     #[serde(default)]
     pub tail_parsed: bool,
+    /// Flag spellings that remove this optional operand from the grammar.
+    #[serde(
+        default,
+        deserialize_with = "omission_triggers",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub omitted_with: Vec<String>,
     /// What sending this operand does beyond passing its value.
     ///
     /// See [`ScannedArg::risk`]. It reaches the emitted schema as the same
@@ -402,6 +412,13 @@ pub struct OverlayCommand {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ToolOverlay {
+    /// Protocol features needed to interpret this variant. Published 2.0
+    /// documents enumerate their features. Local previews may omit the list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requires: Option<Vec<String>>,
+    /// Only namespaced, inert metadata is extensible. Never copied to bindings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<std::collections::BTreeMap<String, serde_json::Value>>,
     /// Native grammar and stdin capabilities are assertions, never inferred.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub short_flag_bundling: Option<bool>,
@@ -425,7 +442,7 @@ pub struct ToolOverlay {
     #[serde(rename = "$schema", default, skip_serializing_if = "Option::is_none")]
     pub schema: Option<String>,
 
-    /// Format version; only the current [`OVERLAY_SCHEMA_VERSION`] is accepted.
+    /// Frozen 1.x formats or the current [`OVERLAY_SCHEMA_VERSION`].
     pub schema_version: String,
     /// Command name this overlay describes (`ls`, not `/bin/ls`).
     pub command: String,
@@ -454,7 +471,7 @@ pub struct ToolOverlay {
     /// interchangeable: a tool-level option is legal only ahead of the
     /// subcommand, and `flags` on `path: []` is legal only on the tool's own
     /// invocation. The previous single `flags` list said both at once.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub global_flags: Vec<OverlayFlag>,
     /// The tool's own route, in the flat spelling.
     ///
@@ -464,17 +481,17 @@ pub struct ToolOverlay {
     /// nesting. This is a spelling of one route, not a second permission model:
     /// it is refused for a tool whose scan found subcommands, where a single
     /// flat block would silently close every one of them.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub flags: Vec<OverlayFlag>,
     /// Positional arguments of the tool's own route; see [`Self::flags`].
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub positional_args: Vec<OverlayArg>,
     /// Behavioural assertions for the tool's own route; see [`Self::flags`].
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "AnnotationOverrides::is_empty")]
     pub annotations: AnnotationOverrides,
     /// The routes this overlay opens. Everything else the scan found is left
     /// out of the registry and recorded in `metadata.scan_inventory`.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub commands: Vec<OverlayCommand>,
     /// Whether the command's own parser honours `--` as an end-of-options
     /// separator, so a value beginning with `-` can be passed through instead
@@ -490,6 +507,8 @@ pub struct ToolOverlay {
 impl Default for ToolOverlay {
     fn default() -> Self {
         Self {
+            requires: None,
+            metadata: None,
             short_flag_bundling: None,
             streaming_stdin_safe: false,
             cross_flag_ordering: None,
@@ -574,12 +593,23 @@ impl ToolOverlay {
     /// readable because that spelling still means exactly what it meant — the
     /// reviewed flag list of a single-command tool — and rewriting reviewed
     /// corpus data to add a constant `"path": []` would churn provenance for no
-    /// fact. Declaring routes (`commands[]`) is what needs 2.0, and
+    /// fact. Routes, mandatory attached values and conditional operands need 2.0, and
     /// [`validate_overlay`] enforces that, so there is one permission model
     /// rather than one per version.
     pub fn is_supported_version(&self) -> bool {
         match self.schema_version.as_str() {
-            "1.0" | "1.1" => self.commands.is_empty(),
+            "1.0" | "1.1" => {
+                self.requires.is_none()
+                    && self.metadata.is_none()
+                    && self.annotations.write_policy.is_none()
+                    && self.commands.is_empty()
+                    && self.global_flags.is_empty()
+                    && !self.flags.iter().any(|flag| flag.value_attached)
+                    && self
+                        .positional_args
+                        .iter()
+                        .all(|arg| arg.omitted_with.is_empty())
+            }
             version => version == OVERLAY_SCHEMA_VERSION,
         }
     }
@@ -635,14 +665,32 @@ impl ToolOverlay {
 /// decidable without touching the filesystem or the described tool.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum OverlayDefect {
+    #[error("unsupported required overlay capability '{0}'")]
+    UnsupportedCapability(String),
+    #[error("missing or invalid overlay requirement '{0}'")]
+    InvalidRequirement(String),
+    #[error("extension metadata key '{0}' must start with x- and have a name")]
+    InvalidMetadata(String),
+    #[error("write_policy requires readonly: false and excludes writes_with")]
+    InvalidWritePolicy,
+    #[error("invalid {field} property '{name}' on route {path:?}")]
+    InvalidTrigger {
+        field: &'static str,
+        name: String,
+        path: Vec<String>,
+    },
     /// No `commands[]` entry: the file opens no route.
     #[error("commands is empty; an overlay must declare at least one route")]
     NoDeclaredCommands,
+    #[error(
+        "global_flags requires commands, and flat route fields belong inside commands when present"
+    )]
+    MixedRouteGrammar,
     /// Two entries name the same route.
     #[error("command path '{}' is declared twice", .0.join(" "))]
     DuplicateCommandPath(Vec<String>),
-    /// A declared path contains an empty segment.
-    #[error("command path '{}' contains an empty segment", .0.join(" "))]
+    /// A declared path contains an empty segment or whitespace.
+    #[error("command path '{}' contains an empty segment or whitespace", .0.join(" "))]
     EmptyCommandPathSegment(Vec<String>),
     #[error("schema_version is '{found}', but this build supports '{expected}'")]
     UnsupportedVersion { found: String, expected: String },
@@ -690,6 +738,14 @@ pub enum OverlayDefect {
     UnnamedArg(usize),
 
     #[error(
+        "flag '{0}' needs a long spelling and a mandatory non-boolean value for value_attached"
+    )]
+    InvalidAttachedValue(String),
+
+    #[error("omitted_with on '{0}' needs declared flags and an optional leading scalar before a variadic path")]
+    InvalidOmission(String),
+
+    #[error(
         "tail_tokens is declared but the last positional arg is not 'tail_parsed'; \
          only a parsed tail can interpret non-flag tokens"
     )]
@@ -719,8 +775,86 @@ pub enum OverlayDefect {
     #[error("flag '{0}' declares exec_list but is rendered before the operands")]
     ExecListBeforeOperands(String),
 
+    #[error("flag '{0}' declares exec_list globally, embedded commands require a root-local flag")]
+    GlobalExecList(String),
+
     #[error("command path '{}' declares exec_list; embedded commands are only supported on the tool's own invocation", .0.join(" "))]
     ExecListOnSubcommand(Vec<String>),
+}
+
+/// Names describe semantics shared with independent consumers.
+pub const SUPPORTED_CAPABILITIES: &[&str] = &[
+    "attached-values",
+    "conditional-operands",
+    "global-flags",
+    "independent-writes",
+    "routes",
+];
+
+pub(crate) fn valid_capability(name: &str) -> bool {
+    name.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+fn validate_requirements(
+    overlay: &ToolOverlay,
+    routes: &[OverlayCommand],
+    defects: &mut Vec<OverlayDefect>,
+) {
+    if let Some(metadata) = &overlay.metadata {
+        for key in metadata.keys() {
+            if !key.starts_with("x-") || key.len() == 2 {
+                defects.push(OverlayDefect::InvalidMetadata(key.clone()));
+            }
+        }
+    }
+    let Some(required) = &overlay.requires else {
+        return;
+    };
+    let mut seen = std::collections::BTreeSet::new();
+    for name in required {
+        if !valid_capability(name) || !seen.insert(name.as_str()) {
+            defects.push(OverlayDefect::InvalidRequirement(name.clone()));
+        } else if !SUPPORTED_CAPABILITIES.contains(&name.as_str()) {
+            defects.push(OverlayDefect::UnsupportedCapability(name.clone()));
+        }
+    }
+    for (feature, used) in capability_usage(overlay, routes) {
+        if used != seen.contains(feature) {
+            defects.push(OverlayDefect::InvalidRequirement(feature.into()));
+        }
+    }
+}
+
+fn capability_usage(
+    overlay: &ToolOverlay,
+    routes: &[OverlayCommand],
+) -> [(&'static str, bool); SUPPORTED_CAPABILITIES.len()] {
+    [
+        ("routes", !overlay.commands.is_empty()),
+        ("global-flags", !overlay.global_flags.is_empty()),
+        (
+            "attached-values",
+            overlay
+                .global_flags
+                .iter()
+                .chain(routes.iter().flat_map(|r| &r.flags))
+                .any(|f| f.value_attached),
+        ),
+        (
+            "conditional-operands",
+            routes
+                .iter()
+                .flat_map(|r| &r.positional_args)
+                .any(|a| !a.omitted_with.is_empty()),
+        ),
+        (
+            "independent-writes",
+            routes.iter().any(|r| r.annotations.write_policy.is_some()),
+        ),
+    ]
 }
 
 /// Check every invariant of `overlay` that needs no access to the real tool.
@@ -742,11 +876,18 @@ pub fn validate_overlay(overlay: &ToolOverlay) -> Vec<OverlayDefect> {
         defects.push(OverlayDefect::CommandIsPath(overlay.command.clone()));
     }
     validate_provenance(overlay, &mut defects);
-    validate_flags(&overlay.global_flags, &mut defects);
+    for flag in overlay.global_flags.iter().filter(|f| f.exec_list) {
+        defects.push(OverlayDefect::GlobalExecList(flag.display_name()));
+    }
+    if overlay.commands.is_empty() && !overlay.global_flags.is_empty() {
+        defects.push(OverlayDefect::MixedRouteGrammar);
+    }
     let mut declared: Vec<OverlayCommand> = overlay.commands.clone();
     if let Some(flat) = overlay.flat_route() {
         if overlay.commands.iter().any(|scope| scope.path.is_empty()) {
             defects.push(OverlayDefect::DuplicateCommandPath(Vec::new()));
+        } else if !overlay.commands.is_empty() {
+            defects.push(OverlayDefect::MixedRouteGrammar);
         } else {
             declared.push(flat);
         }
@@ -758,27 +899,131 @@ pub fn validate_overlay(overlay: &ToolOverlay) -> Vec<OverlayDefect> {
         // "the file says nothing".
         defects.push(OverlayDefect::NoDeclaredCommands);
     }
+    validate_requirements(overlay, &declared, &mut defects);
     for scope in &declared {
+        let mut flags = overlay.global_flags.clone();
+        flags.extend_from_slice(&scope.flags);
+        validate_flags(
+            &flags,
+            overlay.schema_version == OVERLAY_SCHEMA_VERSION,
+            &mut defects,
+        );
+        if overlay.schema_version == OVERLAY_SCHEMA_VERSION {
+            validate_triggers(overlay, scope, &mut defects);
+        }
+        if scope.annotations.write_policy.is_some()
+            && (scope.annotations.readonly != Some(false)
+                || !scope.annotations.writes_with.is_empty())
+        {
+            defects.push(OverlayDefect::InvalidWritePolicy);
+        }
+        validate_omissions(scope, &mut defects);
         validate_tail_tokens(scope, &mut defects);
         validate_exec_lists(scope, &mut defects);
     }
+    validate_command_paths(&overlay.commands, &mut defects);
+    defects
+}
+
+/// Use the actual property allocator, including the rescue key assigned
+/// to a flag displaced by an operand with the same name.
+fn validate_triggers(
+    overlay: &ToolOverlay,
+    route: &OverlayCommand,
+    defects: &mut Vec<OverlayDefect>,
+) {
+    let annotations = &route.annotations;
+    if annotations.approval_flags.is_empty() && annotations.writes_with.is_empty() {
+        return;
+    }
+    let schema = declared_schema(overlay, route);
+    for (field, names) in [
+        ("approval_flags", &annotations.approval_flags),
+        ("writes_with", &annotations.writes_with),
+    ] {
+        let mut seen = std::collections::HashSet::new();
+        for name in names {
+            if !seen.insert(name) || schema["properties"].get(name).is_none() {
+                defects.push(OverlayDefect::InvalidTrigger {
+                    field,
+                    name: name.clone(),
+                    path: route.path.clone(),
+                });
+            }
+        }
+    }
+}
+
+fn declared_schema(overlay: &ToolOverlay, route: &OverlayCommand) -> serde_json::Value {
+    let mut command = synthesize_command(&overlay.command, &route.path);
+    command.flags = overlay
+        .global_flags
+        .iter()
+        .chain(&route.flags)
+        .map(|f| f.to_scanned(overlay.confidence))
+        .collect();
+    command.positional_args = route
+        .positional_args
+        .iter()
+        .map(OverlayArg::to_scanned)
+        .collect();
+    super::schema::build_input_schema(&command, &[], super::schema::CommandPosition::Root)
+}
+
+fn validate_command_paths(commands: &[OverlayCommand], defects: &mut Vec<OverlayDefect>) {
     let mut seen_paths: Vec<&Vec<String>> = Vec::new();
-    for scope in &overlay.commands {
+    for scope in commands {
         if seen_paths.contains(&&scope.path) {
             defects.push(OverlayDefect::DuplicateCommandPath(scope.path.clone()));
         }
         seen_paths.push(&scope.path);
-        if scope.path.iter().any(|segment| segment.trim().is_empty()) {
+        if scope
+            .path
+            .iter()
+            .any(|segment| segment.is_empty() || segment.contains(char::is_whitespace))
+        {
             defects.push(OverlayDefect::EmptyCommandPathSegment(scope.path.clone()));
         }
-        validate_flags(&scope.flags, &mut defects);
         for (index, arg) in scope.positional_args.iter().enumerate() {
             if arg.name.trim().is_empty() {
                 defects.push(OverlayDefect::UnnamedArg(index));
             }
         }
     }
-    defects
+}
+
+/// An absent key uses the default. An explicitly empty condition is a
+/// malformed assertion, just as in the corpus schema and packager.
+fn omission_triggers<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Vec<String>, D::Error> {
+    let triggers = Vec::<String>::deserialize(input)?;
+    if triggers.is_empty() {
+        return Err(serde::de::Error::custom("omitted_with cannot be empty"));
+    }
+    Ok(triggers)
+}
+
+fn validate_omissions(scope: &OverlayCommand, defects: &mut Vec<OverlayDefect>) {
+    for (index, arg) in scope.positional_args.iter().enumerate() {
+        if arg.omitted_with.is_empty() {
+            continue;
+        }
+        let mut seen = std::collections::HashSet::new();
+        let known = arg.omitted_with.iter().all(|name| {
+            seen.insert(name) && scope.flags.iter().any(|flag| flag.names().contains(name))
+        });
+        let files_follow = matches!(scope.positional_args.as_slice(), [_, files]
+            if files.variadic && files.value_type == ValueType::Path && !files.tail_parsed && !files.opaque_after);
+        if !known
+            || index != 0
+            || arg.required
+            || arg.variadic
+            || arg.opaque_after
+            || arg.tail_parsed
+            || !files_follow
+        {
+            defects.push(OverlayDefect::InvalidOmission(arg.name.clone()));
+        }
+    }
 }
 
 /// Check the non-dash tokens a parsed tail may contain.
@@ -875,34 +1120,50 @@ fn validate_provenance(overlay: &ToolOverlay, defects: &mut Vec<OverlayDefect>) 
     }
 }
 
+fn validate_flag_spelling(flag: &OverlayFlag, index: usize, defects: &mut Vec<OverlayDefect>) {
+    if flag.value_attached
+        && (flag.long.is_none()
+            || flag.short.is_some()
+            || flag.value_optional
+            || flag.value_type == ValueType::Boolean)
+    {
+        defects.push(OverlayDefect::InvalidAttachedValue(flag.display_name()));
+    }
+    if flag.long.is_none() && flag.short.is_none() {
+        defects.push(OverlayDefect::FlagWithoutName { index });
+    }
+    // Validated per field rather than over the merged name list: a name is
+    // only well-formed relative to the field it was declared in, and a
+    // combined loop cannot tell `--verbose` written in `short` from the
+    // same token legitimately written in `long`.
+    if let Some(ref long) = flag.long {
+        if !long.starts_with("--") || long.chars().count() < 3 {
+            defects.push(OverlayDefect::MalformedLong(long.clone()));
+        }
+    }
+    if let Some(ref short) = flag.short {
+        // A single-dash form may be longer than one character. `find`'s
+        // expression language is built entirely out of such tokens —
+        // `-name`, `-delete`, `-maxdepth`, `-files0-from` — and they are
+        // what a user types, so an overlay has to be able to state them.
+        // Still rejected: a bare `-`, anything without a leading dash, and
+        // a `--long` form misfiled here, which the JSON Schema's `^-[^-]`
+        // pattern also refuses.
+        if !short.starts_with('-') || short.starts_with("--") || short.chars().count() < 2 {
+            defects.push(OverlayDefect::MalformedShort(short.clone()));
+        }
+    }
+}
+
 /// Check flag naming, uniqueness, enum completeness and conflict references.
-fn validate_flags(flags: &[OverlayFlag], defects: &mut Vec<OverlayDefect>) {
+fn validate_flags(flags: &[OverlayFlag], strict: bool, defects: &mut Vec<OverlayDefect>) {
     let mut seen: Vec<String> = Vec::new();
+    let mut properties = std::collections::HashSet::new();
     for (index, flag) in flags.iter().enumerate() {
-        if flag.long.is_none() && flag.short.is_none() {
-            defects.push(OverlayDefect::FlagWithoutName { index });
+        if strict && !properties.insert(overlay_flag_name(flag)) {
+            defects.push(OverlayDefect::DuplicateFlag(overlay_flag_name(flag)));
         }
-        // Validated per field rather than over the merged name list: a name is
-        // only well-formed relative to the field it was declared in, and a
-        // combined loop cannot tell `--verbose` written in `short` from the
-        // same token legitimately written in `long`.
-        if let Some(ref long) = flag.long {
-            if !long.starts_with("--") || long.chars().count() < 3 {
-                defects.push(OverlayDefect::MalformedLong(long.clone()));
-            }
-        }
-        if let Some(ref short) = flag.short {
-            // A single-dash form may be longer than one character. `find`'s
-            // expression language is built entirely out of such tokens —
-            // `-name`, `-delete`, `-maxdepth`, `-files0-from` — and they are
-            // what a user types, so an overlay has to be able to state them.
-            // Still rejected: a bare `-`, anything without a leading dash, and
-            // a `--long` form misfiled here, which the JSON Schema's `^-[^-]`
-            // pattern also refuses.
-            if !short.starts_with('-') || short.starts_with("--") || short.chars().count() < 2 {
-                defects.push(OverlayDefect::MalformedShort(short.clone()));
-            }
-        }
+        validate_flag_spelling(flag, index, defects);
         for name in flag.names() {
             if seen.contains(&name) {
                 defects.push(OverlayDefect::DuplicateFlag(name.clone()));
@@ -1054,6 +1315,7 @@ impl OverlayFlag {
             risk: self.risk,
             value_name: self.value_name.clone(),
             value_optional: self.value_optional,
+            value_attached: self.value_attached,
             digit_value: self.digit_value,
             opaque_after: self.opaque_after,
             exec_list: self.exec_list,
@@ -1076,6 +1338,7 @@ impl OverlayArg {
             variadic: self.variadic,
             opaque_after: self.opaque_after,
             tail_parsed: self.tail_parsed,
+            omitted_with: self.omitted_with.clone(),
             before_flags: self.before_flags,
             risk: self.risk,
         }
@@ -1114,137 +1377,163 @@ pub fn apply_overlay(tool: &mut ScannedCLITool, overlay: &ToolOverlay) {
     // Legacy corpus "verified" is an author assertion, not earned runtime evidence.
     let confidence = overlay.confidence.min(Confidence::High);
 
-    let curated_globals: Vec<ScannedFlag> = overlay
-        .global_flags
-        .iter()
-        .map(|flag| flag.to_scanned(confidence))
-        .collect();
-    match overlay.mode {
-        OverlayMode::Authoritative => tool.global_flags = curated_globals,
-        OverlayMode::Merge => merge_flags(&mut tool.global_flags, curated_globals),
-    }
-
-    // Everything the scan found, before the declared surface replaces it.
-    let mut scanned_paths = Vec::new();
-    collect_leaf_paths(
-        &tool.subcommands,
-        &mut Vec::new(),
-        &tool.declared_paths,
-        &mut scanned_paths,
-    );
-    let scanned_root = tool.root_command.is_some();
-
-    // One route list, whichever spelling the file used: the flat block *is* the
-    // tool's own route, so it takes the same path through the same code.
-    let mut scopes: Vec<OverlayCommand> = overlay.commands.clone();
+    let mut scopes = overlay.commands.clone();
     if let Some(flat) = overlay.flat_route() {
         scopes.push(flat);
     }
-    let declared: Vec<Vec<String>> = scopes.iter().map(|scope| scope.path.clone()).collect();
+    let declared: Vec<_> = scopes.iter().map(|scope| scope.path.clone()).collect();
+    record_inventory(tool, &declared);
+    tool.route_grammar.clear();
+    tool.annotation_scopes.clear();
+    // On a flat scan, global_flags stores the root flags. Apply the route
+    // mode to those exactly once. Explicit globals need their own surface.
+    let flat = tool.subcommands.is_empty()
+        && tool.root_command.is_none()
+        && declared.iter().all(Vec::is_empty)
+        && overlay.global_flags.is_empty();
+    if !flat {
+        preserve_merged_root(tool, overlay, &scopes);
+        apply_flags(
+            &mut tool.global_flags,
+            &overlay.global_flags,
+            overlay.mode,
+            confidence,
+        );
+    }
+    install_routes(tool, overlay, &scopes, flat, confidence);
+    tool.declared_paths = declared;
+    finish_overlay(tool, overlay);
+}
+
+/// A scanner that found no subcommands stored the root directly on the tool.
+/// Split that surface before replacing globals. Otherwise a merged root starts
+/// empty and its surviving scanner grammar disappears from the trust check.
+fn preserve_merged_root(
+    tool: &mut ScannedCLITool,
+    overlay: &ToolOverlay,
+    scopes: &[OverlayCommand],
+) {
+    if tool.root_command.is_some() || !tool.subcommands.is_empty() {
+        return;
+    }
+    let Some(scope) = scopes.iter().find(|scope| scope.path.is_empty()) else {
+        return;
+    };
+    if scope.mode.unwrap_or(overlay.mode) != OverlayMode::Merge {
+        return;
+    }
+    let mut root = route_base(tool, scope, true);
+    // Only explicitly inherited options can move from a flat scan to siblings.
+    let (globals, local) = root.flags.into_iter().partition(|flag| {
+        overlay.global_flags.iter().any(|global| {
+            global.long.is_some() && global.long == flag.long_name
+                || global.short.is_some() && global.short == flag.short_name
+        })
+    });
+    tool.global_flags = globals;
+    root.flags = local;
+    root.end_of_options = tool.end_of_options;
+    root.structured_output = tool.structured_output.clone();
+    root.examples.clone_from(&tool.examples);
+    tool.root_command = Some(root);
+}
+
+fn install_routes(
+    tool: &mut ScannedCLITool,
+    overlay: &ToolOverlay,
+    scopes: &[OverlayCommand],
+    flat: bool,
+    confidence: Confidence,
+) {
     let mut root = None;
-    let mut tree: Vec<crate::models::ScannedCommand> = Vec::new();
-    // A tool with no subcommands has one surface, not two: the root invocation
-    // *is* the global flag list, because there is no subcommand token for those
-    // flags to precede. Declaring `path: []` there writes the global surface,
-    // which is also what every flat tool in the corpus already meant.
-    let flat = tool.subcommands.is_empty() && tool.root_command.is_none();
-    for scope in &scopes {
+    let mut tree = Vec::new();
+    for scope in scopes {
+        let mut command = route_base(tool, scope, flat);
         let mode = scope.mode.unwrap_or(overlay.mode);
-        if scope.path.is_empty() && flat {
-            let curated: Vec<ScannedFlag> = scope
-                .flags
-                .iter()
-                .map(|flag| flag.to_scanned(confidence))
-                .collect();
-            match mode {
-                OverlayMode::Authoritative => tool.global_flags = curated,
-                OverlayMode::Merge => merge_flags(&mut tool.global_flags, curated),
-            }
-            match mode {
-                OverlayMode::Authoritative => {
-                    tool.positional_args = scope
-                        .positional_args
-                        .iter()
-                        .map(OverlayArg::to_scanned)
-                        .collect();
-                }
-                OverlayMode::Merge => {
-                    merge_positional_args(&mut tool.positional_args, &scope.positional_args);
-                }
-            }
-            if !scope.tail_tokens.is_empty() {
-                tool.tail_tokens.clone_from(&scope.tail_tokens);
-            }
-            if !scope.annotations.is_empty() {
-                tool.annotation_scopes
-                    .insert(String::new(), scope.annotations.clone());
-            }
-            continue;
-        }
-        let scanned = if scope.path.is_empty() {
-            tool.root_command.clone()
-        } else {
-            find_command(&tool.subcommands, &scope.path).cloned()
-        };
-        let mut command = scanned.unwrap_or_else(|| synthesize_command(&tool.name, &scope.path));
-        let scope_key = scope.path.join(" ");
-        let curated: Vec<ScannedFlag> = scope
-            .flags
-            .iter()
-            .map(|flag| flag.to_scanned(confidence))
-            .collect();
-        match mode {
-            OverlayMode::Authoritative => command.flags = curated,
-            OverlayMode::Merge => merge_flags(&mut command.flags, curated),
-        }
-        match mode {
-            OverlayMode::Authoritative => {
-                command.positional_args = scope
-                    .positional_args
-                    .iter()
-                    .map(OverlayArg::to_scanned)
-                    .collect();
-            }
-            OverlayMode::Merge => {
-                merge_positional_args(&mut command.positional_args, &scope.positional_args);
-            }
-        }
+        apply_scope(&mut command, scope, mode, confidence);
+        let key = scope.path.join(" ");
+        let tier = route_tier(tool, overlay, &command, scope, mode);
+        tool.route_grammar.insert(key.clone(), tier);
         if !scope.annotations.is_empty() {
-            tool.annotation_scopes
-                .insert(scope_key, scope.annotations.clone());
+            let annotations = resolve_triggers(overlay, scope, &command, &tool.global_flags);
+            tool.annotation_scopes.insert(key, annotations);
         }
-        if !scope.description.is_empty() {
-            command.description.clone_from(&scope.description);
-        }
-        if !scope.tail_tokens.is_empty() {
-            command.tail_tokens.clone_from(&scope.tail_tokens);
-        }
-        if scope.path.is_empty() {
+        if flat {
+            tool.global_flags = command.flags;
+            tool.positional_args = command.positional_args;
+            tool.tail_tokens = command.tail_tokens;
+        } else if scope.path.is_empty() {
             root = Some(command);
         } else {
             insert_command(&mut tree, &scope.path, command);
         }
     }
-
-    tool.undeclared_paths = scanned_paths
-        .iter()
-        .filter(|path| !declared.contains(path))
-        .map(|path| {
-            std::iter::once(tool.name.clone())
-                .chain(path.iter().cloned())
-                .collect::<Vec<_>>()
-                .join(" ")
-        })
-        .collect();
-    if scanned_root && root.is_none() {
-        // The scan had a tool-level invocation and no route declares it: the
-        // same rule as any other undeclared route, recorded rather than kept.
-        tool.undeclared_paths.push(tool.name.clone());
-    }
-    tool.declared_paths.clone_from(&declared);
     tool.root_command = root;
     tool.subcommands = tree;
+}
 
+/// A merged operand can take a flag's original key. Track the option by
+/// spelling, including aliases learned from the scan, in the final schema.
+fn resolve_triggers(
+    overlay: &ToolOverlay,
+    scope: &OverlayCommand,
+    command: &crate::models::ScannedCommand,
+    globals: &[ScannedFlag],
+) -> AnnotationOverrides {
+    let mut annotations = scope.annotations.clone();
+    if overlay.schema_version != OVERLAY_SCHEMA_VERSION
+        || (annotations.approval_flags.is_empty() && annotations.writes_with.is_empty())
+    {
+        return annotations;
+    }
+    let declared = declared_schema(overlay, scope);
+    let effective =
+        super::schema::build_input_schema(command, globals, super::schema::CommandPosition::Root);
+    let resolve = |names: &[String]| {
+        names
+            .iter()
+            .map(|key| resolve_trigger(key, &declared["properties"], &effective["properties"]))
+            .collect::<Option<Vec<_>>>()
+    };
+    let approvals = resolve(&annotations.approval_flags);
+    let writes = resolve(&annotations.writes_with);
+    if writes.is_none() || (approvals.is_none() && annotations.writes_with.is_empty()) {
+        annotations.readonly = Some(false);
+        annotations.write_policy = Some(crate::models::WritePolicy::Always);
+    }
+    if approvals.is_none() {
+        annotations.requires_approval = Some(true);
+    }
+    annotations.approval_flags = approvals.unwrap_or_default();
+    annotations.writes_with = writes.unwrap_or_default();
+    annotations
+}
+
+fn resolve_trigger(
+    key: &str,
+    declared: &serde_json::Value,
+    effective: &serde_json::Value,
+) -> Option<String> {
+    let property = declared.get(key)?;
+    let Some(aliases) = property["x-apexe-flag-aliases"].as_array() else {
+        return effective
+            .get(key)?
+            .get("x-apexe-flag")
+            .is_none()
+            .then(|| key.to_string());
+    };
+    let mut matches = effective.as_object()?.iter().filter(|(_, schema)| {
+        schema["x-apexe-flag-aliases"]
+            .as_array()
+            .is_some_and(|actual| aliases.iter().any(|alias| actual.contains(alias)))
+    });
+    let (name, matched) = matches.next()?;
+    let actual = matched["x-apexe-flag-aliases"].as_array()?;
+    (matches.next().is_none() && aliases.iter().all(|alias| actual.contains(alias)))
+        .then(|| name.clone())
+}
+
+fn finish_overlay(tool: &mut ScannedCLITool, overlay: &ToolOverlay) {
     if !overlay.description.is_empty() {
         tool.description.clone_from(&overlay.description);
     }
@@ -1258,6 +1547,133 @@ pub fn apply_overlay(tool: &mut ScannedCLITool, overlay: &ToolOverlay) {
         set_end_of_options(&mut tool.subcommands);
     }
     tool.overlay = Some(overlay.id());
+}
+
+fn record_inventory(tool: &mut ScannedCLITool, declared: &[Vec<String>]) {
+    let mut scanned_paths = Vec::new();
+    collect_leaf_paths(
+        &tool.subcommands,
+        &mut Vec::new(),
+        &tool.declared_paths,
+        &mut scanned_paths,
+    );
+    tool.undeclared_paths = scanned_paths
+        .iter()
+        .filter(|path| !declared.contains(path))
+        .map(|path| {
+            std::iter::once(tool.name.clone())
+                .chain(path.iter().cloned())
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .collect();
+    if tool.root_command.is_some() && !declared.iter().any(Vec::is_empty) {
+        // The scan had a tool-level invocation and no route declares it: the
+        // same rule as any other undeclared route, recorded rather than kept.
+        tool.undeclared_paths.push(tool.name.clone());
+    }
+}
+
+fn route_base(
+    tool: &mut ScannedCLITool,
+    scope: &OverlayCommand,
+    flat: bool,
+) -> crate::models::ScannedCommand {
+    let scanned = if scope.path.is_empty() {
+        tool.root_command.as_ref()
+    } else {
+        find_command(&tool.subcommands, &scope.path)
+    };
+    let mut command = scanned
+        .cloned()
+        .unwrap_or_else(|| synthesize_command(&tool.name, &scope.path));
+    // Children are declared independently. Never carry scanner descendants
+    // across the boundary, even when the parent itself is declared.
+    command.subcommands.clear();
+    if flat {
+        command.flags = std::mem::take(&mut tool.global_flags);
+        command.positional_args = std::mem::take(&mut tool.positional_args);
+        command.tail_tokens = std::mem::take(&mut tool.tail_tokens);
+    }
+    command
+}
+
+fn apply_flags(
+    target: &mut Vec<ScannedFlag>,
+    flags: &[OverlayFlag],
+    mode: OverlayMode,
+    confidence: Confidence,
+) {
+    let curated = flags
+        .iter()
+        .map(|flag| flag.to_scanned(confidence))
+        .collect();
+    match mode {
+        OverlayMode::Authoritative => *target = curated,
+        OverlayMode::Merge => merge_flags(target, curated),
+    }
+}
+
+fn apply_scope(
+    command: &mut crate::models::ScannedCommand,
+    scope: &OverlayCommand,
+    mode: OverlayMode,
+    confidence: Confidence,
+) {
+    apply_flags(&mut command.flags, &scope.flags, mode, confidence);
+    match mode {
+        OverlayMode::Authoritative => {
+            command.positional_args = scope
+                .positional_args
+                .iter()
+                .map(OverlayArg::to_scanned)
+                .collect();
+        }
+        OverlayMode::Merge => {
+            merge_positional_args(&mut command.positional_args, &scope.positional_args)
+        }
+    }
+    if !scope.description.is_empty() {
+        command.description.clone_from(&scope.description);
+    }
+    if mode == OverlayMode::Authoritative || !scope.tail_tokens.is_empty() {
+        command.tail_tokens.clone_from(&scope.tail_tokens);
+    }
+}
+
+/// A merge may keep a scanner-only alias even on a flag with Overlay provenance.
+fn flags_covered(flags: &[ScannedFlag], declared: &[OverlayFlag]) -> bool {
+    flags.iter().all(|flag| {
+        declared
+            .iter()
+            .any(|entry| entry.long == flag.long_name && entry.short == flag.short_name)
+    })
+}
+
+fn route_tier(
+    tool: &ScannedCLITool,
+    overlay: &ToolOverlay,
+    command: &crate::models::ScannedCommand,
+    scope: &OverlayCommand,
+    mode: OverlayMode,
+) -> crate::models::GrammarTier {
+    use crate::models::GrammarTier;
+    let globals_covered = flags_covered(&tool.global_flags, &overlay.global_flags);
+    let covered = flags_covered(&command.flags, &scope.flags)
+        && command
+            .positional_args
+            .iter()
+            .map(|arg| &arg.name)
+            .eq(scope.positional_args.iter().map(|arg| &arg.name))
+        && command.tail_tokens == scope.tail_tokens;
+    let evidence = mode == OverlayMode::Authoritative
+        || !scope.flags.is_empty()
+        || !tool.global_flags.is_empty();
+    if globals_covered && covered && evidence {
+        GrammarTier::Reviewed
+    } else {
+        GrammarTier::Scanned
+    }
 }
 
 /// Every leaf path in a scanned command tree, relative to the tool name.
@@ -1335,6 +1751,8 @@ fn insert_command(
         }
     };
     if rest.is_empty() {
+        let mut command = command;
+        command.subcommands = std::mem::take(&mut commands[index].subcommands);
         commands[index] = command;
     } else {
         insert_command(&mut commands[index].subcommands, rest, command);
@@ -1406,6 +1824,8 @@ mod tests {
 
     fn overlay(mode: OverlayMode) -> ToolOverlay {
         ToolOverlay {
+            requires: None,
+            metadata: None,
             short_flag_bundling: None,
             streaming_stdin_safe: false,
             cross_flag_ordering: None,
@@ -1771,6 +2191,23 @@ mod tests {
             overlay.is_supported_version(),
             "the flat spelling is unchanged and stays readable"
         );
+    }
+
+    #[test]
+    fn test_overlay_rejects_mixed_route_fields_and_legacy_globals() {
+        let mut overlay = overlay(OverlayMode::Authoritative);
+        overlay.commands[0].path = vec!["status".into()];
+        overlay.annotations.readonly = Some(true);
+        assert!(validate_overlay(&overlay).contains(&OverlayDefect::MixedRouteGrammar));
+        overlay.annotations = AnnotationOverrides::default();
+        overlay.commands[0].path = vec!["pr list".into()];
+        assert!(validate_overlay(&overlay)
+            .iter()
+            .any(|defect| matches!(defect, OverlayDefect::EmptyCommandPathSegment(_))));
+        overlay.commands.clear();
+        overlay.global_flags.push(OverlayFlag::default());
+        overlay.schema_version = "1.1".into();
+        assert!(!overlay.is_supported_version());
     }
 
     #[test]
@@ -2260,6 +2697,315 @@ mod tests {
         assert!(!flag.long_running);
     }
 
+    fn test_routes(routes: serde_json::Value) -> ToolOverlay {
+        serde_json::from_value(serde_json::json!({
+            "schema_version":"2.0", "command":"fixture", "variant":"unknown",
+            "mode":"authoritative", "commands":routes
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn test_declared_parent_never_imports_children_or_overwrites_declared_child() {
+        let mut overlay = test_routes(serde_json::json!([
+            {"path":["group"]}, {"path":["group","list"], "flags":[{"long":"--detail","type":"boolean"}]}
+        ]));
+        for _ in 0..2 {
+            let mut tool = ScannedCLITool {
+                name: "fixture".into(),
+                subcommands: vec![command_with_subcommands(
+                    "group",
+                    vec![
+                        command_with_subcommands("list", vec![]),
+                        command_with_subcommands("remove", vec![]),
+                    ],
+                )],
+                ..Default::default()
+            };
+            apply_overlay(&mut tool, &overlay);
+            assert_eq!(tool.undeclared_paths, ["fixture group remove"]);
+            assert_eq!(tool.subcommands[0].subcommands.len(), 1);
+            let modules = crate::adapter::CliToolConverter::new().convert(&tool);
+            assert_eq!(modules.len(), 2);
+            assert_eq!(modules[0].module_id, "cli.fixture.group");
+            assert_eq!(modules[1].module_id, "cli.fixture.group.list");
+            assert_eq!(
+                modules[1].input_schema["properties"]["detail"]["type"],
+                "boolean"
+            );
+            overlay.commands.reverse();
+        }
+    }
+
+    #[test]
+    fn test_merge_route_cannot_borrow_file_authority() {
+        let overlay = test_routes(serde_json::json!([
+            {"path":["show"]},
+            {"path":["other"], "mode":"merge", "flags":[{"long":"--detail","type":"boolean"}]}
+        ]));
+        for extra in [
+            scanned_flag(None, Some("--extra"), ""),
+            scanned_flag(Some("-d"), Some("--detail"), ""),
+        ] {
+            let mut other = command_with_subcommands("other", vec![]);
+            other.flags.push(extra);
+            let mut tool = ScannedCLITool {
+                name: "fixture".into(),
+                subcommands: vec![other],
+                ..Default::default()
+            };
+            apply_overlay(&mut tool, &overlay);
+            let modules = crate::adapter::CliToolConverter::new().convert(&tool);
+            assert_eq!(modules[0].metadata["grammar"], "reviewed");
+            assert_eq!(modules[1].metadata["grammar"], "scanned");
+            assert_eq!(modules[1].input_schema["x-apexe-short-flag-bundling"], true);
+        }
+    }
+
+    #[test]
+    fn test_flat_merge_preserves_scanner_operands_without_reviewing_them() {
+        let overlay = test_routes(serde_json::json!([
+            {"path":[], "mode":"merge","flags":[{"long":"--detail","type":"boolean"}]}
+        ]));
+        let mut tool = ScannedCLITool {
+            name: "fixture".into(),
+            positional_args: vec![OverlayArg {
+                name: "from_scan".into(),
+                ..Default::default()
+            }
+            .to_scanned()],
+            ..Default::default()
+        };
+        apply_overlay(&mut tool, &overlay);
+        let module = crate::adapter::CliToolConverter::new()
+            .convert(&tool)
+            .remove(0);
+        assert_eq!(module.metadata["grammar"], "scanned");
+        assert_eq!(
+            module.input_schema["properties"]["from_scan"]["x-apexe-positional"],
+            0
+        );
+    }
+
+    #[test]
+    fn test_flat_scan_merge_survives_explicit_globals_and_siblings() {
+        for (global, sibling) in [(true, false), (false, true), (true, true)] {
+            let mut overlay = test_routes(serde_json::json!([
+                {"path":[], "mode":"merge", "flags":[{"long":"--detail","type":"boolean"}]}
+            ]));
+            if global {
+                overlay.global_flags.push(OverlayFlag {
+                    long: Some("--extra".into()),
+                    value_type: ValueType::Boolean,
+                    ..Default::default()
+                });
+            }
+            if sibling {
+                overlay.commands.push(OverlayCommand {
+                    path: vec!["list".into()],
+                    ..Default::default()
+                });
+            }
+            let mut tool = ScannedCLITool {
+                name: "fixture".into(),
+                positional_args: vec![OverlayArg {
+                    name: "file".into(),
+                    value_type: ValueType::Path,
+                    required: true,
+                    ..Default::default()
+                }
+                .to_scanned()],
+                ..Default::default()
+            };
+            apply_overlay(&mut tool, &overlay);
+            let modules = crate::adapter::CliToolConverter::new().convert(&tool);
+            let root = &modules[0];
+            assert_eq!(root.metadata["grammar"], "scanned");
+            assert_eq!(root.input_schema["required"], serde_json::json!(["file"]));
+            let properties = &root.input_schema["properties"];
+            assert_eq!(properties["file"]["x-apexe-path"], true);
+            assert_eq!(properties.get("extra").is_some(), global);
+            if sibling {
+                assert_eq!(modules[1].metadata["grammar"], "reviewed");
+                assert!(modules[1].input_schema["properties"].get("file").is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn test_flat_merge_keeps_root_flags_and_tail_local_to_root() {
+        let overlay = test_routes(serde_json::json!([
+            {"path":["list"]}, {"path":[], "mode":"merge"}
+        ]));
+        let mut tool = ScannedCLITool {
+            name: "fixture".into(),
+            global_flags: vec![scanned_flag(None, Some("--root"), "")],
+            tail_tokens: vec!["!".into()],
+            end_of_options: true,
+            ..Default::default()
+        };
+        apply_overlay(&mut tool, &overlay);
+        let root = tool.root_command.unwrap();
+        assert_eq!(root.tail_tokens, ["!"]);
+        assert!(root.end_of_options);
+        assert_eq!(root.flags[0].long_name.as_deref(), Some("--root"));
+        assert!(tool.global_flags.is_empty());
+        assert!(tool.subcommands[0].flags.is_empty());
+    }
+
+    #[test]
+    fn test_root_only_route_keeps_globals_and_checks_their_provenance() {
+        let mut overlay = test_routes(serde_json::json!([
+            {"path":[], "mode":"authoritative", "flags":[{"long":"--detail","type":"boolean"}]}
+        ]));
+        overlay.global_flags.push(OverlayFlag {
+            long: Some("--extra".into()),
+            value_type: ValueType::Boolean,
+            ..Default::default()
+        });
+        for mode in [OverlayMode::Merge, OverlayMode::Authoritative] {
+            overlay.mode = mode;
+            let mut tool = ScannedCLITool {
+                name: "fixture".into(),
+                global_flags: vec![scanned_flag(None, Some("--unknown"), "")],
+                ..Default::default()
+            };
+            apply_overlay(&mut tool, &overlay);
+            let modules = crate::adapter::CliToolConverter::new().convert(&tool);
+            let schema = &modules[0].input_schema;
+            let args = ["--extra".into(), "--detail".into()];
+            let input = crate::adapter::argv::resolve_argv(&args, schema).unwrap();
+            assert_eq!(input, serde_json::json!({"extra":true,"detail":true}));
+            assert_eq!(
+                modules[0].metadata["grammar"],
+                if mode == OverlayMode::Merge {
+                    "scanned"
+                } else {
+                    "reviewed"
+                }
+            );
+        }
+    }
+
+    fn route_schema(overlay: &ToolOverlay) -> serde_json::Value {
+        assert_eq!(validate_overlay(overlay), vec![]);
+        let mut tool = ScannedCLITool {
+            name: "fixture".into(),
+            ..Default::default()
+        };
+        apply_overlay(&mut tool, overlay);
+        crate::adapter::CliToolConverter::new()
+            .convert(&tool)
+            .remove(0)
+            .input_schema
+    }
+
+    #[test]
+    fn test_attached_value_round_trip_requires_equals() {
+        use crate::adapter::argv::resolve_argv;
+        use crate::governance::path_guard::AccessMode;
+        use crate::module::executor::build_argv;
+        let mut overlay = test_routes(serde_json::json!([
+            {"path":["log"],"flags":[{"long":"--format","type":"string","value_attached":true}]}
+        ]));
+        let schema = route_schema(&overlay);
+        let input = resolve_argv(&["--format=%s".into()], &schema).unwrap();
+        assert_eq!(input["format"], "%s");
+        let rendered = build_argv(
+            input.as_object().unwrap(),
+            Some(&schema),
+            AccessMode::ReadOnly,
+        )
+        .unwrap();
+        assert_eq!(rendered.after_subcommand, ["--format=%s"]);
+        assert!(resolve_argv(&["--format".into()], &schema).is_err());
+        assert!(resolve_argv(&["--format".into(), "%s".into()], &schema).is_err());
+        overlay.commands[0].flags[0].value_optional = true;
+        assert!(matches!(
+            validate_overlay(&overlay).as_slice(),
+            [OverlayDefect::InvalidAttachedValue(_)]
+        ));
+    }
+
+    #[test]
+    fn test_omitted_operands_reject_duplicate_triggers_and_tail_grammars() {
+        assert!(serde_json::from_value::<OverlayArg>(serde_json::json!({
+            "name": "pattern", "omitted_with": []
+        }))
+        .is_err());
+        let overlay = test_routes(serde_json::json!([{
+            "path":[], "flags":[{"short":"-e","type":"string"}],
+            "positional_args":[{"name":"pattern","omitted_with":["-e"]},
+                {"name":"files","type":"path","variadic":true}]
+        }]));
+        assert!(validate_overlay(&overlay).is_empty());
+        for index in 0..3 {
+            let mut invalid = overlay.clone();
+            let args = &mut invalid.commands[0].positional_args;
+            match index {
+                0 => args[0].omitted_with.push("-e".into()),
+                1 => args[0].tail_parsed = true,
+                _ => args[1].opaque_after = true,
+            }
+            assert!(matches!(
+                validate_overlay(&invalid).as_slice(),
+                [OverlayDefect::InvalidOmission(_)]
+            ));
+        }
+    }
+
+    #[test]
+    fn test_conditional_pattern_keeps_paths_guarded_in_native_and_json_calls() {
+        use crate::adapter::argv::resolve_argv;
+        use crate::governance::path_guard::AccessMode;
+        use crate::module::executor::build_argv;
+        let mut overlay = test_routes(serde_json::json!([{
+            "path":[], "flags":[{"short":"-f","long":"--file","type":"path"},
+                {"short":"-e","long":"--regexp","type":"string","repeatable":true},
+                {"long":"--files","type":"boolean"}],
+            "positional_args":[{"name":"pattern","type":"string","omitted_with":["-e","-f","--files"]},
+                {"name":"file","type":"path","variadic":true}]
+        }]));
+        let schema = route_schema(&overlay);
+        let protected = format!("{}/.ssh/id_rsa", std::env::var("HOME").unwrap());
+        let can_render = |input: &serde_json::Value| {
+            build_argv(
+                input.as_object().unwrap(),
+                Some(&schema),
+                AccessMode::ReadOnly,
+            )
+            .is_ok()
+        };
+        let literal = resolve_argv(&[protected.clone(), "sample".into()], &schema).unwrap();
+        assert_eq!(literal["pattern"], protected);
+        assert!(can_render(&literal));
+        for prefix in [
+            vec!["-e", "text"],
+            vec!["--regexp=text"],
+            vec!["--file=rules"],
+            vec!["-f", "rules"],
+            vec!["--files"],
+        ] {
+            let mut argv: Vec<String> = prefix.into_iter().map(String::from).collect();
+            argv.extend([protected.clone(), "sample".into()]);
+            let mut input = resolve_argv(&argv, &schema).unwrap();
+            assert!(input.get("pattern").is_none());
+            assert_eq!(input["file"], serde_json::json!([protected, "sample"]));
+            assert!(!can_render(&input));
+            input["file"] = serde_json::json!(["sample"]);
+            assert!(can_render(&input));
+            input["pattern"] = serde_json::json!("hidden");
+            assert!(!can_render(&input));
+        }
+        overlay.commands[0].positional_args[0]
+            .omitted_with
+            .push("--typo".into());
+        assert!(matches!(
+            validate_overlay(&overlay).as_slice(),
+            [OverlayDefect::InvalidOmission(_)]
+        ));
+    }
+
     /// A `ScannedCommand` carrying `name`, with `children` nested under it.
     fn command_with_subcommands(
         name: &str,
@@ -2279,6 +3025,29 @@ mod tests {
             tail_tokens: Vec::new(),
             raw_help: String::new(),
         }
+    }
+
+    #[test]
+    fn test_apply_overlay_keeps_root_flags_local_when_scan_missed_all_routes() {
+        let mut overlay = overlay(OverlayMode::Authoritative);
+        overlay.commands.push(OverlayCommand {
+            path: vec!["pr".into(), "list".into()],
+            ..Default::default()
+        });
+        overlay.global_flags.push(OverlayFlag {
+            short: Some("-C".into()),
+            value_type: ValueType::Path,
+            ..Default::default()
+        });
+        let mut tool = ScannedCLITool::default();
+        apply_overlay(&mut tool, &overlay);
+        assert_eq!(tool.global_flags.len(), 1);
+        assert_eq!(tool.global_flags[0].short_name.as_deref(), Some("-C"));
+        assert_eq!(
+            tool.root_command.unwrap().flags[0].short_name.as_deref(),
+            Some("-l")
+        );
+        assert_eq!(tool.subcommands[0].subcommands[0].name, "list");
     }
 
     #[test]
@@ -2489,6 +3258,25 @@ mod tests {
     }
 
     #[test]
+    fn test_legacy_overlay_round_trip_omits_format_two_fields() {
+        for version in ["1.0", "1.1"] {
+            let doc = serde_json::json!({
+                "schema_version":version, "command":"toy", "variant":"unknown",
+                "flags":[{"long":"--verbose","type":"boolean"}],
+                "positional_args":[{"name":"file","type":"path"}]
+            });
+            let original: ToolOverlay = serde_json::from_value(doc).unwrap();
+            let encoded = serde_json::to_value(&original).unwrap();
+            assert!(encoded["flags"][0].get("value_attached").is_none());
+            assert!(encoded["positional_args"][0].get("omitted_with").is_none());
+            assert!(encoded.get("commands").is_none());
+            let decoded: ToolOverlay = serde_json::from_value(encoded).unwrap();
+            assert!(decoded.is_supported_version());
+            assert_eq!(decoded.flags, original.flags);
+        }
+    }
+
+    #[test]
     fn test_schema_file_declares_the_schema_pointer_property() {
         let Some(schema) = schema_json() else { return };
         assert_eq!(
@@ -2508,16 +3296,16 @@ mod tests {
             .as_array()
             .cloned()
             .unwrap_or_default();
-        // The 2.0 route extension is a preview: the published schema still
-        // pins 1.0/1.1 until that format is agreed, so its absence is not
-        // drift in this build. See docs/overlays.md.
         let declared = |version: &str| versions.iter().any(|entry| entry == version);
-        if !declared(OVERLAY_SCHEMA_VERSION) {
-            return;
-        }
-        assert!(
+        assert!(declared("1.0") && declared("1.1"));
+        assert!(versions.iter().all(|version| matches!(
+            version.as_str(),
+            Some("1.0" | "1.1" | OVERLAY_SCHEMA_VERSION)
+        )));
+        assert_eq!(
             declared(OVERLAY_SCHEMA_VERSION),
-            "the corpus schema must pin the format this build reads"
+            schema["properties"]["commands"].is_object(),
+            "a routed corpus must pin the supported route format"
         );
     }
 
@@ -2826,6 +3614,11 @@ mod tests {
             "{:?}",
             validate_overlay(&overlay)
         );
+
+        let mut inherited = overlay.clone();
+        inherited.global_flags = std::mem::take(&mut inherited.commands[0].flags);
+        inherited.commands[0].annotations.approval_flags.clear();
+        assert!(!validate_overlay(&inherited).is_empty());
 
         let mut without_approval = overlay.clone();
         without_approval.commands[0]

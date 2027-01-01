@@ -125,7 +125,7 @@ callpact exec [--dry-run] [--acl <PATH>] [--as <CALLER_ID>] [--unmanaged deny|al
 ```
 
 Module mode returns captured JSON and uses null stdin. Native mode shares the
-shim resolver and passes through stdout/stderr with reviewed stdin capabilities.
+shim resolver and inherits stdin, stdout and stderr.
 Both preserve child exit status; Unix signals return 128 + signal. The former
 `run` command is removed with no alias. The `--` separator is mandatory for
 native mode; every token after it belongs to the child, including `--man` and
@@ -253,10 +253,11 @@ format 1.1 adds these reviewed facts:
 |---|---|
 | `cross_flag_ordering` | Must explicitly be `false`; absent or `true` excludes the module |
 | `short_flag_bundling` | `true` enables bundles and attached short values; absence does not enable them |
-| `streaming_stdin_safe` | `true` allows inherited stdin; otherwise stdin is null |
+| `streaming_stdin_safe` | Records evidence about stdin data. Managed native calls always inherit stdin |
 
-The metadata stamp and schema capabilities must agree. Scan format 3 carries
-these capabilities plus literal flag aliases. Existing format 1.0 overlays still
+The metadata stamp and schema capabilities must agree. Scan format 4 carries
+these capabilities, literal aliases, mandatory attached option values and
+conditional operands. Existing format 1.0 overlays still
 scan normally, but do not gain capabilities implicitly. Re-scan after updating
 an overlay. See [overlay verification](../overlays.md) for the evidence procedure.
 
@@ -406,7 +407,7 @@ pub enum StdinMode {
 ```
 
 Captured remains the default for MCP, A2A and module-mode `callpact exec`. Passthrough inherits
-stdout and stderr; stdin inherits only with the positive streaming capability.
+stdout and stderr. Managed native execution also inherits stdin.
 It neither buffers nor emits a JSON envelope. The internal module result records
 `io`, `exit_code`, `trace_id` and `duration_ms`; it has no captured stdout/stderr
 fields. The registered output schema matches the chosen mode.
@@ -425,9 +426,9 @@ command.
 ### 8.1 Streaming stdin
 
 Inherited stdin is not schema validated, path checked, buffered or recorded in
-the audit trail. It therefore needs an explicit reviewed per-module allowlist.
-The verified pilot enables stdin for cat/head and keeps ls stdin null. A module
-without the assertion cannot request inherited stdin through the I/O API.
+the audit trail. Managed native calls and shims inherit stdin even without a
+`streaming_stdin_safe` assertion. Trust the process feeding the pipe. Captured
+and unmanaged calls use null stdin.
 
 ### 8.2 Shell coverage
 
@@ -463,7 +464,7 @@ owns the operator contract.
 | Contract | Tests |
 |---|---|
 | Captured execution, preflight, simulation-only caller, default/malformed ACL, approval, path checks, failed exits and stale bindings | `tests/local_execution.rs` (13 cases) |
-| Native streams, stdin allowlist, bundles, signals, routing, ownership, source activation/deactivation, persistent helper reuse, venv coexistence, custom helper namespaces, environment restoration, bootstrap enable/re-enable, reload, uninstall, PATH isolation and audit | `tests/native_shims.rs` |
+| Native streams, stdin inheritance, bundles, signals, routing, ownership, source activation/deactivation, persistent helper reuse, venv coexistence, custom helper namespaces, environment restoration, bootstrap enable/re-enable, reload, uninstall, PATH isolation and audit | `tests/native_shims.rs` |
 | PATH priority, link/helper ownership, manifest structure, current bindings/contracts, effective ACL, legacy upgrade warnings and read-only diagnostics | `tests/env_check.rs` |
 | Shell detection, startup selection, custom paths, idempotency, ownership, symlinks, permissions, CLI compatibility and exact startup cleanup | `tests/shell_initialization.rs` |
 | Source script generation, path validation and helper ownership | `src/cli/activation.rs` unit tests |

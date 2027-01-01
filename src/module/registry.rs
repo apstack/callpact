@@ -193,6 +193,7 @@ pub fn build_executor(opts: &ExecutorOptions<'_>) -> Result<Arc<Executor>, Modul
 
 /// The registry and executor assembled together for a transport.
 pub(crate) struct SurfaceExecutor {
+    acl: AclSummary,
     registry: Arc<Registry>,
     pub(crate) executor: Arc<Executor>,
 }
@@ -285,13 +286,22 @@ pub(crate) fn build_executor_from_modules_with_io(
     modules: Vec<ScannedModule>,
     io: super::ExecutionIo,
 ) -> Result<Arc<Executor>, ModuleError> {
+    build_local_with_acl_summary(opts, modules, io).map(|(executor, _)| executor)
+}
+
+#[allow(clippy::result_large_err)] // Preserve the shared ModuleError boundary.
+pub(crate) fn build_local_with_acl_summary(
+    opts: &ExecutorOptions<'_>,
+    modules: Vec<ScannedModule>,
+    io: super::ExecutionIo,
+) -> Result<(Arc<Executor>, AclSummary), ModuleError> {
     assemble_from_modules(
         opts,
         modules,
         ExecutionSurface::Local(io),
         ApprovalWiring::Host,
     )
-    .map(|surface| surface.executor)
+    .map(|surface| (surface.executor, surface.acl))
 }
 
 #[allow(clippy::result_large_err)] // Match the public Executor builder.
@@ -387,6 +397,24 @@ pub(crate) struct AclSummary {
     pub(crate) policy_digest: Option<String>,
 }
 
+impl AclSummary {
+    /// The SDK combines module and ACL approval. Only a flag-derived module
+    /// ceiling can stand down, and only if the loaded policy cannot demand approval.
+    pub(crate) fn needs_prompt(
+        &self,
+        required: bool,
+        annotations: Option<&apcore_kit::core::ModuleAnnotations>,
+        input: &serde_json::Value,
+    ) -> bool {
+        required
+            && (self.requires_approval
+                || annotations.is_none_or(|annotations| {
+                    !annotations.requires_approval
+                        || super::approval::needs_prompt_for_input(annotations, input)
+                }))
+    }
+}
+
 /// Approval state tied to this local invocation's loaded policy.
 pub(crate) enum LocalDelegation {
     Parent {
@@ -439,7 +467,7 @@ pub(crate) fn build_executor_for_replay(
     tier: ReplayTier,
     children: Option<super::cli_module::PreparedChildren>,
     incoming_approval: Option<LocalDelegation>,
-) -> Result<Arc<Executor>, ModuleError> {
+) -> Result<(Arc<Executor>, AclSummary), ModuleError> {
     let audit = opts
         .audit_path
         .map(|path| Arc::new(crate::governance::AuditManager::new(path)));
@@ -485,7 +513,6 @@ pub(crate) fn build_executor_for_replay(
         matches!(io, crate::module::ExecutionIo::Passthrough { .. }),
         approval.map_or(ApprovalWiring::Host, ApprovalWiring::Delegated),
     )
-    .map(|(executor, _)| executor)
 }
 
 /// Import HTTP operations before installing ACL, so both sources are governed.
@@ -579,8 +606,13 @@ fn finish_executor(
     local_io: bool,
     approval: ApprovalWiring,
 ) -> Result<SurfaceExecutor, ModuleError> {
-    assemble_executor(opts, Arc::clone(&registry), audit, local_io, approval)
-        .map(|(executor, _)| SurfaceExecutor { registry, executor })
+    assemble_executor(opts, Arc::clone(&registry), audit, local_io, approval).map(
+        |(executor, acl)| SurfaceExecutor {
+            registry,
+            executor,
+            acl,
+        },
+    )
 }
 
 #[allow(clippy::result_large_err)] // Match the crate-wide ModuleError boundary.

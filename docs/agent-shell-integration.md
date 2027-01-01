@@ -136,21 +136,18 @@ Scope: **only commands that pass through the executor**. Commands that do not hi
 
 - `ExecutionIo::Passthrough` (local shim / native argv): inherits the caller's environment.
 - `ExecutionIo::Captured` (MCP/A2A / module JSON): keeps `env_clear` + `ENV_ALLOWLIST`.
-- Before local inheritance, `LOCAL_ENV_DENYLIST` entries are removed: `LD_PRELOAD`, `LD_LIBRARY_PATH`, `DYLD_INSERT_LIBRARIES`, `DYLD_LIBRARY_PATH`, `DYLD_FRAMEWORK_PATH`.
+- Before local inheritance, `LOCAL_ENV_DENYLIST` entries are removed: `LD_PRELOAD`, `LD_LIBRARY_PATH`, `DYLD_INSERT_LIBRARIES`, `DYLD_LIBRARY_PATH`, `DYLD_FRAMEWORK_PATH` and `RIPGREP_CONFIG_PATH`. The last variable could inject an unreviewed `--pre` command into an ordinary search.
 - `callpact sh --check` prints `local_env.policy: "inherit"` and the denylist.
 
-**This is a trust grant, not leak mitigation.** Letting a tool see `GH_TOKEN`, `AWS_PROFILE` and the like grants that tool the corresponding authority. The denylist only addresses dynamic-loading injection; it does not solve "secrets handed to a child process".
+**This is a trust grant, not leak mitigation.** Letting a tool see `GH_TOKEN`, `AWS_PROFILE` and the like grants that tool the corresponding authority. The denylist blocks specific loader and option injection mechanisms. Credentials remain visible to local subprocesses.
 
-### 4.2 stdin: keep the existing capability gate
+### 4.2 Local stdin inheritance
 
-rev1 was wrong. `stdin_mode()` in `src/cli/shim.rs` already selects by module capability:
-
-- `x-apexe-streaming-stdin-safe == true` → `StdinMode::Inherit`;
-- otherwise → `StdinMode::Null`.
-
-The flag comes from an explicit overlay assertion (`src/adapter/overlay.rs`) and `src/module/cli_module.rs` refuses inheritance when the assertion is absent. Tests cover `tests/native_shims.rs::test_shim_streams_raw_stdin_without_json_or_buffering` (binary stdin passthrough) and `test_shim_inherits_stdin_without_explicit_capability`.
-
-Conclusion: **do not change the default behaviour.** `callpact sh` should not switch every local call to inherited stdin; that would break the existing governance contract. A command that needs stdin should declare it in a reviewed contract.
+`passthrough_stdin_mode()` in `src/cli/shim.rs` selects `StdinMode::Inherit`
+for managed native calls and shims. The overlay's `streaming_stdin_safe`
+records evidence about the channel. Captured module calls use null stdin.
+The integration test `test_shim_inherits_stdin_without_explicit_capability`
+checks all three cases. Treat pipeline producers as trusted.
 
 ### 4.3 cwd: current behaviour is correct; add a regression test
 
@@ -419,7 +416,7 @@ Use test commands that are **known to pass through a shim**, and assert output, 
 command -v ls                     # proves only the resolution location, not that governance took effect
 ls -la                            # hits the shim; assert output and exit status; audit contains an execution record
 callpact sh -c 'exit 7'              # the outer exit status must be 7
-cat                               # assert stdin passthrough only for a reviewed module with streaming_stdin_safe
+cat                               # assert local stdin passthrough
 bash -c 'ls'                      # a nested shell still hits the shim and produces a second audit record
 callpact sh -c 'echo ok' >out        # `out` contains only "ok", with no CallPact bytes
 callpact sh --check --format json    # diagnostics work; a $SHELL self-reference produces a clear error
@@ -489,7 +486,7 @@ Line numbers drift; use the symbol names.
 | `src/main.rs` | argv[0] dispatch: recognize `callpact-sh` before the `Cli` parser |
 | `src/cli/shim.rs` → `try_execute` | Execute a shim invocation |
 | `src/cli/shim.rs` → `resolve_route` | Route resolution |
-| `src/cli/shim.rs` → `passthrough_stdin_mode` | stdin selected from `streaming_stdin_safe` |
+| `src/cli/shim.rs` → `passthrough_stdin_mode` | Managed native stdin inherits |
 | `src/cli/shim.rs` → `eligible` | Authoritative-overlay gate |
 | `src/cli/shim.rs` → `check_route` | Validates the selected route; enforces `eligible` for a verified route |
 | `src/cli/exec/native.rs` | Native argv resolution entry; reusable parsing and recursion protection |
@@ -499,7 +496,7 @@ Line numbers drift; use the symbol names.
 | `src/module/executor.rs` → `Stdio::null()` | Default stdin for captured execution |
 | `src/module/executor.rs` | PATH passed to children with shim directories removed |
 | `src/governance/path_guard.rs` → `PathGuard::from_env` | Root comes from the process cwd |
-| `src/module/cli_module.rs` | Inherited stdin requires a `streaming_stdin_safe` assertion |
+| `src/module/cli_module.rs` | Managed stdin can inherit without an assertion |
 | `src/cli/local.rs` → `approval_store` | Local executor `approval_store: None` |
 | `src/runtime_path.rs` → `is_shim_directory` | Recognize a shim directory |
 | `src/runtime_path.rs` → `search_path` | Resolve the real program with shim directories removed |
@@ -536,7 +533,7 @@ All eight are automated or verified on a real installation. Item 7's conclusion 
 | 1 | Prepending PATH "removes the variable of whether the agent cooperates"; enforcement "medium to strong" | Overstated. It only changes command lookup order and is not an enforcement boundary | Reworded to "reduces the dependence on the agent cooperating with ordinary calls"; enforcement marked "medium" |
 | 2 | The Skill contradicts the threat model | Inaccurate. The contradiction is in how it was advertised, not in the Skill itself | Reworded: the problem is treating the routing convention as an enforcement guarantee; the Skill keeps its discovery/explanation role |
 | 3 | `--locked` can guarantee full governance | Does not hold. PATH is directory-granular; `command_not_found` is not portable; absolute paths/interpreters can bypass it | Renamed to "restricted command search path", deferred, and limited to reducing accidental invocations |
-| 4 | Three blockers: environment clearing, stdin, cwd | Only environment clearing was real, and only for executor-path calls; stdin already follows a capability gate; the cwd root is the process cwd | Removed the stdin/cwd blocker claims; kept the capability gate and added a cwd regression test |
+| 4 | Three blockers: environment clearing, stdin, cwd | Only environment clearing was real, and only for executor-path calls; managed stdin already inherits; the cwd root is the process cwd | Removed the stdin/cwd blocker claims; documented inheritance and added a cwd regression test |
 | 5 | `Inherit + denylist` mitigates secret leakage | Inaccurate. The denylist only reduces dynamic-loading injection; credentials available means authority granted | Reworded as a trust grant; the default set and the deny set are reviewed separately |
 | 6 | `scanned + approval` works as a companion | The approval channel was missing (`approval_store: None`); approval does not fix argv mapping | Deferred; separated "contract trust" from "execution permission" |
 | 7 | Host-integration conclusions (OpenCode/pi/Codex/Claude) | None supported a default recommendation; a `$SHELL` self-reference conflict existed | All demoted to pending experiments; added `APEXE_REAL_SHELL` (now a compatibility alias) and fixed the resolution order |

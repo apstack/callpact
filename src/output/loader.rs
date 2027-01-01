@@ -201,7 +201,7 @@ fn select_binding_files(dir: &Path, module_ids: &[String]) -> Option<Vec<PathBuf
 
 /// Parse one binding file, reporting a defect against the file that holds it.
 #[allow(clippy::result_large_err)] // Same crate-boundary boundary as `load_modules_for_ids`
-fn load_binding_file(path: &Path) -> Result<Vec<ScannedModule>, ModuleError> {
+pub(crate) fn load_binding_file(path: &Path) -> Result<Vec<ScannedModule>, ModuleError> {
     BindingLoader::new()
         .load_with_pattern(
             path, /* strict */ true, /* recursive */ false, None,

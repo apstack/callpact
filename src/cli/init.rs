@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use apcore_kit::toolkit::ScannedModule;
@@ -51,6 +51,7 @@ enum ToolStatus {
     Existing,
     NotInstalled,
     NoMatchingOverlay,
+    Unsupported,
     InvalidName,
     Failed,
 }
@@ -72,6 +73,7 @@ struct InitReport {
     tools: Vec<ToolReport>,
     written: Vec<String>,
     preserved: Vec<String>,
+    retired: BTreeSet<String>,
     native_ready: Vec<String>,
 }
 
@@ -88,7 +90,7 @@ impl InitArgs {
     }
 
     pub(super) fn execute_with_policy_profile(
-        self,
+        mut self,
         config: &CallPactConfig,
         profile: crate::governance::PolicyProfile,
     ) -> anyhow::Result<()> {
@@ -141,26 +143,32 @@ impl InitArgs {
             }
             Err(error) => return Err(error.into()),
         };
+        self.refresh |= source.updated;
         let orchestrator = ScanOrchestrator::new(config.clone());
         let mut candidates = orchestrator.covered_commands();
-        let fallback = candidates.is_empty();
+        let complete = orchestrator.inventory_complete();
+        let fallback = candidates.is_empty() && config.overlay_dirs.is_empty();
+        anyhow::ensure!(
+            complete || !candidates.is_empty(),
+            "Incomplete overlay inventory, keeping existing bindings"
+        );
         let degraded = !source.warnings.is_empty() || fallback;
         let mut warnings = source.warnings;
-        if candidates.is_empty() {
+        if fallback {
             candidates = FALLBACK_TOOLS.iter().map(|name| (*name).into()).collect();
             warnings.push(
                 "No usable rules loaded; fallback bindings have no reviewed native shim contract"
                     .into(),
             );
         }
-        let report = self.initialize(
-            config,
-            &orchestrator,
-            candidates,
-            degraded,
-            warnings,
-            profile,
-        )?;
+        let mut report = create_report(config, degraded, warnings)?;
+        if !complete {
+            report.degraded = true;
+            report.warnings.push(
+                "Incomplete overlay inventory, preserving commands absent from the scan".into(),
+            );
+        }
+        let report = self.initialize(config, &orchestrator, candidates, report, profile)?;
         write_report(&report, self.format)?;
         anyhow::ensure!(
             !report
@@ -195,11 +203,9 @@ impl InitArgs {
         config: &CallPactConfig,
         orchestrator: &ScanOrchestrator,
         candidates: Vec<String>,
-        degraded: bool,
-        warnings: Vec<String>,
+        mut report: InitReport,
         profile: crate::governance::PolicyProfile,
     ) -> anyhow::Result<InitReport> {
-        let mut report = create_report(config, degraded, warnings)?;
         let scan = scan_options(config, candidates);
         write_progress(
             self.format,
@@ -219,6 +225,9 @@ impl InitArgs {
             config.bindings_pattern.as_deref(),
         )?;
         let protected = protected_bindings(config, &existing)?;
+        if self.refresh && orchestrator.inventory_complete() {
+            record_withdrawals(&mut report, &protected);
+        }
         let admitted = select_writes(modules, &protected, self.refresh, &mut report);
         validate_write_pattern(config, &admitted)?;
         if report
@@ -231,37 +240,94 @@ impl InitArgs {
                 "Some preserved bindings are excluded by bindings.pattern and are not available to execution".into(),
             );
         }
-        report.native_ready = native_ready_modules(&existing, &admitted);
         write_progress(
             self.format,
             format_args!("[3/3] Saving bindings and ACL..."),
         )?;
-        save_bindings(&scan, config, &admitted, &existing, &report.acl, profile)?;
+        if !admitted.is_empty() {
+            scan.write_bindings(&admitted, &config.bindings_dir)?;
+        }
+        if self.refresh {
+            retire_obsolete_routes(&mut report)?;
+        }
+        reconcile_policy(config, &mut report, profile)?;
         Ok(report)
     }
 }
 
-fn save_bindings(
-    scan: &super::ScanArgs,
+/// The binding records the last installed command even after a local
+/// directory was edited in place or another source replaced the old one.
+fn record_withdrawals(report: &mut InitReport, existing: &[ScannedModule]) {
+    let mut known: BTreeSet<_> = report.tools.iter().map(|t| t.command.clone()).collect();
+    for module in existing {
+        let Some(command) = module
+            .metadata
+            .get("command_path")
+            .and_then(|path| path[0].as_str())
+        else {
+            continue;
+        };
+        if !known.contains(command)
+            && is_owned(module)
+            && module.metadata[OWNER_KEY]["source"] != "fallback"
+        {
+            known.insert(command.to_string());
+            report
+                .tools
+                .push(tool_report(command, ToolStatus::NoMatchingOverlay, None));
+        }
+    }
+}
+
+fn retire_obsolete_routes(report: &mut InitReport) -> anyhow::Result<()> {
+    let tools = report
+        .tools
+        .iter()
+        .filter(|tool| {
+            matches!(tool.status, ToolStatus::NoMatchingOverlay)
+                || (matches!(tool.status, ToolStatus::Ready | ToolStatus::Existing)
+                    && tool.detail.is_some())
+        })
+        .map(|tool| tool.command.clone())
+        .collect();
+    let kept = report
+        .written
+        .iter()
+        .chain(&report.preserved)
+        .map(String::as_str)
+        .collect();
+    let retired = super::StaleBindings::Refresh.retire(&report.bindings_dir, &tools, &kept)?;
+    report.retired.extend(retired);
+    Ok(())
+}
+
+/// Reload the same files the executor sees after replacement and retirement.
+/// Only init-owned ids participate in an existing policy's exact update.
+fn reconcile_policy(
     config: &CallPactConfig,
-    admitted: &[ScannedModule],
-    existing: &[ScannedModule],
-    acl: &std::path::Path,
+    report: &mut InitReport,
     profile: crate::governance::PolicyProfile,
 ) -> anyhow::Result<()> {
-    if !admitted.is_empty() {
-        scan.write_bindings(admitted, &config.bindings_dir)?;
+    for id in &report.retired {
+        report
+            .warnings
+            .push(format!("Archived obsolete binding {id}"));
     }
-    // The starter policy is written once and never overwritten: the moment an
-    // operator edits it, the file is theirs. Every later `init` only refreshes
-    // the denials, which cannot grant anything.
-    let modules = if admitted.is_empty() {
-        existing
-    } else {
-        admitted
-    };
-    if !modules.is_empty() {
-        super::acl::write_starter_or_sync(acl, modules, profile)?;
+    let mut modules = crate::output::load_modules_from_dir(
+        &config.bindings_dir,
+        config.bindings_pattern.as_deref(),
+    )?;
+    report.native_ready = modules
+        .iter()
+        .filter(|m| super::shim::eligible(m).is_ok())
+        .map(|m| m.module_id.clone())
+        .collect();
+    report.native_ready.sort();
+    if report.acl.exists() {
+        modules.retain(has_owner);
+    }
+    if !modules.is_empty() || (!report.retired.is_empty() && report.acl.exists()) {
+        super::acl::write_starter_or_sync(&report.acl, &modules, profile, Some(&report.retired))?;
     }
     Ok(())
 }
@@ -280,6 +346,7 @@ fn create_report(
         tools: vec![],
         written: vec![],
         preserved: vec![],
+        retired: BTreeSet::new(),
         native_ready: vec![],
     })
 }
@@ -381,7 +448,7 @@ fn discover_modules(
             report,
             json_output_preference,
             annotation_defaults,
-        ));
+        )?);
     }
     Ok(modules)
 }
@@ -394,21 +461,35 @@ fn discover_command(
     report: &mut InitReport,
     json_output_preference: bool,
     annotation_defaults: &crate::config::AnnotationDefaults,
-) -> Vec<ScannedModule> {
+) -> anyhow::Result<Vec<ScannedModule>> {
     if !super::shim::valid_name(name) {
         report
             .tools
             .push(tool_report(name, ToolStatus::InvalidName, None));
-        return Vec::new();
+        return Ok(Vec::new());
     }
     if !command_is_available(name) {
         report
             .tools
             .push(tool_report(name, ToolStatus::NotInstalled, None));
-        return Vec::new();
+        return Ok(Vec::new());
     }
     let outcome = orchestrator.scan(std::slice::from_ref(name), scan.no_cache, scan.depth);
+    report.retired.extend(super::archive_blocked(
+        &report.bindings_dir,
+        &outcome.failures,
+    )?);
     for failure in outcome.failures {
+        if failure.blocked_variant.is_some() {
+            report.degraded = true;
+            report.warnings.push(failure.error.clone());
+            report.tools.push(tool_report(
+                name,
+                ToolStatus::Unsupported,
+                Some(failure.error),
+            ));
+            continue;
+        }
         report
             .tools
             .push(tool_report(name, ToolStatus::Failed, Some(failure.error)));
@@ -433,7 +514,7 @@ fn discover_command(
         }
         modules.extend(converted);
     }
-    modules
+    Ok(modules)
 }
 
 /// Human-facing progress is part of the table output, independent of logging.
@@ -482,22 +563,11 @@ fn ownership_digest(module: &ScannedModule) -> anyhow::Result<String> {
     crate::verification::digest(&canonical)
 }
 
-fn native_ready_modules(existing: &[ScannedModule], writes: &[ScannedModule]) -> Vec<String> {
-    let mut modules: BTreeMap<&str, &ScannedModule> = existing
-        .iter()
-        .map(|module| (module.module_id.as_str(), module))
-        .collect();
-    for module in writes {
-        modules.insert(&module.module_id, module);
-    }
-    modules
-        .values()
-        .filter(|module| super::shim::eligible(module).is_ok())
-        .map(|module| module.module_id.clone())
-        .collect()
+pub(super) fn has_owner(module: &ScannedModule) -> bool {
+    module.metadata.contains_key(OWNER_KEY)
 }
 
-fn is_owned(module: &ScannedModule) -> bool {
+pub(super) fn is_owned(module: &ScannedModule) -> bool {
     let Some(expected) = module
         .metadata
         .get(OWNER_KEY)

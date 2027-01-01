@@ -319,17 +319,12 @@ fn operands_precede_flags(input_schema: Option<&Value>) -> bool {
 
 /// Whether this property's value must be attached to its flag token with `=`.
 ///
-/// True for exactly the options whose value is *optional*, which the scanner
-/// marks with `x-apexe-value-optional`. Those accept no other spelling: GNU
-/// `ls --classify never` reads `never` as a file to list and fails, while
-/// `--classify=never` works.
+/// Optional values and explicitly attached mandatory values both use `=`.
 fn value_must_be_attached(input_schema: Option<&Value>, key: &str) -> bool {
-    input_schema
-        .and_then(|s| s.get("properties"))
-        .and_then(|p| p.get(key))
-        .and_then(|p| p.get("x-apexe-value-optional"))
-        .and_then(Value::as_bool)
-        .unwrap_or(false)
+    input_schema.is_some_and(|schema| {
+        let property = &schema["properties"][key];
+        property["x-apexe-value-optional"] == true || property["x-apexe-value-attached"] == true
+    })
 }
 
 /// Whether this property's values name filesystem paths.
@@ -449,17 +444,17 @@ pub(crate) fn reject_conflicting_flags(
         }
         let Some(conflicts) = properties
             .get(key)
-            .and_then(|p| p.get("x-apexe-conflicts-with"))
+            .and_then(|p| {
+                p.get("x-apexe-conflicts-with")
+                    .or_else(|| p.get("x-apexe-omitted-with"))
+            })
             .and_then(Value::as_array)
         else {
             continue;
         };
 
         for other in conflicts.iter().filter_map(Value::as_str) {
-            // Report each pair once: the relation is declared on both flags.
-            if other <= key.as_str() {
-                continue;
-            }
+            // Conditional operands declare a one-way exclusion. Stop on the first pair.
             if kwargs.get(other).is_some_and(is_effective) {
                 return Err(ModuleError::new(
                     ErrorCode::GeneralInvalidInput,
@@ -941,6 +936,8 @@ pub(crate) const LOCAL_ENV_DENYLIST: &[&str] = &[
     "DYLD_INSERT_LIBRARIES",
     "DYLD_LIBRARY_PATH",
     "DYLD_FRAMEWORK_PATH",
+    // ripgrep prepends options from this file, including arbitrary --pre commands.
+    "RIPGREP_CONFIG_PATH",
 ];
 
 /// Whether an environment variable is allowed through to a wrapped subprocess.

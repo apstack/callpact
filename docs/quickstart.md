@@ -49,7 +49,7 @@ callpact init
 If the installer ran `callpact setup` successfully, initialization and shim
 installation are complete. Fresh setup creates a `strict` starter ACL and
 records its path in the shim manifest. Read the setup summary for host configuration
-results. Setup can configure detected OpenCode, pi and Claude Code hosts with
+results. Setup can configure detected OpenCode, pi, Claude Code and Antigravity hosts with
 operator consent. Codex uses a separate login-shell step. Run `init` directly
 to prepare or refresh rules and bindings on their own.
 
@@ -121,7 +121,7 @@ are generated suggestions rather than your own review.
 
 ## 4. Execute locally
 
-For Claude Code, Codex, pi or OpenCode, follow the
+For Claude Code, Antigravity, Codex, pi or OpenCode, follow the
 [host setup and verification steps](agent-shell.md). Once the host and shim
 route are verified, ask the agent to run the ordinary command, for example
 `ls -la`. If your host cannot use the shell or hook integration, follow the

@@ -843,7 +843,8 @@ fn build_executor_for_replay(
         replay_tier,
         children,
         incoming_approval,
-    )?)
+    )?
+    .0)
 }
 
 #[allow(clippy::too_many_arguments)] // Accepts the resolved policy and invocation separately.

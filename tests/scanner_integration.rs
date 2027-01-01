@@ -496,3 +496,197 @@ fn test_graceful_degradation() {
     // May have warnings about empty help
     // The key test: no crash, no panic
 }
+
+/// Older corpus releases do not ship these entries. Exercise each installed
+/// overlay through the same validation and conversion as a real scan.
+fn reviewed_modules(file: &str) -> Option<Vec<apcore_kit::toolkit::ScannedModule>> {
+    use callpact::adapter::{
+        apply_overlay, overlay::validate_overlay, CliToolConverter, ToolOverlay,
+    };
+    let path = corpus_dir()?.join(file);
+    if !path.exists() {
+        return None;
+    }
+    let overlay: ToolOverlay = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    assert!(validate_overlay(&overlay).is_empty());
+    // The frozen grep overlays predate the reviewed argv contract.
+    if overlay.schema_version.starts_with("1.") {
+        return None;
+    }
+    let mut tool = callpact::models::ScannedCLITool {
+        name: overlay.command.clone(),
+        variant: overlay.variant,
+        ..Default::default()
+    };
+    apply_overlay(&mut tool, &overlay);
+    Some(CliToolConverter::new().convert(&tool))
+}
+
+#[test]
+fn test_reviewed_git_and_npm_preserve_implicit_writes_and_approval_boundaries() {
+    use callpact::adapter::annotations::{
+        COMPUTES_PATHS_KEY, ESCALATING_PARAMS_KEY, WRITES_WITH_KEY,
+    };
+    for file in ["git@apple.json", "git@unknown.json", "npm@unknown.json"] {
+        let Some(modules) = reviewed_modules(file) else {
+            continue;
+        };
+        let ids: &[&str] = if file.starts_with("git") {
+            &["cli.git.branch", "cli.git.diff", "cli.git.status"]
+        } else {
+            &["cli.npm.ls", "cli.npm.list"]
+        };
+        for &id in ids {
+            let module = modules.iter().find(|m| m.module_id == id).unwrap();
+            let ann = module.annotations.as_ref().unwrap();
+            assert!(!ann.readonly, "{file} {id}");
+            assert_eq!(ann.extra[COMPUTES_PATHS_KEY], true);
+            assert!(!ann.extra.contains_key(WRITES_WITH_KEY));
+            assert_eq!(ann.requires_approval, id != "cli.git.status");
+            match id {
+                "cli.git.branch" => assert!(ann.destructive),
+                "cli.git.diff" => assert_eq!(
+                    ann.extra[ESCALATING_PARAMS_KEY],
+                    serde_json::json!(["output"])
+                ),
+                "cli.git.status" => (),
+                _ => {
+                    assert!(ann.open_world);
+                    assert!(!ann.extra.contains_key(ESCALATING_PARAMS_KEY));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn test_reviewed_ripgrep_rejects_mixed_order_sensitive_flags_before_rendering() {
+    use callpact::adapter::argv::resolve_argv;
+    use callpact::governance::path_guard::AccessMode;
+    use callpact::module::executor::build_argv;
+    let Some(modules) = reviewed_modules("rg@unknown.json") else {
+        return;
+    };
+    let schema = &modules[0].input_schema;
+    let render = |args: &str| {
+        let argv: Vec<_> = args.split_whitespace().map(String::from).collect();
+        let input = resolve_argv(&argv, schema).unwrap();
+        build_argv(
+            input.as_object().unwrap(),
+            Some(schema),
+            AccessMode::ReadOnly,
+        )
+        .is_ok()
+    };
+    assert!(render("-o -e z -e abc sample"));
+    assert!(render("-o -f patterns -f other sample"));
+    assert!(!render("-o -e z -f patterns -e abc sample"));
+    assert!(!render(
+        "-o --file patterns --regexp abc --file other sample"
+    ));
+    assert!(render("-t rust -t txt sample ."));
+    assert!(render("-T rust -T txt sample ."));
+    assert!(!render("-T txt -t rust -T rust sample ."));
+    assert!(!render("--type rust --type-not rust --type txt sample ."));
+}
+
+#[test]
+fn test_reviewed_kubectl_preserves_dry_run_strategy() {
+    use callpact::adapter::argv::resolve_argv;
+    use callpact::governance::path_guard::AccessMode;
+    use callpact::module::executor::build_argv;
+    let Some(modules) = reviewed_modules("kubectl@unknown.json") else {
+        return;
+    };
+    for route in ["apply", "delete"] {
+        let id = format!("cli.kubectl.{route}");
+        let module = modules.iter().find(|m| m.module_id == id).unwrap();
+        let schema = &module.input_schema;
+        assert!(module.annotations.as_ref().unwrap().requires_approval);
+        for strategy in ["server", "client"] {
+            let arg = format!("--dry-run={strategy}");
+            let input = resolve_argv(std::slice::from_ref(&arg), schema).unwrap();
+            let rendered =
+                build_argv(input.as_object().unwrap(), Some(schema), AccessMode::Write).unwrap();
+            assert_eq!(rendered.after_subcommand, [arg]);
+            assert!(resolve_argv(&["--dry-run".into(), strategy.into()], schema).is_err());
+        }
+        assert!(resolve_argv(&["--dry-run".into()], schema).is_err());
+    }
+}
+
+#[test]
+fn test_reviewed_search_line_numbers_combine_with_matching_options() {
+    use callpact::adapter::argv::resolve_argv;
+    use callpact::governance::path_guard::AccessMode;
+    use callpact::module::executor::build_argv;
+    for (file, options) in [
+        ("grep@bsd.json", ["-no", "-on"]),
+        ("grep@gnu.json", ["-no", "-on"]),
+        ("rg@unknown.json", ["-n --column", "--column -n"]),
+    ] {
+        let Some(modules) = reviewed_modules(file) else {
+            continue;
+        };
+        let schema = &modules[0].input_schema;
+        for flags in options {
+            let args: Vec<_> = format!("{flags} b sample.txt")
+                .split_whitespace()
+                .map(String::from)
+                .collect();
+            let input = resolve_argv(&args, schema).unwrap();
+            assert_eq!(input["line_number"], true);
+            assert_eq!(
+                input[if file.starts_with("rg") {
+                    "column"
+                } else {
+                    "only_matching"
+                }],
+                true
+            );
+            build_argv(
+                input.as_object().unwrap(),
+                Some(schema),
+                AccessMode::ReadOnly,
+            )
+            .unwrap();
+        }
+    }
+}
+
+#[test]
+fn test_reviewed_git_allows_order_independent_output_pairs() {
+    use callpact::adapter::argv::resolve_argv;
+    use callpact::governance::path_guard::AccessMode;
+    use callpact::module::executor::build_argv;
+    for file in ["git@apple.json", "git@unknown.json"] {
+        let Some(modules) = reviewed_modules(file) else {
+            continue;
+        };
+        for (id, pair, operand) in [
+            ("cli.git.diff", ["--stat", "--numstat"], None),
+            ("cli.git.rev_parse", ["--verify", "--short"], Some("HEAD")),
+            (
+                "cli.git.rev_parse",
+                ["--verify", "--abbrev-ref"],
+                Some("HEAD"),
+            ),
+        ] {
+            let schema = &modules
+                .iter()
+                .find(|m| m.module_id == id)
+                .unwrap()
+                .input_schema;
+            for flags in [pair, [pair[1], pair[0]]] {
+                let args: Vec<_> = flags.into_iter().chain(operand).map(String::from).collect();
+                let input = resolve_argv(&args, schema).unwrap();
+                let rendered =
+                    build_argv(input.as_object().unwrap(), Some(schema), AccessMode::Write)
+                        .unwrap();
+                for flag in flags {
+                    assert!(rendered.after_subcommand.iter().any(|arg| arg == flag));
+                }
+            }
+        }
+    }
+}

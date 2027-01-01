@@ -10,6 +10,25 @@ struct Property<'a> {
 }
 
 impl Property<'_> {
+    fn is_omitted(&self, input: &Map<String, Value>) -> bool {
+        self.schema["x-apexe-omitted-with"]
+            .as_array()
+            .is_some_and(|triggers| {
+                triggers
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .any(|key| input.contains_key(key))
+            })
+    }
+
+    fn accepts_position(&self, position: FlagPosition) -> bool {
+        match position {
+            FlagPosition::Root => true,
+            FlagPosition::BeforeCommand => is_global_property(self.schema),
+            FlagPosition::AfterCommand => !is_global_property(self.schema),
+        }
+    }
+
     fn is_path(&self) -> bool {
         self.schema["x-apexe-path"] == true || self.schema["items"]["x-apexe-path"] == true
     }
@@ -195,7 +214,8 @@ pub(crate) fn resolve_command_argv(
 enum FlagArity {
     Boolean,
     Required,
-    Optional,
+    /// A value, if present, never consumes the next token.
+    Attached,
 }
 
 /// Locate command tokens using shared global option arity, without validating
@@ -236,8 +256,10 @@ impl CommandMatcher {
                 }
                 let arity = if boolean_only(value) {
                     FlagArity::Boolean
-                } else if value["x-apexe-value-optional"] == true {
-                    FlagArity::Optional
+                } else if value["x-apexe-value-optional"] == true
+                    || value["x-apexe-value-attached"] == true
+                {
+                    FlagArity::Attached
                 } else {
                     FlagArity::Required
                 };
@@ -1170,10 +1192,7 @@ impl<'a> Parser<'a> {
         input: &mut Map<String, Value>,
         position: FlagPosition,
     ) -> Result<Option<&'b str>, ModuleError> {
-        let global = is_global_property(property.schema);
-        if matches!(position, FlagPosition::BeforeCommand) && !global
-            || matches!(position, FlagPosition::AfterCommand) && global
-        {
+        if !property.accepts_position(position) {
             return Err(invalid(format!(
                 "Flag '{}' is on the wrong side of the subcommand",
                 property.name
@@ -1187,6 +1206,11 @@ impl<'a> Parser<'a> {
                 )));
             }
             (parse_value(text, property)?, Some(text))
+        } else if property.schema["x-apexe-value-attached"] == true {
+            return Err(invalid(format!(
+                "Flag '{}' requires an attached value using '='",
+                property.name
+            )));
         } else if boolean_only(property.schema) || property.schema["x-apexe-value-optional"] == true
         {
             (Value::Bool(true), None)
@@ -1220,6 +1244,9 @@ impl<'a> Parser<'a> {
         let mut cursor = 0;
         let mut variadic_seen = false;
         for (index, property) in self.operands.iter().enumerate() {
+            if property.is_omitted(input) {
+                continue;
+            }
             let available = values.len().saturating_sub(cursor);
             if property.schema["type"] == "array" {
                 if variadic_seen && available > 0 {

@@ -1,9 +1,9 @@
 # Connect a terminal agent with the CallPact Skill (fallback)
 
 Use this Skill when the host cannot be configured with `callpact-sh`, PATH shims,
-or a `PreToolUse` hook. For host-level integration — OpenCode and pi with
-`callpact-sh`, Codex through login-shell PATH shims, and Claude Code through a
-`PreToolUse` hook — start with [Shell Integration](agent-shell.md).
+or a `PreToolUse` hook. See [Shell Integration](agent-shell.md) for the preferred
+routes. OpenCode and pi use `callpact-sh`, Codex uses login-shell PATH shims,
+and Claude Code and Antigravity use `PreToolUse` hooks.
 
 In a project without host integration, the same
 [CallPact Skill](../skills/callpact/SKILL.md) routes ordinary CLI requests through
@@ -40,22 +40,18 @@ See [initialization](quickstart.md#2-initialize) and [exec](user-manual.md#47-ca
 
 ### 2. Install the same skill in your agent
 
-Use Python 3.9+ from a CallPact source checkout. If you installed a prebuilt
-binary and have no checkout, obtain one first:
+Use Python 3.9+ from a source checkout or an extracted CallPact binary
+release archive (0.21.0 or later). Run the following from the directory
+containing `scripts/` and `skills/`. The shell installer copies only the
+binary, and `callpact setup` configures host integration separately.
 
-```bash
-git clone https://github.com/apstack/callpact.git
-cd callpact
-```
-
-From the checkout, install for user-level availability across projects:
+To install for the current user across projects and all five hosts:
 
 ```bash
 python3 scripts/install_agent_skill.py --scope user
 ```
 
-The installer and Skill are repository files; the installed Skill itself
-needs no checkout at runtime.
+The installed Skill needs no checkout or Python at runtime.
 
 Alternatively, install only in the project where your agent works:
 
@@ -63,25 +59,27 @@ Alternatively, install only in the project where your agent works:
 python3 scripts/install_agent_skill.py --project-dir /path/to/your-project
 ```
 
-Replace the example project path. The default installer writes both directories:
+Replace the example project path. The default installer writes two project directories
+or three user directories.
 
 | Agent | User-level file | Project-level file | Explicit selection |
 | --- | --- | --- | --- |
-| Claude Code | `~/.claude/skills/callpact/SKILL.md` | `.claude/skills/callpact/SKILL.md` | `/apexe` |
-| Antigravity | `~/.gemini/config/skills/callpact/SKILL.md` | `.agents/skills/callpact/SKILL.md` | Ask it to load the `callpact` Skill |
-| Codex | `~/.agents/skills/callpact/SKILL.md` | `.agents/skills/callpact/SKILL.md` | `$apexe` |
-| pi | `~/.agents/skills/callpact/SKILL.md` | `.agents/skills/callpact/SKILL.md` | `/skill:apexe` |
+| Claude Code | `~/.claude/skills/callpact/SKILL.md` | `.claude/skills/callpact/SKILL.md` | `/callpact` |
+| Antigravity | `~/.gemini/config/skills/callpact/SKILL.md` | `.agents/skills/callpact/SKILL.md` | `/callpact` in the interactive CLI |
+| Codex | `~/.agents/skills/callpact/SKILL.md` | `.agents/skills/callpact/SKILL.md` | `$callpact` |
+| pi | `~/.agents/skills/callpact/SKILL.md` | `.agents/skills/callpact/SKILL.md` | `/skill:callpact` |
 | OpenCode | `~/.agents/skills/callpact/SKILL.md` | `.agents/skills/callpact/SKILL.md` | Ask it to load the `callpact` Skill |
 
-Codex and pi share one copy. OpenCode also discovers Claude-compatible copies;
+Codex, pi and OpenCode share one copy. OpenCode also discovers Claude-compatible copies;
 keep every discovered `callpact` copy identical. See the official
+[Antigravity](https://antigravity.google/docs/skills/),
 [Claude Code](https://code.claude.com/docs/en/skills),
 [Codex](https://learn.chatgpt.com/docs/build-skills#where-codex-loads-local-skills),
 [pi](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/skills.md)
 and [OpenCode](https://opencode.ai/docs/skills/) Skill references.
 
-Use `--agent claude`, `--agent codex` or `--agent pi` to select a destination;
-there is no `--agent opencode` option, and no extra OpenCode copy is needed.
+Use `--agent` with `claude`, `antigravity`, `codex`, `pi` or `opencode` to select
+one destination. Hosts sharing that directory see the same update.
 `--dry-run` prints the planned destinations. Identical reinstalls leave files
 unchanged. To replace a different version after reviewing it, add `--force`;
 other files in the directory are preserved and symlinked destinations are
@@ -91,7 +89,7 @@ change policy.
 ### 3. Declare the project's execution route
 
 Add the following to `CLAUDE.md` for Claude Code and `AGENTS.md`
-for Codex, pi and OpenCode, near the beginning of the file. If you use both
+for Antigravity, Codex, pi and OpenCode, near the beginning of the file. If you use both
 instruction files, put the rule in both. This template selects the reviewed
 default configuration; use it only after completing step 1.
 
@@ -99,8 +97,10 @@ default configuration; use it only after completing step 1.
 This project uses CallPact-governed external CLI execution, with the project
 working directory and reviewed default bindings and ACL under ~/.callpact.
 Before the first task CLI call, read this entire instruction file and the
-complete installed CallPact Skill. Use the host's Skill loader/file reader;
-if only a terminal is available, use shell builtins and input redirection.
+complete installed CallPact Skill. Use the native file reader to read this
+file in full even if preloaded, and load the Skill through its native tool
+or file reader. If only a terminal is available, use shell builtins and
+input redirection.
 Do not load instructions with bare sed, cat, head or an interpreter. Stop
 if required instructions are missing, truncated or refused by the host.
 
@@ -110,11 +110,20 @@ If the operator configures a shell, PATH shim or hook for this workspace, use
 ordinary command syntax for the commands it covers.
 ```
 
-The unified Skill defines the stop rule for all four hosts: each preflight is
-its response's sole tool request; after refusal, return a text report and stop
+For an allowed pipeline, name each stage and state its admission after its
+preview returns and before the next tool request. For example, say
+"cat input.txt is allowed" before previewing head and "head -n 2 is allowed"
+before executing the pipeline.
+
+The unified Skill defines the stop rule for all five hosts. Each preflight is
+its response's sole tool request. After refusal, return a text report and stop
 all tools, including `todowrite`, `update_plan` and other tracking or cleanup.
 Use an updated installed Skill with this rule. A stopped CLI pipeline alone
 does not satisfy the all-tool stop requirement.
+
+If CallPact reports a final audit failure, report any known exit status and
+uncertain effects. Avoid automatic retries, even when the command outcome is unknown.
+Keep host permissions and sandbox protections enabled for every route.
 
 The template uses the configured defaults. Use `--acl` only for an explicitly
 selected policy outside the default path. If the project needs that override,

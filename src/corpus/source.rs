@@ -173,7 +173,9 @@ pub(super) fn derives_release(location: &str) -> bool {
 /// history. Only an installation that asked for "the newest release" qualifies:
 /// an explicit archive URL has no repository to fall back to.
 pub(super) fn may_fall_back_to_git(location: &str, reference: &str) -> bool {
-    is_release_reference(reference) && derives_release(location)
+    is_release_reference(reference)
+        && derives_release(location)
+        && !official_latest(location, reference)
 }
 
 pub(super) fn git_head_reference() -> &'static str {
@@ -204,8 +206,26 @@ fn release_base(location: &str) -> Option<GithubRelease> {
     })
 }
 
+/// Only the official corpus has a frozen alias for pre-2.0 clients.
+/// Other repositories retain the established repository-derived name.
+fn official(release: &GithubRelease) -> bool {
+    release.repo.eq_ignore_ascii_case("cli-permissions")
+        && matches!(
+            release.owner.to_ascii_lowercase().as_str(),
+            "aiperceivable" | "apstack"
+        )
+}
+
 fn asset_name(release: &GithubRelease) -> String {
-    format!("{}.tar.gz", release.repo)
+    if official(release) {
+        "cli-permissions-schema2.tar.gz".into()
+    } else {
+        format!("{}.tar.gz", release.repo)
+    }
+}
+
+pub(super) fn official_latest(location: &str, reference: &str) -> bool {
+    is_release_reference(reference) && release_base(location).is_some_and(|repo| official(&repo))
 }
 
 fn latest_asset_url(release: &GithubRelease) -> String {
@@ -295,6 +315,27 @@ mod tests {
         assert!(is_archive_location("https://example.com/corpus.TAR.GZ"));
         assert!(is_archive_location("file:///tmp/corpus.tgz"));
         assert!(!is_archive_location("https://github.com/o/r"));
+    }
+
+    #[test]
+    fn test_schema_two_alias_is_limited_to_the_official_latest_source() {
+        for owner in ["apstack", "aiperceivable"] {
+            let url = format!("https://github.com/{owner}/cli-permissions");
+            let InstallSource::Archive { url: asset } = source(&url, None) else {
+                panic!()
+            };
+            assert_eq!(
+                asset,
+                format!("{url}/releases/latest/download/cli-permissions-schema2.tar.gz")
+            );
+            assert!(!may_fall_back_to_git(&url, "latest"));
+            assert!(matches!(
+                source(&url, Some("v0.2.0")),
+                InstallSource::Git { .. }
+            ));
+            let legacy = format!("{url}/releases/download/v0.2.0/cli-permissions.tar.gz");
+            assert!(matches!(source(&legacy, None), InstallSource::Archive {url} if url == legacy));
+        }
     }
 
     #[test]

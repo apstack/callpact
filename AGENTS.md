@@ -209,3 +209,20 @@ elsewhere short and link to it rather than duplicating the steps.
 - Fully understand surrounding code before making changes.
 - Do not generate unnecessary documentation stubs, example files, or boilerplate unless explicitly requested.
 - No secrets hardcoded — use environment variables or configuration files.
+
+## Overlay protocol evolution
+
+Read [the release contract](docs/overlay-releases.md) before changing the
+consumer. cli-permissions owns the wire schema and portable cases. Ordinary
+command, flag, variant and approval data belongs there. Keep the 1.x grammars
+frozen. Add execution semantics only with a named capability and matching
+conformance vectors. Only `metadata.x-*` is inert. Block unsupported variants
+before scanned or cached grammar can supply a route. Preserve a valid snapshot
+on invalid updates. Never silently weaken approval or path checks.
+
+Version the consumer, corpus, manifest, grammar and compiled binding separately.
+For a protocol release run `make check` and `make check-protocol`, verify both
+archive generations, and run `make check-protocol-minimum` on the oldest
+supported consumer. Compare fresh and upgraded ACL decisions. Keep the official
+legacy download alias byte-identical to its pinned release. Review generated
+binding retirement separately from manual permissions and ACL grants.

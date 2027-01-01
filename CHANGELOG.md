@@ -8,6 +8,67 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follo
 
 ## [Unreleased]
 
+## [0.21.0] - 2027-01-01
+
+### Added
+
+- Support corpus 1.x and formal overlay 2.0 capabilities. Keep manifest 1.0
+  and legacy flat 1.x documents readable. Unknown required capabilities
+  disable their variant before scan cache lookup. Namespaced metadata is inert.
+- The official latest source uses the schema2 archive. The original alias
+  remains pinned to the last compatible legacy release. See the
+  [protocol release guide](docs/overlay-releases.md).
+- Binary release archives include the shared CallPact Skill and its Python
+  installer. Run `python3 scripts/install_agent_skill.py --scope user` from
+  the extracted directory to install it for all five hosts.
+- The Skill verification runner supports Antigravity CLI stream events.
+  Regression tests exercise Claude Code, Codex, pi, OpenCode and Antigravity
+  across both install scopes and three ACL scenarios using simulated clients.
+
+### Changed
+
+- OpenCode Skill verification now defaults to OpenCode Go DeepSeek 4.1 Flash
+  (`opencode-go/deepseek-v4.1-flash`). Runs use a remote provider and may
+  consume quota. Select `--opencode-model ollama/<installed-tag>` for local runs.
+  [OpenCode 2.3.0 verification](docs/agent-skill-verification.md#recorded-runs)
+  passed all three scenarios in both project and user installations.
+- The Skill and project template require explicit project reads when a native
+  reader is available. Verification records project and Skill evidence
+  separately and checks each pipeline admission before the next request.
+
+### Fixed
+
+- Reconcile generated ACL targets and native readiness with effective
+  bindings after refresh, source replacement and Git ref changes. Report
+  retired IDs and preserve denials on edited siblings.
+- Close unsupported variants across binary paths, reject malformed or
+  duplicate requirements and global execution lists, and follow flag
+  renames when merging approval and write triggers.
+- Keep generated denials ahead of overlapping grants during upgrade and ACL
+  sync. Reject duplicate snapshot identities and invalid route triggers.
+- Retire revoked commands and same-path replacements blocked by a required
+  capability. Preserve bindings on malformed local overrides.
+- Archive obsolete generated routes after a matching overlay scan. Refresh
+  applies this to unchanged init-owned files only.
+- Keep scanned root operands and local flags when merging a flat scan with
+  explicit globals or sibling routes. Keep implicit writes independent of
+  argument-specific approval triggers.
+- Preserve legacy overlay serialization and validate conditional operand
+  layouts and route-local triggers. Detect OpenCode by its major version.
+- Declared parents preserve only declared children. Merged routes retaining
+  scanner grammar stay scanned. Root routes keep inherited options.
+- Format 2.0 supports mandatory attached values and conditional operands.
+  Re-scan to regenerate format 4 bindings before enabling native routes.
+- OpenCode 2 Skill events now retain the loaded directory. Pipeline checks
+  recognize immediately reported Bash and Zsh stage statuses and reject
+  nonzero stages, literal success messages and intervening commands.
+- Adapted verification to OpenCode 2 and Codex assistant output events.
+  Codex terminal audit files stay inside the disposable workspace.
+- The installer accepts `--agent opencode` and shares its destination map
+  with the verifier. Updated Skill invocation names and Antigravity paths.
+- The shared Skill now covers both hook hosts, preserves native permissions
+  and warns against automatic retries after a final audit failure.
+
 ## [0.20.0] - 2026-12-29
 
 ### Fixed

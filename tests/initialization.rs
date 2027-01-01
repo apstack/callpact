@@ -755,3 +755,514 @@ fn test_init_refuses_new_bindings_excluded_by_configured_pattern() {
     assert!(!fixture.binding().exists());
     assert!(!fixture.home.join(".callpact/acl.yaml").exists());
 }
+
+fn toy_routes(fixture: &Fixture, routes: &[&str]) -> PathBuf {
+    let path = fixture.repository.join("overlays/toy.json");
+    let mut overlay: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    overlay["commands"].as_array_mut().unwrap().truncate(1);
+    for route in routes {
+        let mut command = overlay["commands"][0].clone();
+        command["path"] = json!(route.split_whitespace().collect::<Vec<_>>());
+        overlay["commands"].as_array_mut().unwrap().push(command);
+    }
+    std::fs::write(&path, serde_json::to_vec(&overlay).unwrap()).unwrap();
+    path
+}
+
+#[test]
+fn test_scan_archives_removed_overlay_route_only_after_successful_write() {
+    let fixture = Fixture::new();
+    let path = toy_routes(&fixture, &["group list", "group remove"]);
+    let scan = |extra: &[&str]| {
+        fixture
+            .command()
+            .args(["scan", "--offline", "--no-cache", "--overlay"])
+            .arg(&path)
+            .args(extra)
+            .arg("toy")
+            .assert()
+            .success();
+    };
+    let removed = fixture
+        .binding()
+        .with_file_name("cli.toy.group.remove.binding.yaml");
+    scan(&[]);
+    let original = std::fs::read(&removed).unwrap();
+    let exec = || {
+        fixture
+            .command()
+            .args(["exec", "--dry-run", "--", "toy", "group", "remove"])
+            .assert()
+    };
+    exec().success();
+    toy_routes(&fixture, &["group", "group list"]);
+    scan(&["--dry-run"]);
+    assert_eq!(std::fs::read(&removed).unwrap(), original);
+    let unrelated = removed.with_file_name("cli.unrelated.binding.yaml");
+    std::fs::write(&unrelated, "invalid: [").unwrap();
+    scan(&[]);
+    assert!(!removed.exists());
+    assert_eq!(std::fs::read_to_string(&unrelated).unwrap(), "invalid: [");
+    std::fs::remove_file(unrelated).unwrap();
+    exec().failure();
+    let backup = std::fs::read_dir(removed.parent().unwrap())
+        .unwrap()
+        .flatten()
+        .map(|entry| entry.path().join(removed.file_name().unwrap()))
+        .find(|file| file.is_file())
+        .unwrap();
+    assert_eq!(std::fs::read(backup).unwrap(), original);
+    scan(&[]);
+    assert!(!removed.exists());
+}
+
+#[test]
+fn test_init_refresh_retires_only_unchanged_obsolete_routes() {
+    let fixture = Fixture::new();
+    toy_routes(&fixture, &["old", "edited"]);
+    fixture.commit();
+    fixture.init(&[]);
+    let old = fixture.binding().with_file_name("cli.toy.old.binding.yaml");
+    let edited = fixture
+        .binding()
+        .with_file_name("cli.toy.edited.binding.yaml");
+    let contents = std::fs::read_to_string(&edited)
+        .unwrap()
+        .replace("Test operation", "Custom option");
+    assert!(contents.contains("Custom option"));
+    std::fs::write(&edited, &contents).unwrap();
+    toy_routes(&fixture, &[]);
+    fixture.commit();
+    fixture.init(&[]);
+    assert!(old.exists());
+    let refreshed = fixture.init(&["--refresh"]);
+    assert!(!old.exists(), "{refreshed}");
+    assert!(!refreshed["native_ready"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("cli.toy.old")));
+    assert_eq!(std::fs::read_to_string(edited).unwrap(), contents);
+}
+
+#[test]
+fn test_unknown_required_capability_blocks_only_the_matching_variant_on_refresh() {
+    let fixture = Fixture::new();
+    fixture.overlay("other", "unknown");
+    std::fs::copy(&fixture.binary, fixture.directory.path().join("other")).unwrap();
+    fixture.commit();
+    fixture.init(&[]);
+    assert!(fixture.binding().is_file());
+    let file = fixture.repository.join("overlays/toy.json");
+    let mut doc: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    doc["requires"] = json!(["routes", "future-grammar"]);
+    doc["future_behavior"] = json!(true);
+    std::fs::write(&file, serde_json::to_vec(&doc).unwrap()).unwrap();
+    fixture.commit();
+    let result = fixture.init(&["--refresh"]);
+    assert_eq!(result["degraded"], true);
+    assert!(result["warnings"].to_string().contains("future-grammar"));
+    assert!(!fixture.binding().exists());
+    assert_eq!(result["written"], json!(["cli.other"]));
+    fixture
+        .command()
+        .args(["scan", "--offline", "toy"])
+        .assert()
+        .failure();
+    fixture
+        .command()
+        .args(["exec", "--dry-run", "--", "toy", "--ready"])
+        .assert()
+        .failure();
+    fixture
+        .command()
+        .args(["exec", "--dry-run", "--", "other", "--ready"])
+        .assert()
+        .success();
+    fixture
+        .command()
+        .args(["scan", "--offline", "--overlay"])
+        .arg(file)
+        .arg("toy")
+        .assert()
+        .failure();
+}
+
+#[test]
+fn test_refresh_retires_removed_commands_and_unmatched_overlays() {
+    for removed in [true, false] {
+        let fixture = Fixture::new();
+        fixture.overlay("other", "unknown");
+        std::fs::copy(&fixture.binary, fixture.directory.path().join("other")).unwrap();
+        fixture.commit();
+        fixture.init(&[]);
+        let file = fixture.repository.join("overlays/toy.json");
+        if removed {
+            std::fs::remove_file(file).unwrap();
+        } else {
+            fixture.overlay("toy", "gnu");
+        }
+        fixture.commit();
+        let report = fixture.init(&["--refresh"]);
+        assert_eq!(report["native_ready"], json!(["cli.other"]));
+        assert!(!fixture.binding().exists());
+        fixture
+            .command()
+            .args(["exec", "--dry-run", "--", "toy", "--ready"])
+            .assert()
+            .failure();
+    }
+}
+
+#[test]
+fn test_blocked_variant_retires_binding_after_binary_replacement() {
+    let fixture = Fixture::new();
+    fixture.init(&[]);
+    let personal = fixture.home.join(".callpact/overlays");
+    std::fs::create_dir_all(&personal).unwrap();
+    std::fs::write(
+        personal.join("future.json"),
+        r#"{"command":"toy","variant":"gnu","schema_version":"2.0","requires":["future"]}"#,
+    )
+    .unwrap();
+    fixture
+        .command()
+        .args(["scan", "--offline", "toy"])
+        .assert()
+        .success();
+    executable(&fixture.binary, "echo 'toy (GNU coreutils) 9.4'");
+    fixture
+        .command()
+        .args(["scan", "--offline", "toy"])
+        .assert()
+        .failure();
+    assert!(!fixture.binding().exists());
+    fixture
+        .command()
+        .args(["exec", "--dry-run", "--", "toy", "--ready"])
+        .assert()
+        .failure();
+}
+
+#[test]
+fn test_local_typo_preserves_bindings_and_allows_explicit_replacement() {
+    let fixture = Fixture::new();
+    fixture.init(&[]);
+    let original = std::fs::read(fixture.binding()).unwrap();
+    let personal = fixture.home.join(".callpact/overlays");
+    std::fs::create_dir_all(&personal).unwrap();
+    std::fs::write(
+        personal.join("typo.json"),
+        r#"{"command":"toy","variant":"unknown","schema_version":"2.0","typo":true}"#,
+    )
+    .unwrap();
+    fixture
+        .command()
+        .args(["scan", "--offline", "toy"])
+        .assert()
+        .failure();
+    assert_eq!(std::fs::read(fixture.binding()).unwrap(), original);
+    fixture
+        .command()
+        .args(["scan", "--offline", "--overlay"])
+        .arg(fixture.repository.join("overlays/toy.json"))
+        .arg("toy")
+        .assert()
+        .success();
+}
+
+#[test]
+fn test_invalid_triggers_and_duplicate_variants_preserve_active_snapshot() {
+    let fixture = Fixture::new();
+    let initial = fixture.init(&[]);
+    let path = fixture.repository.join("overlays/toy.json");
+    let original = std::fs::read(&path).unwrap();
+    let binding = std::fs::read(fixture.binding()).unwrap();
+    let mut doc: Value = serde_json::from_slice(&original).unwrap();
+    doc["requires"] = json!(["routes"]);
+    doc["commands"][0]["annotations"] =
+        json!({"readonly":true,"approval_flags":["ready"],"writes_with":["raedy"]});
+    std::fs::write(&path, doc.to_string()).unwrap();
+    for case in ["writes_with", "duplicate", "future"] {
+        if case != "writes_with" {
+            std::fs::write(&path, &original).unwrap();
+            let duplicate = fixture.repository.join("overlays/duplicate.json");
+            if case == "duplicate" {
+                std::fs::write(duplicate, &original).unwrap();
+            } else {
+                doc["requires"] = json!(["routes", "future"]);
+                std::fs::write(duplicate, doc.to_string()).unwrap();
+            }
+        }
+        fixture.commit();
+        fixture
+            .command()
+            .args(["init", "--refresh"])
+            .assert()
+            .failure();
+        assert_eq!(std::fs::read(fixture.binding()).unwrap(), binding);
+        assert_eq!(fixture.init(&["--offline"])["corpora"], initial["corpora"]);
+    }
+}
+
+fn add_other(fixture: &Fixture) {
+    fixture.overlay("other", "unknown");
+    std::fs::copy(&fixture.binary, fixture.directory.path().join("other")).unwrap();
+}
+
+fn acl_effect(fixture: &Fixture, id: &str, caller: &str) -> String {
+    callpact::governance::AclManager::from_config(&fixture.home.join(".callpact/acl.yaml"))
+        .unwrap()
+        .explain_for(caller, id)
+        .effect
+        .to_string()
+}
+
+#[test]
+fn test_refresh_keeps_denials_on_edited_siblings() {
+    let f = Fixture::new();
+    let file = toy_routes(&f, &["remote"]);
+    let mut doc: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    doc["commands"][1]["annotations"]["open_world"] = json!(true);
+    std::fs::write(&file, doc.to_string()).unwrap();
+    f.commit();
+    f.init(&[]);
+    let remote = f.binding().with_file_name("cli.toy.remote.binding.yaml");
+    let edited = std::fs::read_to_string(&remote)
+        .unwrap()
+        .replace("Test operation", "Custom label");
+    std::fs::write(&remote, &edited).unwrap();
+    assert_eq!(acl_effect(&f, "cli.toy.remote", "local"), "deny");
+    for remove in [false, true] {
+        if remove {
+            toy_routes(&f, &[]);
+            f.commit();
+        }
+        let report = f.init(&["--refresh"]);
+        assert_eq!(std::fs::read_to_string(&remote).unwrap(), edited);
+        assert_eq!(
+            acl_effect(&f, "cli.toy.remote", "local"),
+            "deny",
+            "{report}"
+        );
+        f.command()
+            .args(["exec", "--dry-run", "--", "toy", "remote", "--ready"])
+            .assert()
+            .failure()
+            .stdout(predicates::str::contains("ACL_DENIED"));
+    }
+}
+
+#[test]
+fn test_refresh_drops_retired_acl_targets_before_id_reuse() {
+    let f = Fixture::new();
+    add_other(&f);
+    f.commit();
+    f.init(&[]);
+    assert_eq!(acl_effect(&f, "cli.toy", "@external"), "allow");
+    let file = f.repository.join("overlays/toy.json");
+    std::fs::remove_file(&file).unwrap();
+    f.commit();
+    let report = f.init(&["--refresh"]);
+    assert_eq!(report["retired"], json!(["cli.toy"]));
+    assert_eq!(acl_effect(&f, "cli.toy", "@external"), "deny");
+    f.overlay("toy", "unknown");
+    let mut doc: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    doc["commands"][0]["annotations"]["readonly"] = json!(false);
+    std::fs::write(&file, doc.to_string()).unwrap();
+    f.command()
+        .args(["scan", "--offline", "--overlay"])
+        .arg(file)
+        .arg("toy")
+        .assert()
+        .success();
+    f.command()
+        .args([
+            "exec",
+            "--as",
+            "@external",
+            "--dry-run",
+            "--",
+            "toy",
+            "--ready",
+        ])
+        .assert()
+        .failure()
+        .stdout(predicates::str::contains("ACL_DENIED"));
+}
+
+#[test]
+fn test_refresh_reconciles_configured_directory_against_owned_files() {
+    let f = Fixture::new();
+    add_other(&f);
+    let rules = f.repository.join("overlays");
+    let init = |dir: &Path| {
+        f.command()
+            .env("CALLPACT_OVERLAY_DIRS", dir)
+            .args(["init", "--offline", "--refresh", "--format", "json"])
+            .assert()
+    };
+    init(&rules).success();
+    assert!(f.binding().exists());
+    std::fs::remove_file(rules.join("toy.json")).unwrap();
+    std::fs::write(rules.join("broken.json"), "{").unwrap();
+    let _ = init(&rules);
+    assert!(f.binding().exists());
+    std::fs::remove_file(rules.join("broken.json")).unwrap();
+    init(&rules).success();
+    assert!(!f.binding().exists());
+    assert_eq!(acl_effect(&f, "cli.toy", "@external"), "deny");
+}
+
+#[test]
+fn test_force_replacement_reconciles_owned_bindings_immediately() {
+    let f = Fixture::new();
+    f.init(&[]);
+    let replacement = Fixture::new();
+    add_other(&replacement);
+    std::fs::remove_file(replacement.repository.join("overlays/toy.json")).unwrap();
+    replacement.commit();
+    std::fs::copy(&f.binary, f.directory.path().join("other")).unwrap();
+    let source = replacement.repository.to_str().unwrap();
+    for option in ["--force", "--refresh"] {
+        let report = f.init(&["--overlays", source, option]);
+        assert_eq!(report["native_ready"], json!(["cli.other"]));
+        assert!(!f.binding().exists());
+        assert_eq!(acl_effect(&f, "cli.toy", "@external"), "deny");
+    }
+}
+
+#[test]
+fn test_explicit_ref_change_reconciles_previous_snapshot() {
+    let f = Fixture::new();
+    add_other(&f);
+    f.commit();
+    f.init(&[]);
+    std::fs::remove_file(f.repository.join("overlays/toy.json")).unwrap();
+    f.commit();
+    f.git(&["tag", "replacement"]);
+    let report = f.init(&["--ref", "replacement"]);
+    assert_eq!(report["retired"], json!(["cli.toy"]));
+    assert!(!f.binding().exists());
+}
+
+#[test]
+fn test_unknown_required_capability_retires_same_variant_on_other_path() {
+    let f = Fixture::new();
+    add_other(&f);
+    f.commit();
+    f.init(&[]);
+    let bin = f.home.join("bin");
+    std::fs::create_dir(&bin).unwrap();
+    std::fs::copy(&f.binary, bin.join("toy")).unwrap();
+    let file = f.repository.join("overlays/toy.json");
+    let mut doc: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    doc["requires"] = json!(["future", "routes"]);
+    std::fs::write(&file, doc.to_string()).unwrap();
+    f.commit();
+    f.command()
+        .env(
+            "PATH",
+            format!(
+                "{}:{}:/usr/bin:/bin",
+                bin.display(),
+                f.directory.path().display()
+            ),
+        )
+        .args(["init", "--refresh"])
+        .assert()
+        .success();
+    assert!(!f.binding().exists());
+    assert_eq!(acl_effect(&f, "cli.toy", "@external"), "deny");
+    f.command()
+        .args([
+            "exec",
+            "--dry-run",
+            "cli.toy",
+            "--input",
+            r#"{"ready":true}"#,
+        ])
+        .assert()
+        .failure();
+    f.command()
+        .args(["exec", "--dry-run", "--", "toy", "--ready"])
+        .assert()
+        .failure();
+}
+
+#[test]
+fn test_invalid_requirement_type_prevents_local_fallback() {
+    let f = Fixture::new();
+    f.init(&[]);
+    let original = std::fs::read(f.binding()).unwrap();
+    let dir = f.home.join(".callpact/overlays");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("bad.json"),
+        r#"{"command":"toy","variant":"unknown","schema_version":"2.0","requires":"routes"}"#,
+    )
+    .unwrap();
+    f.command()
+        .args(["scan", "--offline", "toy"])
+        .assert()
+        .failure();
+    assert_eq!(std::fs::read(f.binding()).unwrap(), original);
+    f.command()
+        .args(["scan", "--offline", "--overlay"])
+        .arg(f.repository.join("overlays/toy.json"))
+        .arg("toy")
+        .assert()
+        .success();
+}
+
+#[test]
+fn test_unknown_required_capability_rejects_duplicate_header_before_install() {
+    let f = Fixture::new();
+    add_other(&f);
+    f.commit();
+    let original = f.init(&[]);
+    let file = f.repository.join("overlays/toy.json");
+    let mut doc: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    for names in [
+        json!(["routes", "future", "future"]),
+        json!(["routes", "routes", "future"]),
+    ] {
+        doc["requires"] = names;
+        std::fs::write(&file, doc.to_string()).unwrap();
+        f.commit();
+        f.command().args(["init", "--refresh"]).assert().failure();
+        assert!(f.binding().exists());
+        assert_eq!(f.init(&["--offline"])["corpora"], original["corpora"]);
+    }
+}
+
+#[test]
+fn test_merged_trigger_follows_flag_displaced_by_scanned_operand() {
+    let f = Fixture::new();
+    executable(
+        &f.binary,
+        r#"case "$1" in --version) echo 'toy 1.0';; *) printf 'Usage: toy [OPTIONS] [OUTPUT]\nOptions:\n  --output <FILE>  Output file\n';; esac"#,
+    );
+    let overlay = json!({"schema_version":"2.0","command":"toy","variant":"unknown",
+        "requires":["routes"],"mode":"merge",
+        "commands":[{"path":[],"flags":[{"long":"--output","type":"string"}],
+        "annotations":{"readonly":false,"approval_flags":["output"],"writes_with":["output"]}}]});
+    std::fs::write(f.repository.join("overlays/toy.json"), overlay.to_string()).unwrap();
+    f.commit();
+    f.init(&[]);
+    let plan = |input: &str| -> Value {
+        let output = f
+            .command()
+            .args(["exec", "--dry-run", "cli.toy", "--input", input])
+            .assert()
+            .success();
+        serde_json::from_slice(&output.get_output().stdout).unwrap()
+    };
+    let flag = plan(r#"{"output_option":"report"}"#);
+    assert_eq!(flag["argv"], json!(["--output", "report"]));
+    assert_eq!(flag["approval_required"], true);
+    assert_eq!(
+        flag["annotations"]["extra"]["x-apexe-writes-with"],
+        json!(["output_option"])
+    );
+    assert_eq!(plan(r#"{"output":"report"}"#)["approval_required"], false);
+}

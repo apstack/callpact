@@ -514,6 +514,9 @@ fn flag_to_schema(flag: &ScannedFlag) -> JsonValue {
     };
     // Applied to both shapes: a repeatable flag whose value is executed is no
     // less executed for arriving as an array.
+    if flag.value_attached {
+        schema["x-apexe-value-attached"] = json!(true);
+    }
     apply_flag_risk(&mut schema, flag);
     schema
 }
@@ -864,6 +867,32 @@ fn add_positional_args(acc: &mut InputProperties, command: &ScannedCommand) {
     }
 }
 
+/// Resolve literals after displacement: grep's --file is now file_option.
+fn apply_operand_omissions(acc: &mut InputProperties, command: &ScannedCommand) {
+    for arg in &command.positional_args {
+        if arg.omitted_with.is_empty() {
+            continue;
+        }
+        let mut triggers = Vec::new();
+        for (key, schema) in &acc.properties {
+            if schema["x-apexe-flag-aliases"]
+                .as_array()
+                .is_some_and(|aliases| {
+                    arg.omitted_with
+                        .iter()
+                        .any(|literal| aliases.iter().any(|alias| alias == literal))
+                })
+            {
+                triggers.push(key.clone());
+            }
+        }
+        let key = arg.name.to_lowercase().replace('-', "_");
+        if let Some(property) = acc.properties.get_mut(&key) {
+            property["x-apexe-omitted-with"] = json!(triggers);
+        }
+    }
+}
+
 /// Build a JSON Schema for command inputs, merging command flags with global flags.
 ///
 /// Three sequential phases over one accumulator, in precedence order: command
@@ -884,6 +913,7 @@ pub fn build_input_schema(
     add_command_flags(&mut acc, command, &by_literal);
     add_global_flags(&mut acc, global_flags, &by_literal, position);
     add_positional_args(&mut acc, command);
+    apply_operand_omissions(&mut acc, command);
 
     acc.into_schema(command.end_of_options, &command.tail_tokens)
 }
@@ -1574,6 +1604,7 @@ mod tests {
             required: true,
             opaque_after: false,
             tail_parsed: false,
+            omitted_with: Vec::new(),
             risk: FlagRisk::None,
             variadic: false,
             before_flags: false,
@@ -1596,6 +1627,7 @@ mod tests {
             variadic: false,
             opaque_after: false,
             tail_parsed: false,
+            omitted_with: Vec::new(),
             before_flags: false,
             risk: FlagRisk::Escalates,
         };
@@ -1624,6 +1656,7 @@ mod tests {
             variadic: true,
             opaque_after: false,
             tail_parsed: true,
+            omitted_with: Vec::new(),
             before_flags: false,
             risk: FlagRisk::None,
         };
@@ -1652,6 +1685,7 @@ mod tests {
             required: true,
             opaque_after: false,
             tail_parsed: false,
+            omitted_with: Vec::new(),
             risk: FlagRisk::None,
             variadic: false,
             before_flags: false,
@@ -1692,6 +1726,7 @@ mod tests {
             required: true,
             opaque_after: false,
             tail_parsed: false,
+            omitted_with: Vec::new(),
             risk: FlagRisk::None,
             variadic: false,
             before_flags: false,
@@ -1738,6 +1773,7 @@ mod tests {
             required: true,
             opaque_after: false,
             tail_parsed: false,
+            omitted_with: Vec::new(),
             risk: FlagRisk::None,
             variadic: false,
             before_flags: false,
@@ -1770,6 +1806,7 @@ mod tests {
             required: true,
             opaque_after: false,
             tail_parsed: false,
+            omitted_with: Vec::new(),
             risk: FlagRisk::None,
             variadic: false,
             before_flags: false,
@@ -1796,6 +1833,7 @@ mod tests {
             required: false,
             opaque_after: false,
             tail_parsed: false,
+            omitted_with: Vec::new(),
             risk: FlagRisk::None,
             variadic: true,
             before_flags: false,
@@ -1857,6 +1895,7 @@ mod tests {
             required: true,
             opaque_after: false,
             tail_parsed: false,
+            omitted_with: Vec::new(),
             risk: FlagRisk::None,
             variadic: false,
             before_flags: false,
@@ -1868,6 +1907,7 @@ mod tests {
             required: true,
             opaque_after: false,
             tail_parsed: false,
+            omitted_with: Vec::new(),
             risk: FlagRisk::None,
             variadic: true,
             before_flags: false,
@@ -1901,6 +1941,7 @@ mod tests {
             required: true,
             opaque_after: false,
             tail_parsed: false,
+            omitted_with: Vec::new(),
             risk: FlagRisk::None,
             variadic: false,
             before_flags: false,
@@ -1912,6 +1953,7 @@ mod tests {
             required: false,
             opaque_after: false,
             tail_parsed: false,
+            omitted_with: Vec::new(),
             risk: FlagRisk::None,
             variadic: true,
             before_flags: false,
@@ -1934,6 +1976,7 @@ mod tests {
             required: true,
             opaque_after: false,
             tail_parsed: false,
+            omitted_with: Vec::new(),
             risk: FlagRisk::None,
             variadic: true,
             before_flags: false,
@@ -1969,6 +2012,7 @@ mod tests {
             required: true,
             opaque_after: false,
             tail_parsed: false,
+            omitted_with: Vec::new(),
             risk: FlagRisk::None,
             variadic: true,
             before_flags: true,
@@ -2011,6 +2055,7 @@ mod tests {
             required: false,
             opaque_after: false,
             tail_parsed: false,
+            omitted_with: Vec::new(),
             risk: FlagRisk::None,
             variadic: true,
             before_flags: false,

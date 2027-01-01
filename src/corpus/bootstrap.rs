@@ -5,6 +5,7 @@ use crate::config::CallPactConfig;
 pub(crate) struct BootstrapSource {
     pub corpus: Option<InstalledCorpus>,
     pub warnings: Vec<String>,
+    pub updated: bool,
 }
 
 pub(crate) fn prepare(
@@ -36,6 +37,7 @@ pub(crate) fn prepare(
             Ok(BootstrapSource {
                 corpus: Some(corpus),
                 warnings,
+                updated: replace,
             })
         }
         Err(error) if explicit.is_none() && reference.is_none() && !refresh => {
@@ -117,6 +119,7 @@ fn ensure_online(offline: bool, repository: &str) -> Result<(), CorpusError> {
 fn fallback(error: CorpusError) -> BootstrapSource {
     BootstrapSource {
         corpus: None,
+        updated: false,
         warnings: vec![format!(
             "Default rules unavailable; fallback classification: {error}"
         )],
@@ -151,18 +154,23 @@ fn use_cached(
             .map(|corpus| BootstrapSource {
                 corpus: Some(corpus),
                 warnings: vec![],
+                updated: true,
             });
     }
-    super::validate_corpus(&super::checked_directory(
-        &store
-            .root
-            .join("packages")
-            .join(&corpus.name)
-            .join(corpus.snapshot.as_str()),
-        &corpus.subdirectory,
-    )?)?;
+    super::validate_corpus(
+        &super::checked_directory(
+            &store
+                .root
+                .join("packages")
+                .join(&corpus.name)
+                .join(corpus.snapshot.as_str()),
+            &corpus.subdirectory,
+        )?,
+        corpus.manifest.as_ref(),
+    )?;
     Ok(BootstrapSource {
         corpus: Some(corpus),
+        updated: false,
         warnings: vec![],
     })
 }

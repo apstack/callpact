@@ -23,7 +23,7 @@ from runtime_validation import (
     require,
     stop_process_group,
 )
-from validate_cli import CliFixture, validate_recorded_cases
+from validate_cli import CliFixture, validate_openapi, validate_recorded_cases
 from validate_examples import (
     EXAMPLE_ENTRYPOINTS,
     basic_calls,
@@ -134,6 +134,20 @@ class RecordedVerificationTests(unittest.TestCase):
 
 
 class CoverageTests(unittest.TestCase):
+    def test_openapi_scenarios_attach_tokens_starting_with_a_dash(self):
+        with tempfile.TemporaryDirectory() as directory:
+            session = Mock(root=Path(directory), repository=Path(__file__).resolve().parents[2])
+            session.demo.api_server.return_value = contextlib.nullcontext(
+                {"url": "http://127.0.0.1", "api_token": "-sample", "spec_token": "fixture"}
+            )
+            with patch("validate_cli.free_port", return_value=12345):
+                validate_openapi(session, None)
+            calls = [call.args[1] for call in session.record.call_args_list]
+            self.assertEqual([args[0] for args in calls], ["serve", "a2a"])
+            for args in calls:
+                self.assertIn("--openapi-token=-sample", args)
+
+
     def test_isolated_runtime_routes_loopback_fixtures_directly(self):
         with tempfile.TemporaryDirectory() as directory:
             with RuntimeValidation(sys.executable, Path(directory) / 'report.json') as session:

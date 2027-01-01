@@ -88,7 +88,7 @@ fn find_cached(
             &catalog::package_path(&store.root, &corpus.name).join(corpus.snapshot.as_str()),
             &corpus.subdirectory,
         )?;
-        super::validate_corpus(&directory)?;
+        super::validate_corpus(&directory, corpus.manifest.as_ref())?;
         return Ok(Some(corpus));
     }
     Ok(None)

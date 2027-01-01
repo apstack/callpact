@@ -109,6 +109,7 @@ enum ExecutionMode {
 }
 
 struct PreparedCall {
+    acl: crate::module::registry::AclSummary,
     module_id: String,
     input: Value,
     scanned: Option<apcore_kit::toolkit::ScannedModule>,
@@ -299,11 +300,16 @@ impl ExecArgs {
             .iter()
             .find(|module| module.module_id == id)
             .cloned();
-        let executor = crate::module::registry::build_executor_from_modules(options, modules)?;
+        let (executor, acl) = crate::module::registry::build_local_with_acl_summary(
+            options,
+            modules,
+            crate::module::ExecutionIo::Captured,
+        )?;
         Ok(PreparedCall {
             module_id: id.into(),
             input,
             scanned,
+            acl,
             executor,
             mode: ExecutionMode::Module,
             unmanaged_binary: None,
@@ -343,11 +349,11 @@ impl ExecArgs {
             stdin: super::shim::passthrough_stdin_mode(),
         };
         let mut unmanaged_binary = None;
-        let (executor, mode, replay) = match unmanaged {
+        let ((executor, acl), mode, replay) = match unmanaged {
             Some(unmanaged_module) => {
                 unmanaged_binary = Some(unmanaged_module.binary_path().into());
                 (
-                    crate::module::registry::build_executor_for_invocation(
+                    crate::module::registry::build_invocation_with_acl_summary(
                         options,
                         &module,
                         unmanaged_module,
@@ -384,7 +390,7 @@ impl ExecArgs {
                         .with_execution_io(io)
                         .with_opaque_tail(opaque_tail.clone());
                     (
-                        crate::module::registry::build_executor_for_invocation(
+                        crate::module::registry::build_invocation_with_acl_summary(
                             options,
                             &module,
                             module_exec,
@@ -394,9 +400,7 @@ impl ExecArgs {
                     )
                 }
                 None => (
-                    crate::module::registry::build_executor_from_modules_with_io(
-                        options, modules, io,
-                    )?,
+                    crate::module::registry::build_local_with_acl_summary(options, modules, io)?,
                     ExecutionMode::Native,
                     None,
                 ),
@@ -406,6 +410,7 @@ impl ExecArgs {
             module_id: module.module_id.clone(),
             input,
             scanned: Some(module),
+            acl,
             executor,
             mode,
             unmanaged_binary,
@@ -463,7 +468,11 @@ impl ExecArgs {
             "module_id": call.module_id, "valid": preflight.valid, "mode":call.mode,
             "caller": context.caller_id, "caller_asserted": self.caller.is_some(),
             "acl_decision": acl_verdict(&preflight, has_acl),
-            "approval_required": preflight.requires_approval,
+            "approval_required": call.acl.needs_prompt(
+                preflight.requires_approval,
+                call.scanned.as_ref().and_then(|module| module.annotations.as_ref()),
+                &call.input,
+            ),
             "checks": preflight.checks, "path_guard": [],
         });
         if !preflight.valid || acl_denied {

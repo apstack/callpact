@@ -189,9 +189,12 @@ denied to every caller, and the `local` caller may additionally run `cli.*`
 above those denials. Anything else falls through to `default_effect: deny`.
 Run `callpact acl init --profile strict` when nothing should be granted
 implicitly. Existing manual rules and policy defaults are preserved. The
-current native pilot covers BSD cat/head/ls: GNU scanning support does not imply
-native eligibility, and initialized modules without matching grammar stay usable
-through module JSON when their checks permit. See the
+native surface depends on the installed corpus and the matching binary.
+The companion checkout covers BSD cat/head/ls, BSD and GNU find/grep/sed,
+and selected macOS developer tools including rg, fd and Git. See the
+[coverage table](https://github.com/apstack/cli-permissions#coverage) for
+the reviewed subset. Unlisted routes close when a routed overlay matches.
+The ACL still decides access to each declared route. See the
 [Quick Start guide](docs/quickstart.md) for the full workflow.
 
 ---
@@ -202,7 +205,7 @@ through module JSON when their checks permit. See the
 
 `callpact setup` installs shims and offers to configure detected hosts. OpenCode
 and pi can use `callpact-sh` directly, Codex uses login-shell PATH shims, and
-Claude Code uses a `PreToolUse` hook. Follow [Shell Integration](docs/agent-shell.md)
+Claude Code and Antigravity use `PreToolUse` hooks. Follow [Shell Integration](docs/agent-shell.md)
 to configure the host and verify an ordinary command in a fresh agent session.
 
 For hosts without shell or hook integration, follow the
@@ -210,7 +213,13 @@ For hosts without shell or hook integration, follow the
 selects the bindings and ACL, and the Skill routes external commands through
 explicit `callpact exec`. Contributors can use the
 [maintainer verification procedure](docs/agent-skill-verification.md) for controlled
-three-scenario tests. Generated per-module Skills complement this shared route.
+three-scenario tests across all five hosts. Generated per-module Skills
+complement this shared route.
+
+From an extracted binary release (0.21.0+) or a checkout, run
+`python3 scripts/install_agent_skill.py --scope user` once to install the
+fallback for all five hosts. The shell installer and `callpact setup` leave
+existing Skills untouched.
 
 ### MCP client snippets
 
@@ -363,9 +372,11 @@ then CallPact, and deactivate in the reverse order. `--check` prints `PASS`,
 commands; failures, including a missing ACL, return status 1, warnings 0.
 
 Shims inherit output streams, preserve exit status and use the same local
-policy. Only matching authoritative overlays that declare order-independent
-accepted invocations are eligible; stdin and short bundles require explicit
-capabilities, and the verified BSD corpus pilot enables `cat`, `head` and `ls`.
+policy. Reviewed routes that rebuild argv require an order-independence
+declaration, as on BSD `cat`, `head` and `ls`. BSD and GNU `find` parse the
+expression and replay the original argv. Reviewed short bundles require an
+explicit capability. Managed native calls and shims inherit stdin, including
+pipes, regardless of `streaming_stdin_safe`. Captured calls use null stdin.
 Builtins, aliases and absolute paths bypass PATH shims. The namespaced helpers
 are installed with CallPact, so no source checkout is needed. See
 [F8](docs/features/v2-f8-local-execution.md) and the

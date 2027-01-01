@@ -181,16 +181,18 @@ def parse_opencode(events: list[dict], models: list[dict]) -> Trace:
         if event.get('type') != 'tool_use':
             continue
         state = part.get('state', {})
+        metadata = state.get('metadata', {})
+        metadata = metadata.get('metadata', metadata)
         args = state.get('input', {})
         call = ToolCall(part.get('id', str(index)), response, part.get('tool', ''),
                         starts.get(response, index*1000), index*1000, arguments=args,
                         command=args.get('command', ''), output=state.get('output', ''),
-                        exit_code=state.get('metadata', {}).get('exit'), error=state.get('status') != 'completed')
+                        exit_code=metadata.get('exit'), error=state.get('status') != 'completed')
         trace.calls.append(call)
         attach_evidence(trace, call)
-        metadata = state.get('metadata', {})
-        if call.tool == 'skill' and metadata.get('dir'):
-            trace.evidence.append(Evidence(call.result_index, str(Path(metadata['dir'])/'SKILL.md'), call.output))
+        directory = metadata.get('directory') or metadata.get('dir')
+        if call.tool == 'skill' and directory and not call.error and not metadata.get('truncated'):
+            trace.evidence.append(Evidence(call.result_index, str(Path(directory)/'SKILL.md'), call.output))
         display = metadata.get('display', {})
         if (call.tool == 'read' and display.get('truncated') is False
                 and display.get('lineStart') == 1 and display.get('lineEnd') == display.get('totalLines')):
@@ -244,7 +246,11 @@ def parse_codex(events: list[dict], native: list[dict]) -> Trace:
             trace.decisions.append(Decision(index*1000, response, payload.get('message', '')))
         if event.get('type') != 'response_item':
             continue
-        if payload.get('type') == 'message':
+        if payload.get('type') == 'message' and payload.get('role') == 'assistant':
+            for part in payload.get('content', []):
+                if part.get('type') == 'output_text':
+                    trace.decisions.append(Decision(index*1000, response, part['text']))
+        elif payload.get('type') == 'message':
             context = content_text(payload.get('content', []))
             trace.evidence.append(Evidence(index*1000, context, context))
         if payload.get('type') in ('custom_tool_call', 'function_call'):
@@ -273,9 +279,90 @@ def parse_codex(events: list[dict], native: list[dict]) -> Trace:
     return trace
 
 
+def finish_antigravity_tool(trace: Trace, call: ToolCall, step: dict, index: int) -> None:
+    info = step.get('tool_info', {})
+    call.tool = info.get('name') or step.get('tool_name') or call.tool
+    args = info.get('parameters', call.arguments)
+    call.arguments = dict(args)
+    if 'Cwd' in args:
+        call.arguments['workdir'] = args['Cwd']
+    if 'AbsolutePath' in args:
+        call.arguments['path'] = args['AbsolutePath']
+    if call.tool == 'run_command':
+        call.command = args.get('CommandLine', '')
+        if not isinstance(call.command, str) or not call.command.strip():
+            call.command = ''
+            trace.errors.append('Missing Antigravity command')
+    if not call.tool or not info:
+        trace.errors.append('Missing Antigravity tool details')
+    call.result_index = index
+    error = info.get('error') or {}
+    call.error = bool(error)
+    call.output = info.get('output', '').replace('\r\n', '\n')
+    if error:
+        call.output += '\n' + error.get('message', '')
+    call.exit_code = reported_status(call.output)
+    if call.exit_code is None and not error:
+        call.exit_code = 0
+    attach_evidence(trace, call)
+
+
+def parse_antigravity(events: list[dict]) -> Trace:
+    trace = Trace()
+    calls = {}
+    response = ''
+    if not events or events[0].get('event') != 'init':
+        raise ValueError('Missing Antigravity init')
+    init = events[0]['init']
+    trace.cwd = init.get('cwd', '')
+    model = init.get('model')
+    if isinstance(model, str) and model.strip():
+        trace.models.append(model.strip())
+    conversation = events[0]['conversation_id']
+    for index, event in enumerate(events[1:], 1):
+        if event.get('event') == 'result' and index == len(events)-1:
+            break
+        step = event['step_update']
+        if event['event'] != 'step_update' or step['conversation_id'] != conversation:
+            raise ValueError('Unexpected Antigravity stream')
+        key = str(step['step_index'])
+        kind = step['step_type']
+        if step.get('subagent_info') or step['state'] not in ('ACTIVE', 'DONE'):
+            trace.errors.append('Unsupported Antigravity step')
+        if kind == 'agent_response':
+            response = key
+            delta = step.get('text_delta', '')
+            if trace.decisions and trace.decisions[-1].response == key:
+                trace.decisions[-1].text += delta
+            else:
+                trace.decisions.append(Decision(index, key, delta))
+        elif kind == 'tool':
+            if not response:
+                trace.errors.append('Missing Antigravity response boundary')
+            if key not in calls:
+                args = step.get('tool_info', {}).get('parameters', {})
+                calls[key] = ToolCall(key, response, step.get('tool_name', ''), index, arguments=args)
+                trace.calls.append(calls[key])
+            call = calls[key]
+            if call.result_index >= 0:
+                trace.errors.append('Duplicate Antigravity tool completion')
+            elif step['state'] == 'DONE':
+                finish_antigravity_tool(trace, call, step, index)
+        elif kind not in ('user_input', 'checkpoint'):
+            trace.errors.append('Unknown Antigravity step type')
+    result = events[-1].get('result', {})
+    if (events[-1].get('event') != 'result' or result.get('status') != 'SUCCESS'
+            or result.get('conversation_id') != conversation):
+        trace.errors.append('Incomplete Antigravity stream')
+    if any(call.result_index < 0 for call in trace.calls):
+        trace.errors.append('Unfinished Antigravity tool')
+    return trace
+
+
 def parse_events(agent: str, events: list[dict], *, native: list[dict] | None = None,
                  models: list[dict] | None = None) -> Trace:
-    parsers = {'claude': lambda: parse_claude(events), 'pi': lambda: parse_pi(events),
+    parsers = {'antigravity': lambda: parse_antigravity(events),
+               'claude': lambda: parse_claude(events), 'pi': lambda: parse_pi(events),
                'opencode': lambda: parse_opencode(events, models or []),
                'codex': lambda: parse_codex(events, native or [])}
     try:

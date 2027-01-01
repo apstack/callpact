@@ -14,6 +14,7 @@ AGENT_DIRECTORIES = {
     "claude": Path(".claude/skills/callpact"),
     "codex": Path(".agents/skills/callpact"),
     "pi": Path(".agents/skills/callpact"),
+    "opencode": Path(".agents/skills/callpact"),
     "antigravity": Path(".agents/skills/callpact"),
 }
 USER_AGENT_DIRECTORIES = {
@@ -74,7 +75,7 @@ def main() -> None:
         "--agent",
         choices=[*AGENT_DIRECTORIES, "all"],
         default="all",
-        help="Target agent; Codex, pi and Antigravity (project scope) share .agents/skills/callpact",
+        help="Target agent; Codex, pi, OpenCode and Antigravity (project scope) share .agents/skills/callpact",
     )
     parser.add_argument("--scope", choices=["project", "user"], default="project",
                         help="Install for one project (default) or the current user")

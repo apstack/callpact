@@ -105,6 +105,7 @@ nav:
       - Developer Guide: developer-guide.md
       - Authoring Overlays: overlays.md
       - Overlay Consumers: overlay-consumers.md
+      - Overlay Releases: overlay-releases.md
       - Agent Skill Verification: agent-skill-verification.md
       - Agent Shell Design (evaluation): agent-shell-integration.md
   - Architecture:

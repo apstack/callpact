@@ -90,11 +90,21 @@ jobs:
         run: |
           set -euo pipefail
           out="callpact-${{ matrix.target }}"
-          mkdir -p "$out"
+          mkdir -p "$out/scripts" "$out/skills/callpact"
+          cp scripts/install_agent_skill.py "$out/scripts/"
+          cp skills/callpact/SKILL.md "$out/skills/callpact/"
           cp "target/${{ matrix.target }}/release/callpact" "$out/"
           cp README.md "$out/" 2>/dev/null || true
           tar -czf "${out}.tar.gz" "$out"
           shasum -a 256 "${out}.tar.gz" > "${out}.tar.gz.sha256"
+
+          # Exercise the shipped installer without the checkout or a real user home.
+          smoke="$(mktemp -d)"
+          tar -xzf "${out}.tar.gz" -C "$smoke"
+          HOME="$smoke/home" python3 "$smoke/$out/scripts/install_agent_skill.py" --scope user
+          for directory in .agents .claude .gemini/config; do
+            cmp skills/callpact/SKILL.md "$smoke/home/$directory/skills/callpact/SKILL.md"
+          done
 
       - name: Upload artifact
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

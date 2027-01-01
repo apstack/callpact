@@ -1,7 +1,10 @@
 # Proposal: make `find` readable by default, with flag-scoped escalation
 
 **Target repository:** `cli-permissions` (the corpus), not `apexe`.
-**Status:** proposal, not applied.
+**Status** Implemented in cli-permissions (0a4783c, aee65ff, 5f7de79).
+The comparison below records the original proposal. Both variants now parse
+expressions, inherit write triggers from approval flags and declare child command
+lists. The default child execution policy refuses embedded commands.
 
 ## 1. Decision requested
 

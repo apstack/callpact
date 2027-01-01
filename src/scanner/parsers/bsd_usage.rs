@@ -176,6 +176,7 @@ fn collect_operands(line: &str, args: &mut Vec<ScannedArg>) {
             required: false,
             opaque_after: false,
             tail_parsed: false,
+            omitted_with: Vec::new(),
             risk: FlagRisk::None,
             variadic: true,
             before_flags: false,

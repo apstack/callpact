@@ -424,14 +424,9 @@ impl<'a> Analysis<'a> {
                 child.module.module_id
             ));
         }
-        // The SDK merges ACL and module approval into one boolean. Apply
-        // the same conservative rule as the regular gate: if an ACL may be
-        // the source, only a human decision can satisfy the requirement.
         let annotations = apcore_kit::core::Module::annotations(&module);
-        let requires_approval = preflight.requires_approval
-            && (acl.requires_approval
-                || !annotations.requires_approval
-                || crate::module::approval::needs_prompt_for_input(&annotations, input));
+        let requires_approval =
+            acl.needs_prompt(preflight.requires_approval, Some(&annotations), input);
         self.audit.log_governance_event(
             "child_exec",
             json!({

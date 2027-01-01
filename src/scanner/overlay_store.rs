@@ -14,6 +14,7 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::models::ToolVariant;
 use thiserror::Error;
 use tracing::debug;
 
@@ -25,6 +26,14 @@ use crate::adapter::overlay::{
 /// Failures while loading overlay documents.
 #[derive(Debug, Error)]
 pub enum OverlayError {
+    #[error("Overlay '{path}' blocks {command}@{variant:?}: unsupported required capability '{capability}'")]
+    UnsupportedCapability {
+        path: String,
+        command: String,
+        variant: ToolVariant,
+        capability: String,
+    },
+
     #[error("Failed to read overlay '{path}': {source}")]
     Read {
         path: String,
@@ -166,6 +175,20 @@ pub struct OverlaySelection<'a> {
 #[derive(Debug, Default)]
 pub struct OverlayStore {
     entries: Vec<StoredOverlay>,
+    blocked: Vec<BlockedVariant>,
+    invalid: Vec<BlockedVariant>,
+    pub(super) incomplete: bool,
+}
+
+/// The whole variant is the smallest safe boundary when even inheritance
+/// or matching may depend on a feature this consumer cannot interpret.
+#[derive(Debug, Clone, Error)]
+#[error("{reason}")]
+pub(crate) struct BlockedVariant {
+    pub(crate) command: String,
+    pub(crate) variant: ToolVariant,
+    pub(crate) binary_path: Option<String>,
+    reason: String,
 }
 
 /// Probe arguments an overlay may add. These only ask a binary to identify
@@ -200,19 +223,62 @@ impl OverlayStore {
     /// A malformed file *is* reported, so a typo in a hand-written overlay does
     /// not silently degrade the scan back to heuristics.
     pub fn load_dir(&mut self, dir: &Path) -> Result<usize, OverlayError> {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return Ok(0);
+        let read_error = |source| OverlayError::Read {
+            path: dir.display().to_string(),
+            source,
+        };
+        let entries = match std::fs::read_dir(dir) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+            Err(error) => {
+                self.incomplete = true;
+                return Err(read_error(error));
+            }
         };
         let mut loaded = 0;
-        for entry in entries.flatten() {
+        let mut first_error = None;
+        for entry in entries {
+            let entry = entry
+                .map_err(read_error)
+                .inspect_err(|_| self.incomplete = true)?;
             let path = entry.path();
             if !has_overlay_extension(&path) {
                 continue;
             }
-            self.push_from_path(&path, OverlayOrigin::UserDir)?;
-            loaded += 1;
+            match self.push_from_path(&path, OverlayOrigin::UserDir) {
+                Ok(()) => loaded += 1,
+                Err(error @ OverlayError::UnsupportedCapability { .. }) => {
+                    tracing::warn!(%error, "Disabled incompatible overlay variant");
+                }
+                Err(error) => {
+                    self.incomplete = true;
+                    first_error.get_or_insert(error);
+                }
+            }
         }
-        Ok(loaded)
+        first_error.map_or(Ok(loaded), Err)
+    }
+
+    pub(crate) fn blocked(&self) -> &[BlockedVariant] {
+        &self.blocked
+    }
+
+    /// A malformed local declaration must not produce a weaker scan or
+    /// trigger retirement. An explicit valid replacement resolves that error.
+    pub(crate) fn configuration_error(
+        &self,
+        command: &str,
+        variant: ToolVariant,
+    ) -> Option<String> {
+        if self.entries.iter().any(|entry| {
+            entry.origin == OverlayOrigin::Explicit && entry.overlay.command == command
+        }) {
+            return None;
+        }
+        self.invalid
+            .iter()
+            .find(|entry| entry.command == command && entry.variant == variant)
+            .map(ToString::to_string)
     }
 
     /// Add an overlay named explicitly by the operator.
@@ -231,7 +297,23 @@ impl OverlayStore {
             path: path_text.clone(),
             source,
         })?;
-        let overlay = parse_overlay(&path_text, &document)?;
+        let overlay = parse_overlay(&path_text, &document).inspect_err(|error| {
+            if origin == OverlayOrigin::UserDir {
+                if let Ok(header) = decode::<OverlayIdentity>(&path_text, &document) {
+                    let failures = if matches!(error, OverlayError::UnsupportedCapability { .. }) {
+                        &mut self.blocked
+                    } else {
+                        &mut self.invalid
+                    };
+                    failures.push(BlockedVariant {
+                        binary_path: None,
+                        command: header.command,
+                        variant: header.variant,
+                        reason: error.to_string(),
+                    });
+                }
+            }
+        })?;
         debug!(overlay = %overlay.id(), path = %path_text, "Loaded overlay");
         self.entries.push(StoredOverlay {
             overlay,
@@ -280,6 +362,13 @@ impl OverlayStore {
     /// probe > platform + binary_globs > platform alone. Ties are broken toward
     /// user-supplied overlays so a local file can shadow a built-in.
     pub fn select(&self, context: &MatchContext) -> Option<OverlaySelection<'_>> {
+        if self
+            .blocked
+            .iter()
+            .any(|b| b.command == context.command && b.variant == context.variant)
+        {
+            return None;
+        }
         self.entries
             .iter()
             .filter_map(|entry| self.evaluate(entry, context))
@@ -351,6 +440,12 @@ impl OverlayStore {
         self.entries
             .iter()
             .map(|entry| entry.overlay.command.clone())
+            .chain(
+                self.blocked
+                    .iter()
+                    .chain(&self.invalid)
+                    .map(|b| b.command.clone()),
+            )
             .collect::<std::collections::BTreeSet<_>>()
             .into_iter()
             .collect()
@@ -358,12 +453,12 @@ impl OverlayStore {
 
     /// Number of loaded overlays.
     pub fn len(&self) -> usize {
-        self.entries.len()
+        self.entries.len() + self.blocked.len()
     }
 
     /// Whether no overlay is loaded.
     pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
+        self.len() == 0
     }
 }
 
@@ -374,24 +469,65 @@ fn has_overlay_extension(path: &Path) -> bool {
         .is_some_and(|ext| matches!(ext, "json" | "yaml" | "yml"))
 }
 
-/// Parse an overlay document, accepting JSON or YAML.
-///
-/// `serde_yaml` parses JSON too, so one pass covers both; the JSON error is
-/// reported when the text looks like JSON, because it points at the real
-/// mistake far better than a YAML indentation complaint would.
-fn parse_overlay(path: &str, document: &str) -> Result<ToolOverlay, OverlayError> {
-    let overlay: ToolOverlay = if document.trim_start().starts_with('{') {
-        serde_json::from_str(document).map_err(|e| OverlayError::Malformed {
-            path: path.to_string(),
-            message: e.to_string(),
-        })?
-    } else {
-        serde_yaml::from_str(document).map_err(|e| OverlayError::Malformed {
-            path: path.to_string(),
-            message: e.to_string(),
-        })?
-    };
+/// Recover the affected local variant even when its requirements are malformed.
+#[derive(serde::Deserialize)]
+struct OverlayIdentity {
+    command: String,
+    variant: ToolVariant,
+}
 
+/// This envelope is stable even when a future capability adds unknown fields.
+/// Never run probes or interpret the body of an unsupported document.
+#[derive(serde::Deserialize)]
+struct OverlayHeader {
+    schema_version: String,
+    command: String,
+    variant: ToolVariant,
+    #[serde(default)]
+    requires: Vec<String>,
+}
+
+fn decode<T: serde::de::DeserializeOwned>(path: &str, document: &str) -> Result<T, OverlayError> {
+    let result = if document.trim_start().starts_with('{') {
+        serde_json::from_str(document).map_err(|e| e.to_string())
+    } else {
+        serde_yaml::from_str(document).map_err(|e| e.to_string())
+    };
+    result.map_err(|message| OverlayError::Malformed {
+        path: path.into(),
+        message,
+    })
+}
+
+pub(crate) fn parse_overlay(path: &str, document: &str) -> Result<ToolOverlay, OverlayError> {
+    use crate::adapter::overlay::{valid_capability, SUPPORTED_CAPABILITIES};
+    let header: OverlayHeader = decode(path, document)?;
+    let mut seen = std::collections::HashSet::new();
+    if header.requires.iter().any(|name| !seen.insert(name)) {
+        return Err(OverlayError::Malformed {
+            path: path.into(),
+            message: "Duplicate required capability".into(),
+        });
+    }
+    if header.schema_version == OVERLAY_SCHEMA_VERSION
+        && !header.command.trim().is_empty()
+        && !header.command.contains(['/', '\\'])
+        && header.requires.iter().all(|name| valid_capability(name))
+    {
+        if let Some(capability) = header
+            .requires
+            .into_iter()
+            .find(|name| !SUPPORTED_CAPABILITIES.contains(&name.as_str()))
+        {
+            return Err(OverlayError::UnsupportedCapability {
+                path: path.into(),
+                command: header.command,
+                variant: header.variant,
+                capability,
+            });
+        }
+    }
+    let overlay: ToolOverlay = decode(path, document)?;
     if !overlay.is_supported_version() {
         return Err(OverlayError::UnsupportedVersion {
             path: path.to_string(),
@@ -564,7 +700,18 @@ mod tests {
             .filter_map(Result::ok)
             .filter(|e| has_overlay_extension(&e.path()))
             .count();
-        let Some(store) = corpus_store() else { return };
+        let mut store = OverlayStore::empty();
+        let loaded = store.load_dir(&dir).unwrap();
+        if std::env::var("CALLPACT_MINIMUM_READER").as_deref() == Ok("1") {
+            assert!(loaded > 0, "No compatible overlay was exercised");
+            for blocked in store.blocked() {
+                let context = context(&blocked.command, blocked.variant, Platform::new("macos"));
+                assert!(store.select(&context).is_none());
+            }
+        } else {
+            assert!(store.blocked().is_empty(), "{:?}", store.blocked());
+        }
+        assert_eq!(loaded + store.blocked().len(), files);
         assert!(
             !store.is_empty(),
             "the corpus at {} is empty",
@@ -863,6 +1010,53 @@ mod tests {
             .filter(|args| *args == &vec!["--version".to_string()])
             .count();
         assert_eq!(version_count, 1);
+    }
+
+    #[test]
+    fn test_required_features_are_checked_before_interpreting_the_body() {
+        let doc = serde_json::json!({
+            "command":"toy", "variant":"unknown", "schema_version":"2.0",
+            "requires":["future-grammar"], "future_rule":true
+        });
+        assert!(matches!(
+            parse_overlay("fixture", &doc.to_string()),
+            Err(OverlayError::UnsupportedCapability { .. })
+        ));
+        let mut invalid = doc;
+        invalid["requires"] = serde_json::json!([]);
+        assert!(matches!(
+            parse_overlay("fixture", &invalid.to_string()),
+            Err(OverlayError::Malformed { .. })
+        ));
+    }
+
+    #[test]
+    fn test_contract_extension_boundaries_and_legacy_format() {
+        let base = serde_json::json!({
+            "command":"toy", "variant":"unknown", "schema_version":"2.0",
+            "commands":[{"path":[],"annotations":{"readonly":false,"write_policy":"always"}}],
+            "requires":["routes","independent-writes"],"metadata":{"x-example":{"unknown":true}}
+        });
+        let parse = |doc: &serde_json::Value| parse_overlay("fixture", &doc.to_string());
+        assert!(parse(&base).is_ok());
+        for patch in [
+            serde_json::json!({"requires":["routes"]}),
+            serde_json::json!({"requires":["routes","routes","independent-writes"]}),
+            serde_json::json!({"metadata":{"readonly":true}}),
+            serde_json::json!({"commands":[{"path":[],"annotations":{"write_policy":"always","readonly":true}}]}),
+            serde_json::json!({"commands":[{"path":[],"annotations":{"write_policy":"always","readonly":false,"writes_with":["x"]}}]}),
+        ] {
+            let mut doc = base.clone();
+            doc.as_object_mut()
+                .unwrap()
+                .extend(patch.as_object().unwrap().clone());
+            assert!(parse(&doc).is_err(), "{doc}");
+        }
+        for version in ["1.0", "1.1"] {
+            let doc = serde_json::json!({"schema_version":version, "command":"toy","variant":"unknown",
+                "requires":[],"annotations":{"readonly":false}});
+            assert!(parse(&doc).is_err());
+        }
     }
 
     #[test]

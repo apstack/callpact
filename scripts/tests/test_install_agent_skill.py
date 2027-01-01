@@ -54,7 +54,7 @@ class InstallationTests(unittest.TestCase):
 
     def test_individual_agent_installation_does_not_install_other_hosts(self) -> None:
         for agent, directory in [("claude", ".claude"), ("codex", ".agents"),
-                                 ("pi", ".agents"), ("antigravity", ".agents")]:
+                                 ("pi", ".agents"), ("opencode", ".agents"), ("antigravity", ".agents")]:
             with self.subTest(agent=agent):
                 project = self.project / agent
                 result = self.run_installer("--agent", agent, "--project-dir", str(project))

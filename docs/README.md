@@ -15,7 +15,7 @@ boundaries you must review.
 | Goal | Guide |
 | --- | --- |
 | Install, prepare rules, shims and a detected agent in one step | [Quick Start](quickstart.md#1-install) |
-| Connect Claude Code, Codex, pi or OpenCode in four steps (Skill fallback) | [Agent quick integration](agent-skill.md#quick-integration) |
+| Connect Claude Code, Antigravity, Codex, pi or OpenCode in four steps (Skill fallback) | [Agent quick integration](agent-skill.md#quick-integration) |
 | Use `callpact sh` as the host shell, PATH shims or a Claude Code hook | [Shell Integration](agent-shell.md) |
 | Resolve Skill discovery, routing, native coverage or ACL problems | [Agent troubleshooting](agent-skill.md#troubleshooting) |
 | Initialize CLI coverage, review its ACL, and choose local execution or MCP/A2A | [Quick Start](quickstart.md) |
@@ -27,6 +27,7 @@ boundaries you must review.
 | Follow a runnable terminal walkthrough with ACL enforcement | [Basic example](../examples/basic/README.md) |
 | Use verified POSIX command facts from cli-permissions | [cli-permissions example](../examples/cli_permissions/README.md) |
 | Inspect the always-on filesystem boundary | [Path guard example](../examples/path_guard/README.md) |
+| Publish and upgrade compatible overlay packages | [Overlay releases](overlay-releases.md) |
 | Read release upgrades and migrations | [Changelog](../CHANGELOG.md) |
 
 The normal user path is:

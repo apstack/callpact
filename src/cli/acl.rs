@@ -178,7 +178,7 @@ impl AclSyncArgs {
             .with_context(|| format!("Failed to refresh {}", path.display()))?;
         let existing = AclManager::from_config(&path)
             .with_context(|| format!("Failed to read {}", path.display()))?;
-        if existing.deny_floor_targets() == synced.deny_floor_targets() {
+        if existing.same_deny_floor(&synced) {
             println!("{} is already in sync.", path.display());
             return Ok(());
         }
@@ -241,6 +241,7 @@ pub(super) fn write_starter_or_sync(
     acl_path: &Path,
     modules: &[ScannedModule],
     profile: PolicyProfile,
+    retired: Option<&std::collections::BTreeSet<String>>,
 ) -> anyhow::Result<()> {
     let policy = if acl_path.exists() {
         // `merge_default`, not `sync_deny_floor`: this path is the operator
@@ -249,7 +250,7 @@ pub(super) fn write_starter_or_sync(
         // corpus had just made readonly matching nothing — it fell to
         // `default_effect: deny` and the upgrade looked like it did nothing.
         // `acl sync` stays deny-only on purpose; this is the explicit write.
-        let synced = AclManager::merge_default(acl_path, modules)?;
+        let synced = AclManager::merge_bindings(acl_path, modules, retired)?;
         // Rewriting an unchanged document costs the operator their formatting
         // and rule order for nothing, so the write is skipped when the floor it
         // expresses is the one already on disk.
@@ -332,6 +333,9 @@ fn render_diff(path: &Path, synced: &AclManager) -> anyhow::Result<String> {
     let existing = AclManager::from_config(path)?;
     let before = existing.deny_floor_targets();
     let after = synced.deny_floor_targets();
+    if before == after && !existing.same_deny_floor(synced) {
+        return Ok("  Move generated denials ahead of shadowing grants".to_string());
+    }
     let mut out = String::new();
     for description in before.keys().chain(after.keys()) {
         let empty = Vec::new();

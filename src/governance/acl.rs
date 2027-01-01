@@ -216,10 +216,26 @@ impl AclManager {
         existing_path: &Path,
         modules: &[ScannedModule],
     ) -> Result<Self, ModuleError> {
+        Self::merge_bindings(existing_path, modules, None)
+    }
+
+    /// Init knows exactly which files were retired. A partial scan instead
+    /// infers obsolete sibling routes from the tools it successfully rescanned.
+    #[allow(clippy::result_large_err)] // Same error boundary as merge_default.
+    pub(crate) fn merge_bindings(
+        existing_path: &Path,
+        modules: &[ScannedModule],
+        retired: Option<&std::collections::BTreeSet<String>>,
+    ) -> Result<Self, ModuleError> {
         let existing = Self::from_config(existing_path)?;
-        let batch_ids: std::collections::HashSet<&str> =
+        let mut batch_ids: std::collections::HashSet<&str> =
             modules.iter().map(|m| m.module_id.as_str()).collect();
-        let tool_segments = Self::rescanned_tool_segments(modules);
+        let tool_segments = if let Some(ids) = retired {
+            batch_ids.extend(ids.iter().map(String::as_str));
+            Vec::new()
+        } else {
+            Self::rescanned_tool_segments(modules)
+        };
         let mut fresh_readonly = Self::readonly_ids(modules);
         let mut fresh_destructive = Self::destructive_ids(modules);
         let mut fresh_open_world = Self::open_world_ids(modules);
@@ -265,6 +281,7 @@ impl AclManager {
             rules.push(Self::open_world_rule(fresh_open_world));
         }
 
+        Self::order_generated_denials(&mut rules);
         let default_effect = existing.default_effect.clone();
         let acl = ACL::new(rules, &default_effect, None);
         Ok(Self {
@@ -272,6 +289,44 @@ impl AclManager {
             default_effect,
             header: existing.header,
         })
+    }
+
+    /// Repair older policies as well as new batches. Move only a generated
+    /// denial shadowed by a generated grant, preserving operator rule order.
+    fn order_generated_denials(rules: &mut [ACLRule]) {
+        for index in 0..rules.len() {
+            let denial = &rules[index];
+            if !matches!(
+                denial.description.as_deref(),
+                Some(DESTRUCTIVE_RULE_DESCRIPTION | OPEN_WORLD_RULE_DESCRIPTION)
+            ) {
+                continue;
+            }
+            let shadow =
+                rules[..index]
+                    .iter()
+                    .position(|grant| match grant.description.as_deref() {
+                        Some(LOCAL_RULE_DESCRIPTION) => true,
+                        Some(READONLY_RULE_DESCRIPTION) => {
+                            grant.targets.iter().any(|id| denial.targets.contains(id))
+                        }
+                        _ => false,
+                    });
+            if let Some(start) = shadow {
+                rules[start..=index].rotate_right(1);
+            }
+        }
+    }
+
+    /// Target order inside a rule is immaterial. A denial moving across
+    /// another rule changes first-match semantics even with identical targets.
+    pub(crate) fn same_deny_floor(&self, other: &Self) -> bool {
+        self.deny_floor_targets() == other.deny_floor_targets()
+            && self.acl.rules().iter().map(|r| &r.description).eq(other
+                .acl
+                .rules()
+                .iter()
+                .map(|r| &r.description))
     }
 
     /// Refresh only the rules that refuse: the `destructive` and `open_world`
@@ -349,6 +404,7 @@ impl AclManager {
                 Some(DESTRUCTIVE_RULE_DESCRIPTION) | Some(OPEN_WORLD_RULE_DESCRIPTION)
             ) || !rule.targets.is_empty()
         });
+        Self::order_generated_denials(&mut rules);
         let default_effect = existing.default_effect.clone();
         let acl = ACL::new(rules, &default_effect, None);
         Ok(Self {
@@ -1212,6 +1268,42 @@ mod tests {
             "deny",
             "the same module stays closed to an unauthenticated client"
         );
+    }
+
+    #[test]
+    fn test_upgrade_and_sync_keep_new_denials_above_local_grant() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("acl.yaml");
+        let mut remote = make_module_with_annotations("cli.git.fetch", false, false);
+        remote.annotations.as_mut().unwrap().open_world = true;
+        let batch = [
+            remote,
+            make_module_with_annotations("cli.git.reset", false, true),
+        ];
+        let fresh = AclManager::generate_starter(&batch, PolicyProfile::Developer);
+        for repair in [false, true] {
+            let mut old = AclManager::generate_starter(&[], PolicyProfile::Developer);
+            if repair {
+                let mut rules = fresh.acl.rules().to_vec();
+                rules.rotate_right(1);
+                old.acl = ACL::new(rules, "deny", None);
+            }
+            old.write_config(&path).unwrap();
+            for updated in [
+                AclManager::merge_default(&path, &batch).unwrap(),
+                AclManager::sync_deny_floor(&path, &batch).unwrap(),
+            ] {
+                for caller in ["local", "@external"] {
+                    for id in ["cli.git.fetch", "cli.git.reset", "cli.other"] {
+                        assert_eq!(
+                            updated.explain_for(caller, id).effect,
+                            fresh.explain_for(caller, id).effect,
+                            "{caller} {id}"
+                        );
+                    }
+                }
+            }
+        }
     }
 
     /// The strict profile is the previous behaviour, kept for installations

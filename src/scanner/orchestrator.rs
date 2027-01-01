@@ -35,6 +35,12 @@ struct DetectedVariant {
 pub struct ScanFailure {
     /// The tool as the caller named it, so the message matches what was typed.
     pub tool: String,
+    /// A declared variant that may not fall back to scanned grammar.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blocked_variant: Option<ToolVariant>,
+    /// Binary resolved during detection, including a variant replaced in place.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blocked_binary: Option<String>,
     /// Rendered cause, including the error chain.
     pub error: String,
 }
@@ -121,6 +127,7 @@ impl ScanOrchestrator {
         let mut installed = match crate::corpus::installed_overlay_dirs(&config.config_dir) {
             Ok(directories) => directories,
             Err(error) => {
+                overlays.incomplete = true;
                 warn!(%error, "Could not load installed overlay corpora");
                 Vec::new()
             }
@@ -131,6 +138,7 @@ impl ScanOrchestrator {
                 // Distinguished from the personal directory below, whose
                 // absence is the normal case: a path an operator typed and
                 // that is not there is more likely a typo than an intent.
+                overlays.incomplete = true;
                 warn!(dir = %dir.display(), "Configured overlay directory does not exist");
                 continue;
             }
@@ -170,6 +178,11 @@ impl ScanOrchestrator {
         self.overlays.len()
     }
 
+    /// Absence proves withdrawal only after every configured source was readable.
+    pub(crate) fn inventory_complete(&self) -> bool {
+        !self.overlays.incomplete
+    }
+
     /// Candidate commands declared by the loaded rules, in stable order.
     pub(crate) fn covered_commands(&self) -> Vec<String> {
         self.overlays.command_names()
@@ -204,9 +217,12 @@ impl ScanOrchestrator {
                     // message alone is often just "No such file or directory".
                     let rendered = format!("{error:#}");
                     warn!(tool = %tool_name, error = %rendered, "Failed to scan tool");
+                    let blocked = error.downcast_ref::<super::overlay_store::BlockedVariant>();
                     outcome.failures.push(ScanFailure {
                         tool: tool_name.clone(),
                         error: rendered,
+                        blocked_variant: blocked.map(|b| b.variant),
+                        blocked_binary: blocked.and_then(|b| b.binary_path.clone()),
                     });
                 }
             }
@@ -233,6 +249,22 @@ impl ScanOrchestrator {
             .resolve(tool_name, Duration::from_secs(self.config.default_timeout))?;
 
         let detected = self.detect_variant(command_name, &resolved.binary_path);
+        if let Some(blocked) = self
+            .overlays
+            .blocked()
+            .iter()
+            .find(|entry| entry.command == command_name && entry.variant == detected.variant)
+        {
+            let mut failure = blocked.clone();
+            failure.binary_path = Some(resolved.binary_path);
+            return Err(failure.into());
+        }
+        if let Some(error) = self
+            .overlays
+            .configuration_error(command_name, detected.variant)
+        {
+            anyhow::bail!("{error}");
+        }
 
         if !no_cache {
             if let Some(mut cached) = self

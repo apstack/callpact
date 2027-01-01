@@ -195,6 +195,29 @@ jobs:
           CALLPACT_RUNTIME_REQUIRED_SHELLS: ${{ matrix.shells }}
         run: make build test test-scripts test-examples
 
+      - name: Require published vectors for corpus 1.x
+        working-directory: callpact
+        run: |
+          version=$(python3 -c 'import json; print(json.load(open("../cli-permissions/manifest.json"))["version"])')
+          if [[ "$version" != 0.* ]]; then
+            make check-protocol
+          fi
+
+      - name: Check out frozen v0.2.0
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: aiperceivable/cli-permissions
+          ref: 4752ed2c40adaa7c48f2cade050132b2d9aa0c75
+          path: cli-permissions-legacy
+
+      - name: Read legacy overlays
+        working-directory: callpact
+        env:
+          CALLPACT_TEST_CORPUS: ${{ github.workspace }}/cli-permissions-legacy/overlays
+        run: |
+          cargo test --all-features --locked --lib
+          cargo test --all-features --locked --test it scanner_integration
+
       - name: Run opt-in real environment tests
         working-directory: callpact
         env:

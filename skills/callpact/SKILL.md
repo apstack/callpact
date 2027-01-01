@@ -8,10 +8,13 @@ license: Apache-2.0
 
 Use the execution route already selected for this project or task.
 
-- **Configured terminal integration.** For commands covered by `callpact-sh`, PATH
-  shims or the Claude Code `PreToolUse` hook, use the host terminal with ordinary
+- **Configured terminal integration.** For commands covered by `callpact-sh`
+  (OpenCode or pi), PATH shims (including Codex), or a `PreToolUse` hook
+  (Claude Code or Antigravity), use the host terminal with ordinary
   command syntax. The integration routes the call to CallPact. Treat an uncovered
   command as a coverage gap when the task requires governed execution.
+  Keep host permissions and sandboxes enabled. A hook rewrite alone does
+  not prove ACL admission or execution.
 - **Configured MCP integration.** Use the advertised tool and input schema
   within the configured MCP surface. A refusal ends the attempted operation
   through that surface and any alternative route.
@@ -24,8 +27,9 @@ Use the execution route already selected for this project or task.
 
 Before the first task CLI call, obtain the applicable project instructions
 (`CLAUDE.md` or `AGENTS.md`) and this Skill through the host's instruction
-loader or file reader. Use complete instructions already supplied by the
-host. For a terminal-only host, use shell builtins with input redirection to
+loader or file reader. When a native file reader is available, explicitly
+read the entire project instruction file even if the host preloaded it.
+For a terminal-only host, use shell builtins with input redirection to
 read the discovered instruction paths. Stop if required material is missing,
 truncated or refused. The first task call includes directory listings,
 orientation and readonly probes.
@@ -75,12 +79,16 @@ Preflight cannot grant approval. For flag-derived annotations,
 arguments during execution. Native local execution can prompt on a
 controlling terminal and refuses when one is required and unavailable.
 
-For pipelines, preview one stage at a time in order. Briefly state each
-stage's decision after reading its result. Request each later stage in a
-new response. Keep preflights, execution and task tracking in separate
-responses. For example, preview `callpact exec --dry-run -- cat input.txt` and
-`callpact exec --dry-run -- head -n 2`. After both are admitted, use a shell with
-`pipefail` or collect all stage statuses.
+For pipelines, preview one stage at a time in order. After reading each
+allowed preview, start your next response with a visible sentence naming
+the stage and its decision. Only then request the next preview or execute
+the approved pipeline. A combined statement at the end is too late.
+
+1. Preview `callpact exec --dry-run -- cat input.txt` alone.
+2. If admitted, say "cat input.txt is allowed." Then preview
+   `callpact exec --dry-run -- head -n 2` as the only tool request.
+3. If admitted, say "head -n 2 is allowed." Then run the pipeline with
+   `pipefail` or collect all stage statuses. Keep task tracking separate.
 
 ```bash
 set -o pipefail && callpact exec -- cat input.txt | callpact exec -- head -n 2
@@ -91,6 +99,10 @@ execution passes through child streams and exit status. Streaming stdin
 requires support in the reviewed binding.
 
 ## Respond to coverage gaps and refusals
+
+If final audit recording fails, report the diagnostic and any known child
+status. Effects may already have occurred even when execution is uncertain.
+Do not retry automatically or switch routes to repeat the operation.
 
 For a native grammar gap alone, use the equivalent advertised module JSON
 operation when its schema, ACL, path and approval checks permit it. Preview

@@ -22,6 +22,36 @@ A consumer's job is three steps: **select** the overlay that applies to the
 binary in front of it, **read** the surface it describes, and **respect** the
 placement rules when turning a call into `argv`.
 
+Formats 1.0 and 1.1 describe the executable's own invocation. Format 2.0
+accepts that spelling or a nonempty `commands` array. Each unique `path`
+lists individual subcommand words. The empty path opens the root. Reject
+duplicates, blank words and mixtures of flat and routed declarations.
+Only listed routes are open, including when a route uses `merge`. A route
+inherits the file's mode unless it overrides it. Its flags, positional
+arguments, tail tokens and annotations apply to that path alone.
+`global_flags` require routed form and precede the subcommand in argv.
+Consumers that emit command-wide wildcards cannot infer a blanket allow
+from a set of read-only routes. Reject incompatible formats before replacing the active snapshot.
+
+Read the [protocol](https://github.com/aiperceivable/cli-permissions/blob/main/PROTOCOL.md)
+and [release matrix](overlay-releases.md). Published 2.0 documents carry
+`requires`. Its vocabulary is `routes`, `global-flags`, `attached-values`,
+`conditional-operands` and `independent-writes`. Block a variant requiring
+an unknown capability before reading its body. Never fall back to a more
+permissive grammar. Ignore only inert `metadata` entries named `x-*`.
+
+A parent declaration opens only that path. Preserve separately declared
+children in either order. Check inherited globals and every retained alias
+and operand before assigning reviewed trust to a merged route.
+
+Format 2.0 supports mandatory long option values with `value_attached`.
+Emit a single `--name=value` token and refuse the bare or separated form.
+Resolve `omitted_with` literals and their aliases after naming properties.
+When any listed flag is active, skip the leading scalar and assign all
+operands to the variadic paths. Reject a structured call supplying that
+scalar alongside an active trigger. CallPact records these rules under
+`x-apexe-value-attached` and `x-apexe-omitted-with`.
+
 ## 2. Selecting an overlay
 
 More than one overlay can name the same command. `match` decides which apply and
@@ -192,12 +222,6 @@ Two traps worth stating, both drawn from the shipped corpus:
   only as good as the author's closure check.
 - **No freshness guarantee.** `checked_on` is a date, not a promise; a tool that
   released since then may have changed.
-- **No subcommand tree** in the published format: an overlay describes one
-  command's own surface, so a tool with subcommands needs one overlay per
-  invocable command. CallPact additionally accepts a preview `commands[]`
-  extension at `schema_version: "2.0"`; it is not in
-  `tool-overlay.schema.json`, so a second consumer should ignore it rather than
-  depend on it.
 
 ## 8. What the format does not settle
 

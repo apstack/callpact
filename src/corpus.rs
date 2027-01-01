@@ -8,7 +8,7 @@ mod source;
 
 pub(crate) use automatic::prepare_default;
 
-use crate::adapter::overlay::{validate_overlay, ToolOverlay};
+use crate::scanner::overlay_store::{parse_overlay, OverlayError};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -298,7 +298,7 @@ impl CorpusStore {
                 reference,
             } => git::checkout(&repository, &reference, &checkout, self.timeout)?,
             source::InstallSource::Archive { url } => {
-                match archive::fetch(&url, &checkout, self.timeout) {
+                match fetch_release(corpus, &url, &checkout, self.timeout) {
                     Ok(digest) => digest,
                     // Discovery happens once: a repository that publishes no
                     // release is fetched with Git, and the recorded reference
@@ -332,14 +332,18 @@ impl CorpusStore {
                 }
             }
         };
-        corpus.manifest = manifest::read(&checkout)?;
+        let next = manifest::read(&checkout)?;
+        if source::official_latest(&corpus.repository, &corpus.reference) {
+            check_release_progress(corpus.manifest.as_ref(), next.as_ref())?;
+        }
+        corpus.manifest = next;
         if corpus.subdirectory_override.is_none() {
             if let Some(manifest) = &corpus.manifest {
                 corpus.subdirectory = manifest.overlay_directory.clone();
             }
         }
         let overlays = checked_directory(&checkout, &corpus.subdirectory)?;
-        corpus.overlay_count = validate_corpus(&overlays)?;
+        corpus.overlay_count = validate_corpus(&overlays, corpus.manifest.as_ref())?;
         Ok(staging)
     }
 
@@ -389,6 +393,53 @@ fn resolve_installation_name(
     source::validate_name(&corpus.name)
 }
 
+/// A new consumer may arrive before the first schema2 release. Only an
+/// actual missing asset permits bootstrapping from the frozen legacy alias.
+fn fetch_release(
+    corpus: &InstalledCorpus,
+    url: &str,
+    checkout: &Path,
+    timeout: Duration,
+) -> Result<String, CorpusError> {
+    match archive::fetch(url, checkout, timeout) {
+        Err(CorpusError::ArchiveMissing(_))
+            if source::official_latest(&corpus.repository, &corpus.reference)
+                && corpus
+                    .manifest
+                    .as_ref()
+                    .is_none_or(|m| m.version.starts_with("0.")) =>
+        {
+            let legacy = url.replace("cli-permissions-schema2.tar.gz", "cli-permissions.tar.gz");
+            archive::fetch(&legacy, checkout, timeout)
+        }
+        result => result,
+    }
+}
+
+fn check_release_progress(
+    previous: Option<&manifest::CorpusManifest>,
+    next: Option<&manifest::CorpusManifest>,
+) -> Result<(), CorpusError> {
+    let Some(next) = next else {
+        return Err(CorpusError::InvalidCorpus(
+            "Missing official release manifest".into(),
+        ));
+    };
+    if let Some(previous) = previous {
+        if let (Ok(old), Ok(new)) = (
+            semver::Version::parse(&previous.version),
+            semver::Version::parse(&next.version),
+        ) {
+            if new < old {
+                return Err(CorpusError::UnsupportedCorpus(format!(
+                    "Refusing automatic corpus downgrade from {old} to {new}"
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn checked_directory(checkout: &Path, subdirectory: &Path) -> Result<PathBuf, CorpusError> {
     source::validate_subdirectory(subdirectory)?;
     let mut directory = checkout.to_path_buf();
@@ -406,8 +457,12 @@ fn checked_directory(checkout: &Path, subdirectory: &Path) -> Result<PathBuf, Co
     Ok(directory)
 }
 
-fn validate_corpus(directory: &Path) -> Result<usize, CorpusError> {
-    let mut count = 0;
+fn validate_corpus(
+    directory: &Path,
+    manifest: Option<&manifest::CorpusManifest>,
+) -> Result<usize, CorpusError> {
+    let require_features = manifest.is_some_and(|m| m.version.starts_with("1."));
+    let mut identities = std::collections::HashSet::new();
     for entry in std::fs::read_dir(directory)? {
         let path = entry?.path();
         if !matches!(
@@ -423,39 +478,51 @@ fn validate_corpus(directory: &Path) -> Result<usize, CorpusError> {
                 path.display()
             )));
         }
-        validate_document(&path)?;
-        count += 1;
+        let identity = validate_document(&path, require_features)?;
+        if !identities.insert(identity.clone()) {
+            return Err(CorpusError::InvalidCorpus(format!(
+                "Duplicate overlay for {}@{}",
+                identity.0,
+                identity.1.as_str()
+            )));
+        }
     }
-    if count == 0 {
+    if identities.is_empty() {
         return Err(CorpusError::InvalidCorpus(
             "No JSON or YAML overlays found".into(),
         ));
     }
-    Ok(count)
+    Ok(identities.len())
 }
 
-fn validate_document(path: &Path) -> Result<(), CorpusError> {
+fn validate_document(
+    path: &Path,
+    require_features: bool,
+) -> Result<(String, crate::models::ToolVariant), CorpusError> {
     let document = std::fs::read_to_string(path)?;
-    let overlay: ToolOverlay = if document.trim_start().starts_with('{') {
-        serde_json::from_str(&document).map_err(|error| error.to_string())
-    } else {
-        serde_yaml::from_str(&document).map_err(|error| error.to_string())
+    match parse_overlay(&path.display().to_string(), &document) {
+        Ok(overlay)
+            if require_features
+                && overlay.schema_version == "2.0"
+                && overlay.requires.is_none() =>
+        {
+            Err(CorpusError::InvalidCorpus(format!(
+                "Published 2.0 overlay lacks requires: {}",
+                path.display()
+            )))
+        }
+        Ok(overlay) => Ok((overlay.command, overlay.variant)),
+        Err(OverlayError::UnsupportedCapability {
+            command,
+            variant,
+            capability,
+            ..
+        }) => {
+            tracing::warn!(%command, ?variant, %capability, "This variant will be unavailable");
+            Ok((command, variant))
+        }
+        Err(error) => Err(CorpusError::InvalidCorpus(error.to_string())),
     }
-    .map_err(|error| CorpusError::InvalidCorpus(format!("{}: {error}", path.display())))?;
-    if !overlay.is_supported_version() {
-        return Err(CorpusError::InvalidCorpus(format!(
-            "{}: unsupported schema version",
-            path.display()
-        )));
-    }
-    let defects = validate_overlay(&overlay);
-    if !defects.is_empty() {
-        return Err(CorpusError::InvalidCorpus(format!(
-            "{}: {defects:?}",
-            path.display()
-        )));
-    }
-    Ok(())
 }
 
 pub(crate) fn installed_overlay_dirs(config_dir: &Path) -> Result<Vec<PathBuf>, CorpusError> {

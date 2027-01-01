@@ -1001,6 +1001,7 @@ fn test_legacy_unstamped_binding_is_installed_as_legacy() {
 /// `0`.
 #[test]
 fn test_shim_inherits_stdin_without_explicit_capability() {
+    use predicates::prelude::PredicateBooleanExt;
     let fixture = Fixture::new();
     fixture.write("cli.cat", "cat", "/bin/cat", file_schema(), false);
     fixture.enable();
@@ -1010,6 +1011,20 @@ fn test_shim_inherits_stdin_without_explicit_capability() {
         .assert()
         .success()
         .stdout("must arrive");
+    fixture
+        .command()
+        .args(["exec", "--", "cat"])
+        .write_stdin("native input")
+        .assert()
+        .success()
+        .stdout("native input");
+    fixture
+        .command()
+        .args(["exec", "cli.cat", "--input", "{}"])
+        .write_stdin("captured input")
+        .assert()
+        .success()
+        .stdout(predicates::str::contains("captured input").not());
 }
 
 #[test]
@@ -2437,6 +2452,27 @@ fn test_reviewed_parsed_tail_replays_the_argv_verbatim() {
         !audit.contains("\"tier\":\"scanned\""),
         "a reviewed replay must keep its reviewed tier: {audit}"
     );
+}
+
+#[test]
+fn test_exec_dry_run_find_respects_flags_and_acl_approval() {
+    let fixture = find_fixture();
+    let check = |args: &[&str], expected: bool| {
+        let output = fixture
+            .command()
+            .args(["exec", "--dry-run"])
+            .args(args)
+            .assert()
+            .success();
+        let plan: Value = serde_json::from_slice(&output.get_output().stdout).unwrap();
+        assert_eq!(plan["approval_required"], expected, "{plan}");
+    };
+    check(&["--", "find", ".", "-name", "example"], false);
+    check(&["cli.find", "--input", r#"{"path":["."]}"#], false);
+    check(&["--", "find", "fixture.txt", "-delete"], true);
+    std::fs::write(fixture.home.path().join(".callpact/acl.yaml"),
+        "rules:\n- callers: ['local']\n  targets: ['cli.find']\n  effect: allow\n  approval: required\ndefault_effect: deny\n").unwrap();
+    check(&["--", "find", ".", "-name", "example"], true);
 }
 
 #[test]
