@@ -79,6 +79,9 @@ pub(super) fn same_repository(left: &str, right: &str) -> bool {
 
 fn normalize_local_path(path: &std::path::Path) -> Result<std::path::PathBuf, CorpusError> {
     let path = std::path::absolute(path)?;
+    if let Ok(canonical) = path.canonicalize() {
+        return Ok(canonical);
+    }
     for ancestor in path.ancestors() {
         if let Ok(root) = ancestor.canonicalize() {
             let suffix = path
@@ -131,9 +134,13 @@ pub(super) fn parse_repository(repository: &str) -> Result<source::Repository, C
         || repository.starts_with("./")
         || repository.starts_with("../")
     {
-        let url =
-            url::Url::from_directory_path(normalize_local_path(std::path::Path::new(repository))?)
-                .map_err(|_| CorpusError::InvalidSource("Invalid local path".into()))?;
+        let path = normalize_local_path(std::path::Path::new(repository))?;
+        let url = if source::is_archive_location(&path.to_string_lossy()) {
+            url::Url::from_file_path(&path)
+        } else {
+            url::Url::from_directory_path(&path)
+        }
+        .map_err(|_| CorpusError::InvalidSource("Invalid local path".into()))?;
         source::parse_repository(url.as_str())
     } else {
         source::parse_repository(repository)
@@ -173,4 +180,20 @@ fn use_cached(
         updated: false,
         warnings: vec![],
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_local_archive_path_matches_file_url_for_refresh() {
+        let dir = tempfile::tempdir().unwrap();
+        let archive = dir.path().join("rules with spaces.tar.gz");
+        std::fs::write(&archive, b"archive").unwrap();
+        let parsed = parse_repository(archive.to_str().unwrap()).unwrap();
+        let expected = url::Url::from_file_path(archive.canonicalize().unwrap()).unwrap();
+        assert_eq!(parsed.location, expected.as_str());
+        assert!(same_repository(&parsed.location, expected.as_str()));
+    }
 }

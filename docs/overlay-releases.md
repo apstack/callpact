@@ -44,6 +44,10 @@ bootstrap source. After adoption a missing asset, invalid snapshot or version
 rollback fails the refresh. The installed snapshot remains available.
 A pinned archive or Git ref is an explicit operator choice.
 
+On CallPact 0.21.1 and later, local archive paths can be reused directly for refresh.
+On 0.21.0, use the recorded `file://` URI. Linux release binaries for 0.21.1
+are built and run on Debian 12 with glibc 2.36.
+
 Run `callpact init --refresh --format json` for init-owned bindings. Look for
 `degraded`, `unsupported` and `retired`. An explicit source replacement or
 changed Git ref also refreshes unchanged init-owned bindings. A complete

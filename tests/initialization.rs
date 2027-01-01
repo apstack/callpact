@@ -1266,3 +1266,54 @@ fn test_merged_trigger_follows_flag_displaced_by_scanned_operand() {
     );
     assert_eq!(plan(r#"{"output":"report"}"#)["approval_required"], false);
 }
+
+#[test]
+fn test_local_archive_refresh_reuses_path_and_applies_new_snapshot() {
+    let fixture = Fixture::new();
+    for name in ["toy", "missing-apexe-init-test"] {
+        let path = fixture.repository.join(format!("overlays/{name}.json"));
+        let mut overlay: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        overlay["requires"] = json!(["routes"]);
+        std::fs::write(path, serde_json::to_vec(&overlay).unwrap()).unwrap();
+    }
+    std::fs::write(fixture.repository.join("manifest.json"),
+        r#"{"schema_version":"1.0","name":"rules","description":"Test rules","version":"1.0.0","overlay_directory":"overlays","license":"Apache-2.0"}"#).unwrap();
+    let archive = fixture.directory.path().join("rules with spaces.tar.gz");
+    let package = || {
+        let output = std::fs::File::create(&archive).unwrap();
+        let gzip = flate2::write::GzEncoder::new(output, flate2::Compression::default());
+        let mut tar = tar::Builder::new(gzip);
+        tar.append_dir_all("rules/overlays", fixture.repository.join("overlays"))
+            .unwrap();
+        tar.append_path_with_name(
+            fixture.repository.join("manifest.json"),
+            "rules/manifest.json",
+        )
+        .unwrap();
+        tar.into_inner().unwrap().finish().unwrap();
+    };
+    package();
+    let init = |refresh: bool| {
+        let mut command = fixture.command();
+        command
+            .args(["init", "--offline", "--overlays"])
+            .arg(&archive)
+            .args(["--format", "json"]);
+        if refresh {
+            command.arg("--refresh");
+        }
+        let output = command.assert().success().get_output().stdout.clone();
+        serde_json::from_slice::<Value>(&output).unwrap()
+    };
+    let first = init(false);
+    std::fs::write(fixture.repository.join("manifest.json"),
+        r#"{"schema_version":"1.0","name":"rules","description":"Test rules","version":"1.0.1","overlay_directory":"overlays","license":"Apache-2.0"}"#).unwrap();
+    package();
+    let updated = init(true);
+    assert_eq!(updated["corpora"][0]["manifest"]["version"], "1.0.1");
+    assert_ne!(
+        first["corpora"][0]["commit"],
+        updated["corpora"][0]["commit"]
+    );
+    assert!(fixture.binding().exists());
+}

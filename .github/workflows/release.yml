@@ -78,12 +78,25 @@ jobs:
       # dtolnay/rust-toolchain@stable tracks a rolling branch rather than
       # tagged releases; pinned to the branch HEAD at the time this was added.
       - name: Install Rust toolchain
+        if: runner.os == 'macOS'
         uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable
         with:
           targets: ${{ matrix.target }}
 
-      - name: Build
+      - name: Build on macOS
+        if: runner.os == 'macOS'
         run: cargo build --release --locked --target ${{ matrix.target }}
+
+      - name: Build and verify on Debian 12
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm -v "$PWD:/work" -w /work \
+            rust@sha256:2c873f08f668851095c2df73442a1a3097ba696d5a3ad46b05b52b69cf6b2e19 \
+            bash -ec 'cargo build --release --locked --target "$1"; \
+              "target/$1/release/callpact" --version; \
+              ldd "target/$1/release/callpact"' -- '${{ matrix.target }}'
 
       - name: Package
         shell: bash
