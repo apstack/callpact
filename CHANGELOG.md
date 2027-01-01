@@ -8,13 +8,6 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follo
 
 ## [Unreleased]
 
-## [0.21.1] - 2027-01-01
-
-### Fixed
-
-- Refresh local archive paths consistently with their recorded file URIs.
-- Build Linux binaries on Debian 12 to support glibc 2.36 and later.
-
 ## [0.21.0] - 2027-01-01
 
 ### Added
@@ -45,6 +38,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versioning follo
 
 ### Fixed
 
+- Refresh local archive paths consistently with their recorded file URIs.
+- Build Linux binaries on Debian 12 to support glibc 2.36 and later.
 - Reconcile generated ACL targets and native readiness with effective
   bindings after refresh, source replacement and Git ref changes. Report
   retired IDs and preserve denials on edited siblings.
